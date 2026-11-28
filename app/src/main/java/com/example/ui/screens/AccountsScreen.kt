@@ -142,7 +142,10 @@ fun AccountsScreen(
     modifier: Modifier = Modifier
 ) {
     val symbol = bundle.settings.mainCurrencySymbol
-    var showAddDialog by remember { mutableStateOf(false) }
+    var showAddChooserDialog by remember { mutableStateOf(false) }
+    var showAddLedgerDialog by remember { mutableStateOf(false) }
+    var showAddSubGroupDialog by remember { mutableStateOf(false) }
+    var showAddGroupDialog by remember { mutableStateOf(false) }
     var showOverflowMenu by remember { mutableStateOf(false) }
     var showSummaryBreakdown by remember { mutableStateOf(false) }
 
@@ -150,20 +153,13 @@ fun AccountsScreen(
     // so individual ledgers are hidden until the user taps a group or its expand button.
     var collapsedMainGroupIds by remember { mutableStateOf(setOf<String>()) }
     var expandedGroupIds by remember { mutableStateOf(setOf<String>()) }
-    // Income & Expenses columnar P&L sections (collapsed by default; tap header to inspect categories/ledgers)
-    var expandedPnlSectionIds by remember { mutableStateOf(setOf<String>()) }
-    var expandedPnlCategoryKeys by remember { mutableStateOf(setOf<String>()) }
 
     val taggings = bundle.allTaggings
     val showTagSplitColumns = taggings.isNotEmpty()
-    val includeUntaggedCol = showTagSplitColumns && (bundle.hasAnyUntaggedBalance || bundle.hasAnyCategoryUntaggedAmount)
+    val includeUntaggedCol = showTagSplitColumns && bundle.hasAnyUntaggedBalance
     val grandTagTotals = bundle.grandTagTotals
     val grandUntaggedTotal = bundle.grandUntaggedTotal
     val sharedHScroll = rememberScrollState()
-
-    val pnlSections = remember(bundle.incomeTagSplitSection, bundle.expenseTagSplitSection) {
-        listOf(bundle.incomeTagSplitSection, bundle.expenseTagSplitSection).filter { it.rows.isNotEmpty() }
-    }
 
     val nonEmptySections = remember(bundle.accountSections) {
         bundle.accountSections.filter { it.accounts.isNotEmpty() }
@@ -220,12 +216,12 @@ fun AccountsScreen(
                 )
             }
             IconButton(
-                onClick = { showAddDialog = true },
+                onClick = { showAddChooserDialog = true },
                 modifier = Modifier.testTag("accounts_add_button")
             ) {
                 Icon(
                     imageVector = Icons.Filled.Add,
-                    contentDescription = "Add account",
+                    contentDescription = "Add ledger, sub group, or group",
                     tint = LedgerTextPrimary
                 )
             }
@@ -403,7 +399,7 @@ fun AccountsScreen(
                     )
                     Spacer(modifier = Modifier.height(16.dp))
                     Button(
-                        onClick = { showAddDialog = true },
+                        onClick = { showAddChooserDialog = true },
                         colors = ButtonDefaults.buttonColors(containerColor = LedgerCoral)
                     ) {
                         Text("Add Account")
@@ -765,279 +761,69 @@ fun AccountsScreen(
                                 }
                             }
                         }
-
-                        // Income & Expenses Tag-Split Sections (uses Expense/Income type tags in the same columnar table)
-                        if (pnlSections.isNotEmpty()) {
-                            item(key = "pnl_section_spacer", contentType = "pnl_spacer") {
-                                Spacer(modifier = Modifier.height(6.dp))
-                                HorizontalDivider(color = LedgerBorder, thickness = 1.dp)
-                            }
-                            pnlSections.forEach { pnlSection ->
-                                val isPnlExpanded = pnlSection.id in expandedPnlSectionIds
-                                val pnlAccent = if (pnlSection.isIncome) assetAccentBlue else liabAccentCoral
-                                val togglePnl = {
-                                    expandedPnlSectionIds = if (isPnlExpanded) {
-                                        expandedPnlSectionIds - pnlSection.id
-                                    } else {
-                                        expandedPnlSectionIds + pnlSection.id
-                                    }
-                                }
-                                val catCountText = if (pnlSection.rows.size == 1) "1 category" else "${pnlSection.rows.size} categories"
-
-                                item(key = "pnl_hdr_${pnlSection.id}", contentType = "nature_hdr") {
-                                    Column(modifier = Modifier.animateItem()) {
-                                        if (showTagSplitColumns) {
-                                            TagSplitDataRow(
-                                                label = pnlSection.title,
-                                                subtitle = catCountText,
-                                                taggings = taggings,
-                                                tagValues = pnlSection.tagSubtotals,
-                                                includeUntagged = includeUntaggedCol,
-                                                untaggedValue = pnlSection.untaggedSubtotal,
-                                                totalValue = pnlSection.subtotal,
-                                                symbol = symbol,
-                                                scrollState = sharedHScroll,
-                                                widths = widths,
-                                                rowBackground = LedgerSurfaceElevated,
-                                                rowTier = AccountRowTier.NATURE_HEADER,
-                                                isExpanded = isPnlExpanded,
-                                                accentColor = pnlAccent,
-                                                modifier = Modifier.testTag("accounts_pnl_header_${pnlSection.id}"),
-                                                onClick = togglePnl
-                                            )
-                                        } else {
-                                            val chevronRot by animateFloatAsState(
-                                                targetValue = if (isPnlExpanded) 90f else 0f,
-                                                animationSpec = LedgerMotion.microTween(),
-                                                label = "pnl_chevron_${pnlSection.id}"
-                                            )
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .heightIn(min = 48.dp)
-                                                    .background(LedgerSurfaceElevated)
-                                                    .clickable(onClick = togglePnl)
-                                                    .padding(start = 10.dp, end = 14.dp, top = 10.dp, bottom = 10.dp)
-                                                    .testTag("accounts_pnl_header_${pnlSection.id}"),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Row(
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    modifier = Modifier.weight(1f).padding(end = 10.dp)
-                                                ) {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .width(3.dp)
-                                                            .height(20.dp)
-                                                            .background(pnlAccent, RoundedCornerShape(2.dp))
-                                                    )
-                                                    Spacer(modifier = Modifier.width(8.dp))
-                                                    Icon(
-                                                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                                        contentDescription = if (isPnlExpanded) "Collapse ${pnlSection.title}" else "Expand ${pnlSection.title}",
-                                                        tint = pnlAccent,
-                                                        modifier = Modifier.size(20.dp).rotate(chevronRot)
-                                                    )
-                                                    Spacer(modifier = Modifier.width(6.dp))
-                                                    Column {
-                                                        Text(
-                                                            text = pnlSection.title,
-                                                            style = MaterialTheme.typography.titleSmall,
-                                                            color = LedgerTextPrimary,
-                                                            fontWeight = FontWeight.Bold,
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis
-                                                        )
-                                                        Text(
-                                                            text = catCountText,
-                                                            style = MaterialTheme.typography.labelSmall,
-                                                            color = LedgerTextMuted
-                                                        )
-                                                    }
-                                                }
-                                                Text(
-                                                    text = LedgerFormatters.formatSignedWhole(pnlSection.subtotal, symbol),
-                                                    style = TabularAmountStyle.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Bold),
-                                                    color = if (pnlSection.subtotal.roundToLong() < 0L) LedgerCoral else LedgerBlue,
-                                                    maxLines = 1,
-                                                    softWrap = false
-                                                )
-                                            }
-                                        }
-                                        HorizontalDivider(color = LedgerDivider, thickness = 1.dp)
-                                    }
-                                }
-
-                                if (isPnlExpanded) {
-                                    pnlSection.rows.forEach { catRow ->
-                                        val catKey = "${pnlSection.id}_${catRow.categoryId}"
-                                        val hasSubLedgers = catRow.ledgers.isNotEmpty()
-                                        val isCatExpanded = hasSubLedgers && catKey in expandedPnlCategoryKeys
-                                        val toggleCat: (() -> Unit)? = if (hasSubLedgers) {
-                                            {
-                                                expandedPnlCategoryKeys = if (isCatExpanded) {
-                                                    expandedPnlCategoryKeys - catKey
-                                                } else {
-                                                    expandedPnlCategoryKeys + catKey
-                                                }
-                                            }
-                                        } else null
-                                        val catSubText = if (hasSubLedgers) {
-                                            if (catRow.ledgers.size == 1) "1 ledger" else "${catRow.ledgers.size} ledgers"
-                                        } else null
-
-                                        item(key = "pnl_cat_$catKey", contentType = "group_hdr") {
-                                            Column(modifier = Modifier.animateItem()) {
-                                                if (showTagSplitColumns) {
-                                                    TagSplitDataRow(
-                                                        label = catRow.name,
-                                                        subtitle = catSubText,
-                                                        taggings = taggings,
-                                                        tagValues = catRow.tagValues,
-                                                        includeUntagged = includeUntaggedCol,
-                                                        untaggedValue = catRow.untaggedValue,
-                                                        totalValue = catRow.total,
-                                                        symbol = symbol,
-                                                        scrollState = sharedHScroll,
-                                                        widths = widths,
-                                                        rowBackground = LedgerSurface,
-                                                        rowTier = if (hasSubLedgers) AccountRowTier.ACCOUNT_GROUP else AccountRowTier.LEDGER_ITEM,
-                                                        isExpanded = isCatExpanded,
-                                                        modifier = Modifier.testTag("accounts_pnl_cat_$catKey"),
-                                                        onClick = toggleCat
-                                                    )
-                                                } else {
-                                                    val catChevronRot by animateFloatAsState(
-                                                        targetValue = if (isCatExpanded) 90f else 0f,
-                                                        animationSpec = LedgerMotion.microTween(),
-                                                        label = "pnl_cat_chev_$catKey"
-                                                    )
-                                                    Row(
-                                                        modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .heightIn(min = 48.dp)
-                                                            .background(LedgerSurface)
-                                                            .let { m -> if (toggleCat != null) m.clickable(onClick = toggleCat) else m }
-                                                            .padding(start = 16.dp, end = 14.dp, top = 10.dp, bottom = 10.dp)
-                                                            .testTag("accounts_pnl_cat_$catKey"),
-                                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                                        verticalAlignment = Alignment.CenterVertically
-                                                    ) {
-                                                        Row(
-                                                            verticalAlignment = Alignment.CenterVertically,
-                                                            modifier = Modifier.weight(1f).padding(end = 10.dp)
-                                                        ) {
-                                                            if (hasSubLedgers) {
-                                                                Icon(
-                                                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                                                    contentDescription = if (isCatExpanded) "Collapse ${catRow.name}" else "Expand ${catRow.name}",
-                                                                    tint = LedgerTextSecondary,
-                                                                    modifier = Modifier.size(18.dp).rotate(catChevronRot)
-                                                                )
-                                                                Spacer(modifier = Modifier.width(8.dp))
-                                                            }
-                                                            Column {
-                                                                Text(
-                                                                    text = catRow.name,
-                                                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                                                                    color = LedgerTextPrimary,
-                                                                    maxLines = 1,
-                                                                    overflow = TextOverflow.Ellipsis
-                                                                )
-                                                                if (catSubText != null) {
-                                                                    Text(
-                                                                        text = catSubText,
-                                                                        style = MaterialTheme.typography.labelSmall,
-                                                                        color = LedgerTextMuted
-                                                                    )
-                                                                }
-                                                            }
-                                                        }
-                                                        Text(
-                                                            text = LedgerFormatters.formatSignedWhole(catRow.total, symbol),
-                                                            style = TabularAmountStyle.copy(fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold),
-                                                            color = if (catRow.total.roundToLong() < 0L) LedgerCoral else LedgerBlue,
-                                                            maxLines = 1,
-                                                            softWrap = false
-                                                        )
-                                                    }
-                                                }
-                                                HorizontalDivider(color = LedgerDivider, thickness = 0.5.dp)
-                                            }
-                                        }
-
-                                        if (isCatExpanded) {
-                                            items(
-                                                items = catRow.ledgers,
-                                                key = { "pnl_sub_${it.key}" },
-                                                contentType = { "ledger_item" }
-                                            ) { ledgerRow ->
-                                                Column(modifier = Modifier.animateItem()) {
-                                                    if (showTagSplitColumns) {
-                                                        TagSplitDataRow(
-                                                            label = ledgerRow.name,
-                                                            subtitle = null,
-                                                            taggings = taggings,
-                                                            tagValues = ledgerRow.tagValues,
-                                                            includeUntagged = includeUntaggedCol,
-                                                            untaggedValue = ledgerRow.untaggedValue,
-                                                            totalValue = ledgerRow.total,
-                                                            symbol = symbol,
-                                                            scrollState = sharedHScroll,
-                                                            widths = widths,
-                                                            rowBackground = LedgerBackground,
-                                                            rowTier = AccountRowTier.LEDGER_ITEM,
-                                                            modifier = Modifier.testTag("accounts_pnl_sub_${ledgerRow.key}"),
-                                                            onClick = null
-                                                        )
-                                                    } else {
-                                                        Row(
-                                                            modifier = Modifier
-                                                                .fillMaxWidth()
-                                                                .heightIn(min = 44.dp)
-                                                                .background(LedgerBackground)
-                                                                .padding(start = 38.dp, end = 14.dp, top = 9.dp, bottom = 9.dp)
-                                                                .testTag("accounts_pnl_sub_${ledgerRow.key}"),
-                                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                                            verticalAlignment = Alignment.CenterVertically
-                                                        ) {
-                                                            Text(
-                                                                text = ledgerRow.name,
-                                                                style = MaterialTheme.typography.bodyMedium,
-                                                                color = LedgerTextSecondary,
-                                                                maxLines = 1,
-                                                                overflow = TextOverflow.Ellipsis,
-                                                                modifier = Modifier.weight(1f).padding(end = 10.dp)
-                                                            )
-                                                            Text(
-                                                                text = LedgerFormatters.formatSignedWhole(ledgerRow.total, symbol),
-                                                                style = TabularAmountStyle.copy(fontSize = 13.5.sp),
-                                                                color = if (ledgerRow.total.roundToLong() < 0L) LedgerCoral else LedgerBlue,
-                                                                maxLines = 1,
-                                                                softWrap = false
-                                                            )
-                                                        }
-                                                    }
-                                                    HorizontalDivider(color = LedgerDivider.copy(alpha = 0.6f), thickness = 0.5.dp)
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
                     }
                 }
             }
         }
     }
 
-    if (showAddDialog) {
+    if (showAddChooserDialog) {
+        AccountStructureAddChooserDialog(
+            onDismiss = { showAddChooserDialog = false },
+            onSelectLedger = {
+                showAddChooserDialog = false
+                showAddLedgerDialog = true
+            },
+            onSelectSubGroup = {
+                showAddChooserDialog = false
+                showAddSubGroupDialog = true
+            },
+            onSelectGroup = {
+                showAddChooserDialog = false
+                showAddGroupDialog = true
+            }
+        )
+    }
+
+    if (showAddGroupDialog) {
+        MainGroupEditorDialog(
+            existing = null,
+            onDismiss = { showAddGroupDialog = false },
+            onSave = { name, nature ->
+                viewModel.saveMainGroup(
+                    existingId = null,
+                    name = name,
+                    nature = nature,
+                    sortOrder = bundle.effectiveMainGroups.size.toLong()
+                )
+                showAddGroupDialog = false
+            }
+        )
+    }
+
+    if (showAddSubGroupDialog) {
+        SubGroupEditorDialog(
+            bundle = bundle,
+            existing = null,
+            onDismiss = { showAddSubGroupDialog = false },
+            onSave = { name, parentGroup ->
+                viewModel.saveAccountGroup(
+                    existingId = null,
+                    name = name,
+                    groupType = parentGroup.accountNature(),
+                    sortOrder = bundle.accountGroups.size.toLong(),
+                    mainGroupId = parentGroup.id
+                )
+                showAddSubGroupDialog = false
+            }
+        )
+    }
+
+    if (showAddLedgerDialog) {
         AccountEditorDialog(
             bundle = bundle,
             existing = null,
-            onDismiss = { showAddDialog = false },
+            onDismiss = { showAddLedgerDialog = false },
             onSave = { groupId, name, initialBalance, nature, note, includeInNetWorth ->
                 viewModel.saveAccount(
                     existingId = null,
@@ -1049,7 +835,7 @@ fun AccountsScreen(
                     sortOrder = bundle.accounts.size.toLong(),
                     includeInNetWorth = includeInNetWorth
                 )
-                showAddDialog = false
+                showAddLedgerDialog = false
             }
         )
     }

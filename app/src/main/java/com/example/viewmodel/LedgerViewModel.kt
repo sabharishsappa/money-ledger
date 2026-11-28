@@ -634,8 +634,6 @@ class LedgerViewModel(
         full.accountBalances
         full.accountSections
         full.accountHierarchy
-        full.incomeTagSplitSection
-        full.expenseTagSplitSection
         UiState.Success(full) as UiState<LedgerDataBundle>
     }
         .flowOn(Dispatchers.Default)
@@ -1180,6 +1178,28 @@ class LedgerViewModel(
         return LedgerExcelExporter.buildCsv(bundle)
     }
 
+    fun restoreBackup(
+        snapshot: com.example.util.LedgerBackupSnapshot,
+        onComplete: (Boolean) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val res = repository.restoreFullBackup(currentUserId, snapshot)
+            if (res.isSuccess) {
+                val txCount = snapshot.transactions.size
+                val accCount = snapshot.accounts.size
+                _toastMessage.tryEmit(
+                    "Backup restored ($accCount accounts, $txCount ${if (txCount == 1) "entry" else "entries"})"
+                )
+                onComplete(true)
+            } else {
+                val err = res.exceptionOrNull()
+                Log.w(TAG, "Backup restore failed", err)
+                _toastMessage.tryEmit(err?.localizedMessage ?: "Failed to restore backup")
+                onComplete(false)
+            }
+        }
+    }
+
     fun importExcelTransactions(
         bundle: LedgerDataBundle,
         preview: LedgerImportPreview,
@@ -1372,7 +1392,9 @@ class LedgerViewModel(
                         note2 = parsed.note2,
                         tagging = parsed.tagging,
                         toTagging = parsed.toTagging,
-                        description = parsed.description
+                        description = parsed.description,
+                        favorite = parsed.favorite,
+                        repeatFrequency = parsed.repeatFrequency
                     )
                     repository.saveTransaction(currentUserId, null, tx).getOrThrow()
                     importedCount++
@@ -1398,7 +1420,13 @@ class LedgerViewModel(
     ) {
         viewModelScope.launch {
             try {
-                // 1. Create any brand-new Account Groups first (using user-selected or inferred Asset/Liability nature)
+                // 1. Resolve or create any referenced Main Groups & new Account Sub Groups first
+                val mainGroupIdByLower = mutableMapOf<String, String>()
+                bundle.effectiveMainGroups.forEach { mg ->
+                    mainGroupIdByLower.putIfAbsent(mg.name.trim().lowercase(Locale.US), mg.id)
+                }
+                var nextMainSort = (bundle.effectiveMainGroups.maxOfOrNull { it.sortOrder } ?: 0L) + 1L
+
                 val groupIdByLower = mutableMapOf<String, Pair<String, AccountNature>>()
                 bundle.accountGroups.sortedBy { it.archived }.forEach { grp ->
                     groupIdByLower.putIfAbsent(grp.name.trim().lowercase(Locale.US), grp.id to grp.nature())
@@ -1409,13 +1437,34 @@ class LedgerViewModel(
                     val key = proposal.name.trim().lowercase(Locale.US)
                     if (!groupIdByLower.containsKey(key)) {
                         val nature = groupNatureOverrides[proposal.name] ?: proposal.inferredNature
+                        val resolvedMainGroupId = proposal.mainGroupName?.trim()?.takeIf { it.isNotEmpty() }?.let { mgName ->
+                            val mgKey = mgName.lowercase(Locale.US)
+                            mainGroupIdByLower[mgKey] ?: run {
+                                val newMainId = "mg_${UUID.randomUUID().toString().replace("-", "").take(12)}"
+                                repository.saveMainGroup(
+                                    userId = currentUserId,
+                                    existingId = newMainId,
+                                    name = mgName,
+                                    nature = nature,
+                                    sortOrder = nextMainSort++
+                                ).getOrThrow()
+                                mainGroupIdByLower[mgKey] = newMainId
+                                newMainId
+                            }
+                        } ?: if (nature == AccountNature.LIABILITY) {
+                            MainAccountGroup.DEFAULT_LIABILITIES_ID
+                        } else {
+                            MainAccountGroup.DEFAULT_ASSETS_ID
+                        }
+
                         val newGroupId = "grp_${UUID.randomUUID().toString().replace("-", "").take(12)}"
                         repository.saveAccountGroup(
                             userId = currentUserId,
                             existingId = newGroupId,
                             name = proposal.name.trim(),
                             groupType = nature,
-                            sortOrder = nextGroupSort++
+                            sortOrder = nextGroupSort++,
+                            mainGroupId = resolvedMainGroupId
                         ).getOrThrow()
                         groupIdByLower[key] = newGroupId to nature
                     }
@@ -1442,11 +1491,11 @@ class LedgerViewModel(
                                 existingId = null,
                                 groupId = groupId,
                                 name = item.ledgerName,
-                                initialBalance = 0.0,
+                                initialBalance = item.openingBalance,
                                 accountType = nature,
-                                note = null,
+                                note = item.note,
                                 sortOrder = nextAccountSort++,
-                                includeInNetWorth = true
+                                includeInNetWorth = item.includeInNetWorth
                             ).getOrThrow()
                             createdCount++
                         }
