@@ -157,6 +157,9 @@ class LocalRoomLedgerRepository(
     override suspend fun ensureInitialized(userId: String): Result<Unit> {
         return try {
             val existing = dao.getSettings(userId)
+            // Sample ledgers and entries are demo data: add them only on a brand-new install,
+            // never into an existing user's real data (and never re-add ones the user deleted).
+            val isFreshInstall = existing == null
             if (existing == null || !existing.seeded) {
                 dao.upsertSettings(
                     LocalUserSettingsEntity(
@@ -172,8 +175,8 @@ class LocalRoomLedgerRepository(
                 )
             }
 
-            // Always ensure default groups, categories, 25 sample ledgers, and 25 sample entries exist
-            // using IGNORE conflict strategy so existing user edits are never overwritten.
+            // Always ensure default groups and categories exist, using IGNORE conflict strategy so
+            // existing user edits are never overwritten. Sample ledgers/entries: fresh installs only.
             dao.insertMainGroupsIfMissing(
                 DefaultLedgerSeed.defaultMainGroups.map { mg ->
                     LocalMainGroupEntity(
@@ -199,7 +202,7 @@ class LocalRoomLedgerRepository(
                     )
                 }
             )
-            dao.insertAccountsIfMissing(
+            if (isFreshInstall) dao.insertAccountsIfMissing(
                 DefaultLedgerSeed.defaultAccounts.map { a ->
                     LocalAccountEntity(
                         id = a.id,
@@ -228,7 +231,7 @@ class LocalRoomLedgerRepository(
                     )
                 }
             )
-            dao.insertTransactionsIfMissing(
+            if (isFreshInstall) dao.insertTransactionsIfMissing(
                 DefaultLedgerSeed.buildSampleTransactions().map { tx ->
                     LocalTransactionEntity(
                         id = tx.id,
