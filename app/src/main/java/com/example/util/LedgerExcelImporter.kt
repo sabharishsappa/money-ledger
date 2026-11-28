@@ -3,6 +3,8 @@ package com.example.util
 import android.util.Xml
 import com.example.data.Category
 import com.example.data.CategoryType
+import com.example.data.CustomRepeatUnit
+import com.example.data.RepeatFrequency
 import com.example.data.TransactionType
 import com.example.viewmodel.LedgerDataBundle
 import org.xmlpull.v1.XmlPullParser
@@ -19,15 +21,20 @@ import kotlin.math.roundToInt
 data class RawImportRow(
     val excelRowNumber: Int,
     val dateRaw: String,
+    val typeRaw: String = "",
     val fromAccountRaw: String,
     val toAccountRaw: String,
     val note: String,
     val note2: String = "",
     val tag: String,
+    val hasExplicitFromTagHeader: Boolean = false,
     val hasExplicitToTagCol: Boolean = false,
     val toTag: String = "",
     val description: String,
-    val amountRaw: String
+    val amountRaw: String,
+    val feeRaw: String = "",
+    val repeatRaw: String = "",
+    val favoriteRaw: String = ""
 )
 
 data class ParsedImportTransaction(
@@ -46,7 +53,9 @@ data class ParsedImportTransaction(
     val note2: String = "",
     val tagging: String?,
     val toTagging: String? = null,
-    val description: String?
+    val description: String?,
+    val repeatFrequency: String = RepeatFrequency.NONE.name,
+    val favorite: Boolean = false
 )
 
 data class LedgerImportPreview(
@@ -64,6 +73,9 @@ data class LedgerImportPreview(
 
 object LedgerExcelImporter {
 
+    private const val EXPECTED_COLUMNS_MSG =
+        "Date of Transaction, Type, From Account, From Tag, To Account, To Tag, Note 1, Note 2, Description, Amount, Fee, Repeat, Favorite"
+
     fun parseStream(
         inputStream: InputStream,
         fileName: String,
@@ -78,7 +90,7 @@ object LedgerExcelImporter {
         val rawRows = mapGridToRawRows(grid)
 
         if (rawRows.isEmpty()) {
-            error("No transaction rows found. Expected columns: Date of Transaction, From Account, To Account, Note, Tag, Description, Amount.")
+            error("No transaction rows found. Expected columns: $EXPECTED_COLUMNS_MSG.")
         }
 
         buildPreview(fileName = fileName, rawRows = rawRows, bundle = bundle)
@@ -417,14 +429,16 @@ object LedgerExcelImporter {
     }
 
     // -------------------------------------------------------------------------
-    // 3. Column Mapping & Header Detection
-    //    Expected: Date of Transaction, From Account, To Account, Note, Tag, Description, Amount
+    // 3. Column Mapping & Header Detection (Supports 13-col full template,
+    //    legacy 9-col & 7-col templates, and arbitrary column orders)
     // -------------------------------------------------------------------------
 
     private fun mapGridToRawRows(grid: List<Pair<Int, Map<Int, String>>>): List<RawImportRow> {
         if (grid.isEmpty()) return emptyList()
 
+        // Default positional mapping matches legacy 7-col when no header row is present
         var dateCol = 0
+        var typeCol = -1
         var fromCol = 1
         var toCol = 2
         var noteCol = 3
@@ -433,6 +447,10 @@ object LedgerExcelImporter {
         var toTagCol = -1
         var descCol = 5
         var amountCol = 6
+        var feeCol = -1
+        var repeatCol = -1
+        var favoriteCol = -1
+        var hasExplicitFromTagHeader = false
         var startIdx = 0
 
         val firstCells = grid.first().second
@@ -448,16 +466,46 @@ object LedgerExcelImporter {
         }
 
         if (looksLikeHeader) {
+            // Reset defaults when header is detected so missing optional cols don't collide
+            dateCol = -1
+            typeCol = -1
+            fromCol = -1
+            toCol = -1
+            noteCol = -1
+            note2Col = -1
+            tagCol = -1
+            toTagCol = -1
+            descCol = -1
+            amountCol = -1
+            feeCol = -1
+            repeatCol = -1
+            favoriteCol = -1
+
             normalizedHeader.forEach { (col, name) ->
                 when {
                     name.contains("date") -> dateCol = col
-                    name == "to tag" || name == "to tag 1" || name == "to tag1" || name == "to tagging" || name == "to tagging 1" || name == "destination tag" -> toTagCol = col
-                    name == "from tag" || name == "from tag 1" || name == "from tag1" || name == "from tagging" || name == "tag" || name == "tag 1" || name == "tag1" || name == "tagging" || name == "tagging 1" || name == "tags" -> tagCol = col
+                    name == "type" || name == "tx type" || name == "transaction type" || name == "entry type" -> typeCol = col
+                    name == "to tag" || name == "to tag 1" || name == "to tag1" || name == "to tagging" ||
+                        name == "to tagging 1" || name == "destination tag" || name == "category tag" ||
+                        name == "expense tag" || name == "income tag" -> toTagCol = col
+                    name == "from tag" || name == "from tag 1" || name == "from tag1" || name == "from tagging" ||
+                        name == "source tag" -> {
+                        tagCol = col
+                        hasExplicitFromTagHeader = true
+                    }
+                    name == "tag" || name == "tag 1" || name == "tag1" || name == "tagging" ||
+                        name == "tagging 1" || name == "tags" || name == "account tag" -> tagCol = col
                     name.contains("from") || name.contains("credit") || name == "cr" -> fromCol = col
-                    name.startsWith("to ") || name == "to" || name.contains("to account") || name.contains("debit") || name == "dr" -> toCol = col
-                    name == "note 2" || name == "note2" || name == "second note" || name == "memo 2" || name == "narration 2" -> note2Col = col
-                    name == "note 1" || name == "note1" || name == "note" || name == "memo" || name == "narration" -> noteCol = col
+                    name.startsWith("to ") || name == "to" || name.contains("to account") ||
+                        name.contains("debit") || name == "dr" -> toCol = col
+                    name == "note 2" || name == "note2" || name == "second note" ||
+                        name == "memo 2" || name == "narration 2" -> note2Col = col
+                    name == "note 1" || name == "note1" || name == "note" ||
+                        name == "memo" || name == "narration" -> noteCol = col
                     name.contains("description") || name.contains("remark") -> descCol = col
+                    name == "fee" || name == "fees" || name == "transfer fee" || name == "charges" -> feeCol = col
+                    name == "repeat" || name == "repeat frequency" || name == "recurring" || name == "frequency" -> repeatCol = col
+                    name == "favorite" || name == "favourite" || name == "starred" || name == "bookmark" -> favoriteCol = col
                     name == "amount" || name.startsWith("amount") -> amountCol = col
                 }
             }
@@ -468,30 +516,39 @@ object LedgerExcelImporter {
         val out = ArrayList<RawImportRow>((grid.size - startIdx).coerceAtLeast(0))
         for (idx in startIdx until grid.size) {
             val (rowNum, cells) = grid[idx]
-            val dateVal = cells[dateCol].orEmpty().trim()
-            val fromVal = cells[fromCol].orEmpty().trim()
-            val toVal = cells[toCol].orEmpty().trim()
-            val noteVal = cells[noteCol].orEmpty().trim()
+            val dateVal = if (dateCol >= 0) cells[dateCol].orEmpty().trim() else ""
+            val typeVal = if (typeCol >= 0) cells[typeCol].orEmpty().trim() else ""
+            val fromVal = if (fromCol >= 0) cells[fromCol].orEmpty().trim() else ""
+            val toVal = if (toCol >= 0) cells[toCol].orEmpty().trim() else ""
+            val noteVal = if (noteCol >= 0) cells[noteCol].orEmpty().trim() else ""
             val note2Val = if (note2Col >= 0) cells[note2Col].orEmpty().trim() else ""
-            val tagVal = cells[tagCol].orEmpty().trim()
+            val tagVal = if (tagCol >= 0) cells[tagCol].orEmpty().trim() else ""
             val toTagVal = if (toTagCol >= 0) cells[toTagCol].orEmpty().trim() else ""
-            val descVal = cells[descCol].orEmpty().trim()
-            val amtVal = cells[amountCol].orEmpty().trim()
+            val descVal = if (descCol >= 0) cells[descCol].orEmpty().trim() else ""
+            val amtVal = if (amountCol >= 0) cells[amountCol].orEmpty().trim() else ""
+            val feeVal = if (feeCol >= 0) cells[feeCol].orEmpty().trim() else ""
+            val repeatVal = if (repeatCol >= 0) cells[repeatCol].orEmpty().trim() else ""
+            val favVal = if (favoriteCol >= 0) cells[favoriteCol].orEmpty().trim() else ""
 
             if (dateVal.isEmpty() && fromVal.isEmpty() && toVal.isEmpty() && amtVal.isEmpty()) continue
             out.add(
                 RawImportRow(
                     excelRowNumber = rowNum,
                     dateRaw = dateVal,
+                    typeRaw = typeVal,
                     fromAccountRaw = fromVal,
                     toAccountRaw = toVal,
                     note = noteVal,
                     note2 = note2Val,
                     tag = tagVal,
+                    hasExplicitFromTagHeader = hasExplicitFromTagHeader,
                     hasExplicitToTagCol = hasExplicitToTag,
                     toTag = toTagVal,
                     description = descVal,
-                    amountRaw = amtVal
+                    amountRaw = amtVal,
+                    feeRaw = feeVal,
+                    repeatRaw = repeatVal,
+                    favoriteRaw = favVal
                 )
             )
         }
@@ -501,9 +558,9 @@ object LedgerExcelImporter {
     // -------------------------------------------------------------------------
     // 4. Single-Row Accounting Reconstruction
     //    From Account = Credit, To Account = Debit
-    //    Expense:  From Account = Payment Account (Credit), To Account = Expense Ledger (Debit)
-    //    Income:   From Account = Income Ledger (Credit),   To Account = Receiving Account (Debit)
-    //    Transfer: From Account = Source Account (Credit),  To Account = Destination Account (Debit)
+    //    Expense:  From Account = Payment Account (From Tag = Account Tag), To Account = Expense Ledger (To Tag = Expense Tag)
+    //    Income:   From Account = Income Ledger (From Tag = Income Tag),    To Account = Receiving Account (To Tag = Account Tag)
+    //    Transfer: From Account = Source Account (From Tag = Source Tag),   To Account = Destination Account (To Tag = Dest Tag)
     // -------------------------------------------------------------------------
 
     private data class ResolvedCategoryRef(
@@ -580,12 +637,10 @@ object LedgerExcelImporter {
                 return ResolvedCategoryRef(null, queuedNewCats[baseKey] ?: base, sub)
             }
 
-            // Check if rawLabel directly matches an existing Expense/Income Ledger (subcategory)
             existingLedgers[baseKey]?.let { (parentCat, canonicalSub) ->
                 return ResolvedCategoryRef(parentCat.id, parentCat.name, canonicalSub)
             }
 
-            // Check if rawLabel matches a top-level Category
             existingCats[baseKey]?.let { cat ->
                 return ResolvedCategoryRef(cat.id, cat.name, null)
             }
@@ -626,15 +681,19 @@ object LedgerExcelImporter {
             val creditName = if (!reversed) raw.fromAccountRaw.trim() else raw.toAccountRaw.trim()
             val debitName = if (!reversed) raw.toAccountRaw.trim() else raw.fromAccountRaw.trim()
             val txAmount = abs(parsedAmt)
+            val parsedFee = parseAmount(raw.feeRaw)?.let { abs(it) } ?: 0.0
             val txNote = raw.note.trim()
             val txNote2 = raw.note2.trim()
             val rawFromTag = raw.tag.trim().takeIf { it.isNotBlank() }
-            val rawToTag = if (raw.hasExplicitToTagCol) raw.toTag.trim().takeIf { it.isNotBlank() } else rawFromTag
-            val txTag = if (!reversed) rawFromTag else rawToTag
-            val txToTag = if (!reversed) rawToTag else rawFromTag
+            val rawToTag = if (raw.hasExplicitToTagCol) raw.toTag.trim().takeIf { it.isNotBlank() } else null
+            val creditTag = if (!reversed) rawFromTag else rawToTag
+            val debitTag = if (!reversed) rawToTag else rawFromTag
             val txDesc = raw.description.trim().takeIf { it.isNotBlank() }
+            val txRepeat = parseRepeatFrequency(raw.repeatRaw)
+            val txFavorite = parseBooleanFlag(raw.favoriteRaw)
+            val explicitType = parseExplicitType(raw.typeRaw)
 
-            // Fold Transfer Fee row exported immediately after its parent Transfer
+            // Backward compatibility: fold legacy separate Transfer Fee row exported immediately after its parent Transfer
             val lastTx = parsedTransactions.lastOrNull()
             if (lastTx != null &&
                 lastTx.type == TransactionType.TRANSFER &&
@@ -670,54 +729,61 @@ object LedgerExcelImporter {
                 newIncomeCats.containsKey(creditBaseKey) ||
                 creditSub != null
 
-            val explicitCategoryToTag = if (raw.hasExplicitToTagCol) raw.toTag.trim().takeIf { it.isNotBlank() } else null
+            val resolvedType = explicitType ?: when {
+                debitIsKnownAccount && creditIsKnownAccount -> TransactionType.TRANSFER
+                creditIsKnownAccount && !debitIsKnownAccount -> TransactionType.EXPENSE
+                debitIsKnownAccount && !creditIsKnownAccount -> TransactionType.INCOME
+                creditIsKnownInc && !debitIsKnownExp -> TransactionType.INCOME
+                else -> TransactionType.EXPENSE
+            }
 
-            val parsed = when {
-                // Transfer: From Account (Credit) -> To Account (Debit), both are Accounts
-                debitIsKnownAccount && creditIsKnownAccount -> {
+            val parsed = when (resolvedType) {
+                TransactionType.TRANSFER -> {
+                    if (creditAccId == null) newAccounts.putIfAbsent(creditKey, creditName)
+                    if (debitAccId == null) newAccounts.putIfAbsent(debitKey, debitName)
+                    val transferToTag = if (raw.hasExplicitToTagCol) debitTag else creditTag
                     ParsedImportTransaction(
                         type = TransactionType.TRANSFER,
                         epochDay = epochDay,
                         amount = txAmount,
+                        feeAmount = parsedFee,
                         accountName = creditName,
                         existingAccountId = creditAccId,
                         toAccountName = debitName,
                         existingToAccountId = debitAccId,
                         note = txNote,
                         note2 = txNote2,
-                        tagging = txTag,
-                        toTagging = txToTag,
-                        description = txDesc
+                        tagging = creditTag,
+                        toTagging = transferToTag,
+                        description = txDesc,
+                        repeatFrequency = txRepeat,
+                        favorite = txFavorite
                     )
                 }
 
-                // Expense: From Account = Payment Account (Credit), To Account = Expense Ledger (Debit)
-                creditIsKnownAccount && !debitIsKnownAccount -> {
-                    val expRef = resolveCategory(debitName, existingExpenseCats, existingExpenseLedgers, newExpenseCats)
-                    ParsedImportTransaction(
-                        type = TransactionType.EXPENSE,
-                        epochDay = epochDay,
-                        amount = txAmount,
-                        accountName = creditName,
-                        existingAccountId = creditAccId,
-                        categoryName = expRef.categoryName,
-                        existingCategoryId = expRef.existingCategoryId,
-                        subcategory = expRef.subcategory,
-                        note = txNote,
-                        note2 = txNote2,
-                        tagging = txTag,
-                        toTagging = explicitCategoryToTag,
-                        description = txDesc
-                    )
-                }
-
-                // Income: From Account = Income Ledger (Credit), To Account = Receiving Account (Debit)
-                debitIsKnownAccount && !creditIsKnownAccount -> {
+                TransactionType.INCOME -> {
+                    if (debitAccId == null) newAccounts.putIfAbsent(debitKey, debitName)
                     val incRef = resolveCategory(creditName, existingIncomeCats, existingIncomeLedgers, newIncomeCats)
+                    // In the 13-col accounting format (From Tag / To Tag), To Account is the receiving account
+                    // so To Tag is its Account Tag and From Tag is the Income Category Tag.
+                    // In legacy single-"Tag" files (without explicit "From Tag" header), Tag was the Account Tag.
+                    val incomeAccountTag: String?
+                    val incomeCategoryTag: String?
+                    if (raw.hasExplicitFromTagHeader && raw.hasExplicitToTagCol) {
+                        incomeAccountTag = debitTag
+                        incomeCategoryTag = creditTag
+                    } else if (raw.hasExplicitToTagCol && debitTag != null) {
+                        incomeAccountTag = debitTag
+                        incomeCategoryTag = creditTag
+                    } else {
+                        incomeAccountTag = creditTag
+                        incomeCategoryTag = debitTag
+                    }
                     ParsedImportTransaction(
                         type = TransactionType.INCOME,
                         epochDay = epochDay,
                         amount = txAmount,
+                        feeAmount = 0.0,
                         accountName = debitName,
                         existingAccountId = debitAccId,
                         categoryName = incRef.categoryName,
@@ -725,51 +791,34 @@ object LedgerExcelImporter {
                         subcategory = incRef.subcategory,
                         note = txNote,
                         note2 = txNote2,
-                        tagging = rawFromTag,
-                        toTagging = explicitCategoryToTag,
-                        description = txDesc
+                        tagging = incomeAccountTag,
+                        toTagging = incomeCategoryTag,
+                        description = txDesc,
+                        repeatFrequency = txRepeat,
+                        favorite = txFavorite
                     )
                 }
 
-                // Neither is a known account yet, but From Account (Credit) matches an Income Category/Ledger -> Income
-                creditIsKnownInc && !debitIsKnownExp -> {
-                    newAccounts.putIfAbsent(debitKey, debitName)
-                    val incRef = resolveCategory(creditName, existingIncomeCats, existingIncomeLedgers, newIncomeCats)
-                    ParsedImportTransaction(
-                        type = TransactionType.INCOME,
-                        epochDay = epochDay,
-                        amount = txAmount,
-                        accountName = debitName,
-                        existingAccountId = null,
-                        categoryName = incRef.categoryName,
-                        existingCategoryId = incRef.existingCategoryId,
-                        subcategory = incRef.subcategory,
-                        note = txNote,
-                        note2 = txNote2,
-                        tagging = rawFromTag,
-                        toTagging = explicitCategoryToTag,
-                        description = txDesc
-                    )
-                }
-
-                // Default (including known Expense Category/Ledger with a new payment account) -> Expense
-                else -> {
-                    newAccounts.putIfAbsent(creditKey, creditName)
+                TransactionType.EXPENSE -> {
+                    if (creditAccId == null) newAccounts.putIfAbsent(creditKey, creditName)
                     val expRef = resolveCategory(debitName, existingExpenseCats, existingExpenseLedgers, newExpenseCats)
                     ParsedImportTransaction(
                         type = TransactionType.EXPENSE,
                         epochDay = epochDay,
                         amount = txAmount,
+                        feeAmount = 0.0,
                         accountName = creditName,
-                        existingAccountId = null,
+                        existingAccountId = creditAccId,
                         categoryName = expRef.categoryName,
                         existingCategoryId = expRef.existingCategoryId,
                         subcategory = expRef.subcategory,
                         note = txNote,
                         note2 = txNote2,
-                        tagging = txTag,
-                        toTagging = explicitCategoryToTag,
-                        description = txDesc
+                        tagging = creditTag,
+                        toTagging = debitTag,
+                        description = txDesc,
+                        repeatFrequency = txRepeat,
+                        favorite = txFavorite
                     )
                 }
             }
@@ -779,7 +828,7 @@ object LedgerExcelImporter {
 
         if (parsedTransactions.isEmpty()) {
             val detail = warnings.firstOrNull()
-                ?: "Expected columns: Date of Transaction, From Account, To Account, Note, Tag, Description, Amount."
+                ?: "Expected columns: $EXPECTED_COLUMNS_MSG."
             error("No valid transactions found. $detail")
         }
 
@@ -791,6 +840,82 @@ object LedgerExcelImporter {
             newIncomeCategoryNames = newIncomeCats.values.toList(),
             warnings = warnings
         )
+    }
+
+    private fun parseExplicitType(raw: String): TransactionType? {
+        val clean = raw.trim().lowercase(Locale.US)
+        return when {
+            clean.isEmpty() -> null
+            clean.startsWith("exp") -> TransactionType.EXPENSE
+            clean.startsWith("inc") -> TransactionType.INCOME
+            clean.startsWith("tra") || clean.startsWith("xfer") -> TransactionType.TRANSFER
+            else -> null
+        }
+    }
+
+    private fun parseBooleanFlag(raw: String): Boolean {
+        val clean = raw.trim().lowercase(Locale.US)
+        return clean in setOf("yes", "y", "true", "1", "starred", "fav", "favorite", "favourite")
+    }
+
+    private fun parseRepeatFrequency(raw: String): String {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty() || trimmed.equals("none", ignoreCase = true) || trimmed == "-" || trimmed == "—") {
+            return RepeatFrequency.NONE.name
+        }
+
+        // 1. Direct encoded format (e.g. MONTHLY, SPECIFIC_DATE_OF_MONTH:5, CUSTOM:3:MONTHS)
+        val upper = trimmed.uppercase(Locale.US)
+        if (RepeatFrequency.entries.any { it.name == upper.substringBefore(':') }) {
+            return RepeatFrequency.normalize(upper)
+        }
+
+        val lower = trimmed.lowercase(Locale.US)
+
+        // 2. Specific Date of Month labels ("Every month on 5th", "Specific Date: 5", "Monthly (5th)")
+        val specificRegex = Regex("""(?:every\s+month\s+on|specific\s*date\s*:?|monthly\s*\()\s*(\d{1,2})""")
+        specificRegex.find(lower)?.let { match ->
+            val day = match.groupValues[1].toIntOrNull()?.coerceIn(1, 31)
+            if (day != null) {
+                return RepeatFrequency.encode(RepeatFrequency.SPECIFIC_DATE_OF_MONTH, dayOfMonth = day)
+            }
+        }
+
+        // 3. Standard labels
+        when {
+            lower == "daily" || lower == "every day" -> return RepeatFrequency.DAILY.name
+            lower == "weekdays" || lower == "weekday" || lower.contains("mon-fri") -> return RepeatFrequency.WEEKDAYS.name
+            lower == "biweekly" || lower == "bi-weekly" || lower == "fortnightly" || lower == "every 2 weeks" || lower == "2 weeks" ->
+                return RepeatFrequency.BIWEEKLY.name
+            lower == "weekly" || lower == "every week" -> return RepeatFrequency.WEEKLY.name
+            lower == "end of month" || lower == "end of mo." || lower == "month end" -> return RepeatFrequency.END_OF_MONTH.name
+            lower == "monthly" || lower == "every month" -> return RepeatFrequency.MONTHLY.name
+            lower == "quarterly" -> return RepeatFrequency.QUARTERLY.name
+            lower == "half-yearly" || lower == "half yearly" || lower == "semi-annual" || lower == "half-yr" ->
+                return RepeatFrequency.HALF_YEARLY.name
+            lower == "yearly" || lower == "annually" || lower == "annual" || lower == "every year" ->
+                return RepeatFrequency.YEARLY.name
+        }
+
+        // 4. Custom interval labels ("Every 3 Months", "Every 10 Days", "3 Months", "2 Wks")
+        val customRegex = Regex("""(?:every\s+)?(\d{1,3})\s*(day|days|wk|wks|week|weeks|mo|mos|month|months|yr|yrs|year|years)\b""")
+        customRegex.find(lower)?.let { match ->
+            val count = match.groupValues[1].toIntOrNull()?.coerceIn(1, 365) ?: return RepeatFrequency.NONE.name
+            val unitToken = match.groupValues[2]
+            val unit = when {
+                unitToken.startsWith("day") -> CustomRepeatUnit.DAYS
+                unitToken.startsWith("w") -> CustomRepeatUnit.WEEKS
+                unitToken.startsWith("m") -> CustomRepeatUnit.MONTHS
+                else -> CustomRepeatUnit.YEARS
+            }
+            return RepeatFrequency.encode(
+                freq = RepeatFrequency.CUSTOM,
+                customCount = count,
+                customUnit = unit
+            )
+        }
+
+        return RepeatFrequency.NONE.name
     }
 
     private fun splitCategoryLabel(raw: String): Pair<String, String?> {

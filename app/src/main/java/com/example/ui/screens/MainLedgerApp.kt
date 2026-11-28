@@ -552,6 +552,15 @@ private fun LocalLedgerShell(
                                 prefillRepeatFrequency = RepeatFrequency.MONTHLY.name
                             )
                         },
+                        onExportExcel = {
+                            exportDialogBundle = bundle
+                        },
+                        onNotify = { msg ->
+                            scope.launch {
+                                snackbarHostState.currentSnackbarData?.dismiss()
+                                snackbarHostState.showSnackbar(msg, duration = SnackbarDuration.Short)
+                            }
+                        },
                         onMassUploadLedgers = {
                             ledgerUploadDialogBundle = bundle
                         },
@@ -702,22 +711,22 @@ private fun LocalLedgerShell(
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Text(
-                                        text = "Columns: Date of Transaction • From Account • To Account • Note • Tag • Description • Amount",
+                                        text = "Columns: Date of Transaction • Type • From Account • From Tag • To Account • To Tag • Note 1 • Note 2 • Description • Amount • Fee • Repeat • Favorite",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = LedgerTextPrimary
                                     )
                                     Text(
-                                        text = "• Expense: From Account (Credit) → To Account = Expense Ledger (Debit)",
+                                        text = "• Expense: From Account (From Tag) → To Account = Expense Ledger (To Tag)",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = LedgerTextMuted
                                     )
                                     Text(
-                                        text = "• Income: From Account = Income Ledger (Credit) → To Account (Debit)",
+                                        text = "• Income: From Account = Income Ledger (From Tag) → To Account (To Tag)",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = LedgerTextMuted
                                     )
                                     Text(
-                                        text = "• Transfer: From Account (Credit) → To Account (Debit)",
+                                        text = "• Transfer: From Account (From Tag) → To Account (To Tag) + Fee",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = LedgerTextMuted
                                     )
@@ -811,22 +820,22 @@ private fun LocalLedgerShell(
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Text(
-                                        text = "Columns: Date of Transaction • From Account • To Account • Note • Tag • Description • Amount",
+                                        text = "Columns: Date of Transaction • Type • From Account • From Tag • To Account • To Tag • Note 1 • Note 2 • Description • Amount • Fee • Repeat • Favorite",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = LedgerTextPrimary
                                     )
                                     Text(
-                                        text = "• Expense: From Account (Credit) → To Account = Expense Ledger (Debit)",
+                                        text = "• Blank template also includes a Field Guide sheet with examples",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = LedgerTextMuted
                                     )
                                     Text(
-                                        text = "• Income: From Account = Income Ledger (Credit) → To Account (Debit)",
+                                        text = "• Supports Type, From/To Tags, Note 1 & 2, Fee, Repeat rules, and Favorite",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = LedgerTextMuted
                                     )
                                     Text(
-                                        text = "• Transfer: From Account (Credit) → To Account (Debit)",
+                                        text = "• Older 7-column and 9-column files remain fully compatible",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = LedgerTextMuted
                                     )
@@ -1066,7 +1075,7 @@ private fun LocalLedgerShell(
                     text = {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text(
-                                text = "Upload an Excel (.xlsx) or CSV file with two columns to bulk-create ledgers at once.",
+                                text = "Upload an Excel (.xlsx) or CSV file to bulk-create ledgers with their groups, opening balances, and notes.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = LedgerTextSecondary
                             )
@@ -1081,13 +1090,13 @@ private fun LocalLedgerShell(
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Text(
-                                        text = "Columns: Ledger Name • Group",
+                                        text = "Columns: Ledger Name • Sub Group • Main Group • Opening Balance • Include in Net Worth • Note",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = LedgerTextPrimary,
                                         fontWeight = FontWeight.SemiBold
                                     )
                                     Text(
-                                        text = "• Account Group (e.g. Bank Accounts, Cash, Credit Cards, Loans, or any new group) → creates Account ledger",
+                                        text = "• Sub Group (e.g. Bank Accounts, Cash, Credit Cards, Loans, or new) → creates Account ledger",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = LedgerTextMuted
                                     )
@@ -1097,7 +1106,7 @@ private fun LocalLedgerShell(
                                         color = LedgerTextMuted
                                     )
                                     Text(
-                                        text = "• Expenses / Income → creates new Expense or Income Category",
+                                        text = "• Main Group, Opening Balance, Include in Net Worth & Note are optional",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = LedgerTextMuted
                                     )
@@ -1480,6 +1489,7 @@ private fun MainTabContent(
                 onOpenConfiguration = { onOpenConfig(ConfigRoute.ROOT) },
                 onOpenAppLock = { onOpenConfig(ConfigRoute.APP_LOCK) },
                 onOpenAppearance = { onOpenConfig(ConfigRoute.APPEARANCE) },
+                onOpenBackupRestore = { onOpenConfig(ConfigRoute.BACKUP_RESTORE) },
                 onExportCsv = onExportCsv,
                 onImportExcel = onImportExcel,
                 onMassUploadLedgers = onMassUploadLedgers,

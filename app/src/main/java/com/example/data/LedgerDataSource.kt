@@ -100,4 +100,9 @@ interface LedgerDataSource {
     ): Result<Unit>
 
     suspend fun deleteNote(userId: String, noteId: String): Result<Unit>
+
+    suspend fun restoreFullBackup(
+        userId: String,
+        snapshot: com.example.util.LedgerBackupSnapshot
+    ): Result<Unit>
 }

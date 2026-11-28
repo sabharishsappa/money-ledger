@@ -156,38 +156,37 @@ class LocalRoomLedgerRepository(
 
     override suspend fun ensureInitialized(userId: String): Result<Unit> {
         return try {
-            val existingMainGroups = dao.getMainGroups(userId)
-            if (existingMainGroups.isEmpty()) {
-                dao.upsertMainGroups(
-                    DefaultLedgerSeed.defaultMainGroups.map { mg ->
-                        LocalMainGroupEntity(
-                            id = mg.id,
-                            userId = userId,
-                            name = mg.name,
-                            nature = mg.nature.name,
-                            sortOrder = mg.sortOrder,
-                            archived = false
-                        )
-                    }
-                )
-            }
             val existing = dao.getSettings(userId)
-            if (existing != null && existing.seeded) {
-                return Result.success(Unit)
-            }
-            dao.upsertSettings(
-                LocalUserSettingsEntity(
-                    userId = userId,
-                    mainCurrencyCode = existing?.mainCurrencyCode ?: "INR",
-                    mainCurrencySymbol = existing?.mainCurrencySymbol ?: "₹",
-                    subcategoryEnabled = existing?.subcategoryEnabled ?: true,
-                    startScreen = existing?.startScreen ?: "DAILY",
-                    monthlyStartDate = existing?.monthlyStartDate ?: 1L,
-                    weeklyStartDay = existing?.weeklyStartDay ?: "MONDAY",
-                    seeded = true
+            if (existing == null || !existing.seeded) {
+                dao.upsertSettings(
+                    LocalUserSettingsEntity(
+                        userId = userId,
+                        mainCurrencyCode = existing?.mainCurrencyCode ?: "INR",
+                        mainCurrencySymbol = existing?.mainCurrencySymbol ?: "₹",
+                        subcategoryEnabled = existing?.subcategoryEnabled ?: true,
+                        startScreen = existing?.startScreen ?: "DAILY",
+                        monthlyStartDate = existing?.monthlyStartDate ?: 1L,
+                        weeklyStartDay = existing?.weeklyStartDay ?: "MONDAY",
+                        seeded = true
+                    )
                 )
+            }
+
+            // Always ensure default groups, categories, 25 sample ledgers, and 25 sample entries exist
+            // using IGNORE conflict strategy so existing user edits are never overwritten.
+            dao.insertMainGroupsIfMissing(
+                DefaultLedgerSeed.defaultMainGroups.map { mg ->
+                    LocalMainGroupEntity(
+                        id = mg.id,
+                        userId = userId,
+                        name = mg.name,
+                        nature = mg.nature.name,
+                        sortOrder = mg.sortOrder,
+                        archived = false
+                    )
+                }
             )
-            dao.upsertAccountGroups(
+            dao.insertAccountGroupsIfMissing(
                 DefaultLedgerSeed.defaultGroups.map { g ->
                     LocalAccountGroupEntity(
                         id = g.id,
@@ -200,23 +199,23 @@ class LocalRoomLedgerRepository(
                     )
                 }
             )
-            dao.upsertAccounts(
+            dao.insertAccountsIfMissing(
                 DefaultLedgerSeed.defaultAccounts.map { a ->
                     LocalAccountEntity(
                         id = a.id,
                         userId = userId,
                         groupId = a.groupId,
                         name = a.name,
-                        initialBalance = 0.0,
+                        initialBalance = a.initialBalance,
                         accountType = a.nature.name,
-                        note = null,
+                        note = a.note,
                         sortOrder = a.sortOrder,
                         archived = false,
                         includeInNetWorth = true
                     )
                 }
             )
-            dao.upsertCategories(
+            dao.insertCategoriesIfMissing(
                 DefaultLedgerSeed.defaultCategories.map { c ->
                     LocalCategoryEntity(
                         id = c.id,
@@ -226,6 +225,30 @@ class LocalRoomLedgerRepository(
                         colorHex = c.colorHex,
                         subcategoriesSerialized = c.subcategories.joinToString(SUBCAT_DELIMITER),
                         sortOrder = c.sortOrder
+                    )
+                }
+            )
+            dao.insertTransactionsIfMissing(
+                DefaultLedgerSeed.buildSampleTransactions().map { tx ->
+                    LocalTransactionEntity(
+                        id = tx.id,
+                        userId = userId,
+                        type = tx.type.name,
+                        amount = tx.amount,
+                        feeAmount = tx.feeAmount,
+                        epochDay = tx.epochDay,
+                        timestampMillis = tx.timestampMillis,
+                        accountId = tx.accountId,
+                        toAccountId = tx.toAccountId,
+                        categoryId = tx.categoryId,
+                        subcategory = tx.subcategory,
+                        note = tx.note,
+                        note2 = tx.note2,
+                        tagging = tx.tagging,
+                        toTagging = tx.toTagging,
+                        description = tx.description,
+                        favorite = tx.favorite,
+                        repeatFrequency = tx.repeatFrequency
                     )
                 }
             )
@@ -511,6 +534,136 @@ class LocalRoomLedgerRepository(
 
     override suspend fun deleteNote(userId: String, noteId: String): Result<Unit> =
         runSafely { dao.deleteNote(userId, noteId) }
+
+    override suspend fun restoreFullBackup(
+        userId: String,
+        snapshot: com.example.util.LedgerBackupSnapshot
+    ): Result<Unit> = runSafely {
+        val ensuredMainGroups = if (snapshot.mainGroups.isNotEmpty()) {
+            snapshot.mainGroups
+        } else {
+            DefaultLedgerSeed.defaultMainGroups.map { mg ->
+                MainAccountGroup(
+                    id = mg.id,
+                    userId = userId,
+                    name = mg.name,
+                    nature = mg.nature.name,
+                    sortOrder = mg.sortOrder,
+                    archived = false
+                )
+            }
+        }
+        val settingsEntity = LocalUserSettingsEntity(
+            userId = userId,
+            mainCurrencyCode = snapshot.settings.mainCurrencyCode,
+            mainCurrencySymbol = snapshot.settings.mainCurrencySymbol,
+            subcategoryEnabled = snapshot.settings.subcategoryEnabled,
+            startScreen = snapshot.settings.startScreen,
+            monthlyStartDate = snapshot.settings.monthlyStartDate.coerceIn(1L, 28L),
+            weeklyStartDay = snapshot.settings.weeklyStartDay,
+            seeded = true
+        )
+        val mainGroupEntities = ensuredMainGroups.map { mg ->
+            LocalMainGroupEntity(
+                id = mg.id,
+                userId = userId,
+                name = mg.name,
+                nature = mg.accountNature().name,
+                sortOrder = mg.sortOrder,
+                archived = mg.archived
+            )
+        }
+        val groupEntities = snapshot.accountGroups.map { grp ->
+            LocalAccountGroupEntity(
+                id = grp.id,
+                userId = userId,
+                mainGroupId = grp.resolvedMainGroupId(),
+                name = grp.name,
+                groupType = grp.nature().name,
+                sortOrder = grp.sortOrder,
+                archived = grp.archived
+            )
+        }
+        val accountEntities = snapshot.accounts.map { acc ->
+            LocalAccountEntity(
+                id = acc.id,
+                userId = userId,
+                groupId = acc.groupId,
+                name = acc.name,
+                initialBalance = acc.initialBalance,
+                accountType = acc.nature().name,
+                note = acc.note,
+                sortOrder = acc.sortOrder,
+                archived = acc.archived,
+                includeInNetWorth = acc.includeInNetWorth
+            )
+        }
+        val categoryEntities = snapshot.categories.map { cat ->
+            LocalCategoryEntity(
+                id = cat.id,
+                userId = userId,
+                name = cat.name,
+                type = cat.categoryType().name,
+                colorHex = cat.colorHex,
+                subcategoriesSerialized = cat.subcategories.joinToString(SUBCAT_DELIMITER),
+                sortOrder = cat.sortOrder
+            )
+        }
+        val txEntities = snapshot.transactions.map { tx ->
+            LocalTransactionEntity(
+                id = tx.id,
+                userId = userId,
+                type = tx.txType().name,
+                amount = tx.amount,
+                feeAmount = tx.feeAmount.coerceAtLeast(0.0),
+                epochDay = tx.epochDay,
+                timestampMillis = tx.timestampMillis.coerceAtLeast(0L),
+                accountId = tx.accountId,
+                toAccountId = tx.toAccountId?.takeIf { it.isNotBlank() },
+                categoryId = tx.categoryId?.takeIf { it.isNotBlank() },
+                subcategory = tx.subcategory?.trim()?.take(60)?.takeIf { it.isNotEmpty() },
+                note = tx.note.trim().take(140),
+                note2 = tx.note2.trim().take(140),
+                tagging = tx.tagging?.trim()?.take(60)?.takeIf { it.isNotEmpty() },
+                toTagging = tx.toTagging?.trim()?.take(60)?.takeIf { it.isNotEmpty() },
+                description = tx.description?.trim()?.take(500)?.takeIf { it.isNotEmpty() },
+                favorite = tx.favorite,
+                repeatFrequency = tx.normalizedRepeatFrequency()
+            )
+        }
+        val budgetEntities = snapshot.budgets.map { b ->
+            val cleanSub = b.normalizedSubcategory()
+            LocalBudgetEntity(
+                id = b.id.ifBlank { Budget.buildDocId(b.categoryId, cleanSub) },
+                userId = userId,
+                categoryId = b.categoryId,
+                subcategory = cleanSub,
+                monthlyLimit = b.monthlyLimit.coerceAtLeast(0.0)
+            )
+        }
+        val noteEntities = snapshot.notes.map { n ->
+            LocalFinanceNoteEntity(
+                id = n.id,
+                userId = userId,
+                title = n.title.trim().take(100),
+                content = n.content.trim().take(2000),
+                pinned = n.pinned,
+                updatedAtMillis = n.updatedAt?.toDate()?.time ?: snapshot.createdAtMillis
+            )
+        }
+
+        dao.replaceAllUserData(
+            userId = userId,
+            settings = settingsEntity,
+            mainGroups = mainGroupEntities,
+            accountGroups = groupEntities,
+            accounts = accountEntities,
+            categories = categoryEntities,
+            transactions = txEntities,
+            budgets = budgetEntities,
+            notes = noteEntities
+        )
+    }
 
     private suspend inline fun runSafely(block: suspend () -> Unit): Result<Unit> {
         return try {

@@ -49,6 +49,7 @@ import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.DeleteForever
@@ -88,6 +89,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -121,6 +123,7 @@ import com.example.ui.theme.LedgerTextPrimary
 import com.example.ui.theme.LedgerTextSecondary
 import com.example.ui.theme.LocalAppearancePreferences
 import com.example.ui.theme.TabularAmountStyle
+import com.example.util.LedgerBackupManager
 import com.example.util.LedgerFormatters
 import com.example.viewmodel.LedgerDataBundle
 import com.example.viewmodel.LedgerViewModel
@@ -137,7 +140,8 @@ enum class ConfigRoute {
     TAG_SETTING,
     REPEAT_SETTING,
     APP_LOCK,
-    APPEARANCE
+    APPEARANCE,
+    BACKUP_RESTORE
 }
 
 @Composable
@@ -147,12 +151,17 @@ fun MoreScreen(
     onOpenConfiguration: () -> Unit,
     onOpenAppLock: () -> Unit = {},
     onOpenAppearance: () -> Unit = {},
+    onOpenBackupRestore: () -> Unit = {},
     onExportCsv: () -> Unit,
     onImportExcel: () -> Unit,
     onMassUploadLedgers: () -> Unit,
     onOpenBudgets: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val lastBackupMillis = remember(bundle.transactions.size, bundle.accounts.size) {
+        LedgerBackupManager.getLastBackupInfo(context).first
+    }
     val appearance = LocalAppearancePreferences.current
     var showLocalDataDialog by remember { mutableStateOf(false) }
     var showHelpDialog by remember { mutableStateOf(false) }
@@ -251,6 +260,22 @@ fun MoreScreen(
                         },
                         onClick = onOpenAppLock,
                         modifier = Modifier.testTag("more_app_lock_tile")
+                    )
+                    HorizontalDivider(
+                        color = LedgerDivider,
+                        modifier = Modifier.padding(start = 66.dp)
+                    )
+                    SettingsListRow(
+                        icon = Icons.Filled.Backup,
+                        iconTint = LedgerBlue,
+                        title = "Backup & Restore",
+                        subtitle = if (lastBackupMillis > 0L) {
+                            "Last backup: ${LedgerBackupManager.formatTimestamp(lastBackupMillis)}"
+                        } else {
+                            "Full backup & restore (accounts, entries, budgets)"
+                        },
+                        onClick = onOpenBackupRestore,
+                        modifier = Modifier.testTag("more_backup_restore_tile")
                     )
                     HorizontalDivider(
                         color = LedgerDivider,
@@ -449,6 +474,8 @@ fun ConfigurationHostScreen(
     onBackToMain: () -> Unit,
     onEditTransaction: (LedgerTransaction) -> Unit,
     onAddRecurringTransaction: () -> Unit = {},
+    onExportExcel: () -> Unit = {},
+    onNotify: (String) -> Unit = {},
     onMassUploadLedgers: () -> Unit,
     onCreateCategoryLedger: (CategoryType, String?) -> Unit,
     onPostEntryForCategoryLedger: (CategoryType, String, String) -> Unit
@@ -535,6 +562,13 @@ fun ConfigurationHostScreen(
             ConfigRoute.APPEARANCE -> AppearanceSettingsScreen(
                 currencySymbol = bundle.settings.mainCurrencySymbol,
                 onBack = { navigateUp() }
+            )
+            ConfigRoute.BACKUP_RESTORE -> BackupRestoreScreen(
+                bundle = bundle,
+                viewModel = viewModel,
+                onBack = { navigateUp() },
+                onExportExcel = onExportExcel,
+                onNotify = onNotify
             )
         }
     }
@@ -1134,256 +1168,60 @@ private fun AccountsSettingScreen(
         )
     }
 
-    // + Button Chooser Dialog: Main Group | Sub Group | Ledger
+    // + Button Chooser Dialog: Ledger | Sub Group | Group
     if (showAddChooserDialog) {
-        AlertDialog(
-            onDismissRequest = { showAddChooserDialog = false },
-            containerColor = LedgerSurface,
-            title = {
-                Text(
-                    text = "Add Account Structure",
-                    color = LedgerTextPrimary,
-                    fontWeight = FontWeight.SemiBold
-                )
+        AccountStructureAddChooserDialog(
+            onDismiss = { showAddChooserDialog = false },
+            onSelectLedger = {
+                showAddChooserDialog = false
+                editingAccount = null
+                showLedgerDialog = true
             },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "Choose what you would like to create:",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = LedgerTextSecondary
-                    )
-                    AccountHierarchyCreateOptionRow(
-                        icon = Icons.Filled.AccountBalance,
-                        iconTint = LedgerBlue,
-                        title = "Main Group",
-                        subtitle = "Top-level group (e.g. Assets, Liabilities)",
-                        testTag = "add_choice_main_group",
-                        onClick = {
-                            showAddChooserDialog = false
-                            editingMainGroup = null
-                            showMainGroupDialog = true
-                        }
-                    )
-                    AccountHierarchyCreateOptionRow(
-                        icon = Icons.Filled.Folder,
-                        iconTint = LedgerAmber,
-                        title = "Sub Group",
-                        subtitle = "Category under a Main Group (e.g. Cash, Bank)",
-                        testTag = "add_choice_sub_group",
-                        onClick = {
-                            showAddChooserDialog = false
-                            editingSubGroup = null
-                            showSubGroupDialog = true
-                        }
-                    )
-                    AccountHierarchyCreateOptionRow(
-                        icon = Icons.Filled.AccountBalanceWallet,
-                        iconTint = LedgerCoral,
-                        title = "Ledger",
-                        subtitle = "Individual account under a Sub Group",
-                        testTag = "add_choice_ledger",
-                        onClick = {
-                            showAddChooserDialog = false
-                            editingAccount = null
-                            showLedgerDialog = true
-                        }
-                    )
-                }
+            onSelectSubGroup = {
+                showAddChooserDialog = false
+                editingSubGroup = null
+                showSubGroupDialog = true
             },
-            confirmButton = {},
-            dismissButton = {
-                TextButton(
-                    onClick = { showAddChooserDialog = false },
-                    modifier = Modifier.testTag("add_choice_cancel_button")
-                ) {
-                    Text("Cancel", color = LedgerTextSecondary)
-                }
+            onSelectGroup = {
+                showAddChooserDialog = false
+                editingMainGroup = null
+                showMainGroupDialog = true
             }
         )
     }
 
-    // Create / Edit Main Group Dialog (Simply asks Name)
+    // Create / Edit Group Dialog
     if (showMainGroupDialog) {
-        var mainGroupName by remember(editingMainGroup, showMainGroupDialog) {
-            mutableStateOf(editingMainGroup?.name.orEmpty())
-        }
-        AlertDialog(
-            onDismissRequest = { showMainGroupDialog = false },
-            containerColor = LedgerSurface,
-            title = {
-                Text(
-                    text = if (editingMainGroup == null) "New Main Group" else "Edit Main Group",
-                    color = LedgerTextPrimary,
-                    fontWeight = FontWeight.SemiBold
+        MainGroupEditorDialog(
+            existing = editingMainGroup,
+            onDismiss = { showMainGroupDialog = false },
+            onSave = { name, nature ->
+                viewModel.saveMainGroup(
+                    existingId = editingMainGroup?.id,
+                    name = name,
+                    nature = nature,
+                    sortOrder = editingMainGroup?.sortOrder ?: bundle.effectiveMainGroups.size.toLong()
                 )
-            },
-            text = {
-                OutlinedTextField(
-                    value = mainGroupName,
-                    onValueChange = { mainGroupName = it.take(60) },
-                    label = { Text("Main Group Name") },
-                    placeholder = { Text("e.g. Assets, Liabilities, Capital") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("main_group_name_input")
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        if (mainGroupName.isNotBlank()) {
-                            viewModel.saveMainGroup(
-                                existingId = editingMainGroup?.id,
-                                name = mainGroupName,
-                                nature = editingMainGroup?.accountNature(),
-                                sortOrder = editingMainGroup?.sortOrder ?: bundle.effectiveMainGroups.size.toLong()
-                            )
-                            showMainGroupDialog = false
-                        }
-                    },
-                    enabled = mainGroupName.isNotBlank(),
-                    colors = ButtonDefaults.buttonColors(containerColor = LedgerCoral),
-                    modifier = Modifier.testTag("main_group_save_button")
-                ) {
-                    Text("Save", fontWeight = FontWeight.SemiBold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showMainGroupDialog = false }) {
-                    Text("Cancel", color = LedgerTextSecondary)
-                }
+                showMainGroupDialog = false
             }
         )
     }
 
-    // Create / Edit Sub Group Dialog (Asks Name and Main Group)
+    // Create / Edit Sub Group Dialog
     if (showSubGroupDialog) {
-        val activeMainGroups = bundle.activeMainGroups
-        var subGroupName by remember(editingSubGroup, showSubGroupDialog) {
-            mutableStateOf(editingSubGroup?.name.orEmpty())
-        }
-        var selectedMainGroupId by remember(editingSubGroup, showSubGroupDialog, activeMainGroups) {
-            mutableStateOf(
-                editingSubGroup?.resolvedMainGroupId()
-                    ?: activeMainGroups.firstOrNull()?.id
-                    ?: MainAccountGroup.DEFAULT_ASSETS_ID
-            )
-        }
-        var mainGroupMenuExpanded by remember { mutableStateOf(false) }
-        val selectedMainGroup = activeMainGroups.firstOrNull { it.id == selectedMainGroupId }
-            ?: activeMainGroups.firstOrNull()
-
-        AlertDialog(
-            onDismissRequest = { showSubGroupDialog = false },
-            containerColor = LedgerSurface,
-            title = {
-                Text(
-                    text = if (editingSubGroup == null) "New Sub Group" else "Edit Sub Group",
-                    color = LedgerTextPrimary,
-                    fontWeight = FontWeight.SemiBold
+        SubGroupEditorDialog(
+            bundle = bundle,
+            existing = editingSubGroup,
+            onDismiss = { showSubGroupDialog = false },
+            onSave = { name, chosen ->
+                viewModel.saveAccountGroup(
+                    existingId = editingSubGroup?.id,
+                    name = name,
+                    groupType = chosen.accountNature(),
+                    sortOrder = editingSubGroup?.sortOrder ?: bundle.accountGroups.size.toLong(),
+                    mainGroupId = chosen.id
                 )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedTextField(
-                        value = subGroupName,
-                        onValueChange = { subGroupName = it.take(60) },
-                        label = { Text("Sub Group Name") },
-                        placeholder = { Text("e.g. Cash, Bank Accounts, Credit Cards") },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("sub_group_name_input")
-                    )
-
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = "Main Group",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = LedgerTextSecondary
-                        )
-                        Box {
-                            OutlinedButton(
-                                onClick = { mainGroupMenuExpanded = true },
-                                shape = RoundedCornerShape(8.dp),
-                                border = BorderStroke(1.dp, LedgerBorder),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 48.dp)
-                                    .testTag("sub_group_main_group_selector")
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = selectedMainGroup?.name ?: "Select Main Group",
-                                        color = LedgerTextPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Icon(
-                                        imageVector = Icons.Filled.ArrowDropDown,
-                                        contentDescription = "Choose Main Group",
-                                        tint = LedgerTextSecondary
-                                    )
-                                }
-                            }
-                            DropdownMenu(
-                                expanded = mainGroupMenuExpanded,
-                                onDismissRequest = { mainGroupMenuExpanded = false },
-                                containerColor = LedgerSurfaceElevated
-                            ) {
-                                activeMainGroups.forEach { mg ->
-                                    val isChosen = mg.id == selectedMainGroup?.id
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(
-                                                text = mg.name,
-                                                color = if (isChosen) LedgerCoral else LedgerTextPrimary,
-                                                fontWeight = if (isChosen) FontWeight.SemiBold else FontWeight.Normal
-                                            )
-                                        },
-                                        onClick = {
-                                            selectedMainGroupId = mg.id
-                                            mainGroupMenuExpanded = false
-                                        }
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val chosen = selectedMainGroup
-                        if (subGroupName.isNotBlank() && chosen != null) {
-                            viewModel.saveAccountGroup(
-                                existingId = editingSubGroup?.id,
-                                name = subGroupName,
-                                groupType = chosen.accountNature(),
-                                sortOrder = editingSubGroup?.sortOrder ?: bundle.accountGroups.size.toLong(),
-                                mainGroupId = chosen.id
-                            )
-                            showSubGroupDialog = false
-                        }
-                    },
-                    enabled = subGroupName.isNotBlank() && selectedMainGroup != null,
-                    colors = ButtonDefaults.buttonColors(containerColor = LedgerCoral),
-                    modifier = Modifier.testTag("sub_group_save_button")
-                ) {
-                    Text("Save", fontWeight = FontWeight.SemiBold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showSubGroupDialog = false }) {
-                    Text("Cancel", color = LedgerTextSecondary)
-                }
+                showSubGroupDialog = false
             }
         )
     }
@@ -1408,74 +1246,6 @@ private fun AccountsSettingScreen(
                 showLedgerDialog = false
             }
         )
-    }
-}
-
-@Composable
-private fun AccountHierarchyCreateOptionRow(
-    icon: ImageVector,
-    iconTint: Color,
-    title: String,
-    subtitle: String,
-    testTag: String,
-    onClick: () -> Unit
-) {
-    Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = LedgerSurfaceElevated,
-        border = BorderStroke(1.dp, LedgerBorder),
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 58.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick)
-            .testTag(testTag)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(iconTint.copy(alpha = 0.14f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = iconTint,
-                    modifier = Modifier.size(19.dp)
-                )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = LedgerTextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = LedgerTextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = LedgerTextMuted,
-                modifier = Modifier.size(18.dp)
-            )
-        }
     }
 }
 

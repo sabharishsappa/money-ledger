@@ -10,6 +10,7 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.Transaction
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
@@ -229,8 +230,83 @@ interface LocalLedgerDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertNote(entity: LocalFinanceNoteEntity)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertTransactions(entities: List<LocalTransactionEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertMainGroupsIfMissing(entities: List<LocalMainGroupEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertAccountGroupsIfMissing(entities: List<LocalAccountGroupEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertAccountsIfMissing(entities: List<LocalAccountEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertCategoriesIfMissing(entities: List<LocalCategoryEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertTransactionsIfMissing(entities: List<LocalTransactionEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertBudgets(entities: List<LocalBudgetEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertNotes(entities: List<LocalFinanceNoteEntity>)
+
     @Query("DELETE FROM local_finance_notes WHERE id = :id AND userId = :userId")
     suspend fun deleteNote(userId: String, id: String)
+
+    @Query("DELETE FROM local_transactions WHERE userId = :userId")
+    suspend fun deleteAllTransactionsForUser(userId: String)
+
+    @Query("DELETE FROM local_budgets WHERE userId = :userId")
+    suspend fun deleteAllBudgetsForUser(userId: String)
+
+    @Query("DELETE FROM local_finance_notes WHERE userId = :userId")
+    suspend fun deleteAllNotesForUser(userId: String)
+
+    @Query("DELETE FROM local_categories WHERE userId = :userId")
+    suspend fun deleteAllCategoriesForUser(userId: String)
+
+    @Query("DELETE FROM local_accounts WHERE userId = :userId")
+    suspend fun deleteAllAccountsForUser(userId: String)
+
+    @Query("DELETE FROM local_account_groups WHERE userId = :userId")
+    suspend fun deleteAllAccountGroupsForUser(userId: String)
+
+    @Query("DELETE FROM local_main_groups WHERE userId = :userId")
+    suspend fun deleteAllMainGroupsForUser(userId: String)
+
+    @Transaction
+    suspend fun replaceAllUserData(
+        userId: String,
+        settings: LocalUserSettingsEntity,
+        mainGroups: List<LocalMainGroupEntity>,
+        accountGroups: List<LocalAccountGroupEntity>,
+        accounts: List<LocalAccountEntity>,
+        categories: List<LocalCategoryEntity>,
+        transactions: List<LocalTransactionEntity>,
+        budgets: List<LocalBudgetEntity>,
+        notes: List<LocalFinanceNoteEntity>
+    ) {
+        deleteAllTransactionsForUser(userId)
+        deleteAllBudgetsForUser(userId)
+        deleteAllNotesForUser(userId)
+        deleteAllCategoriesForUser(userId)
+        deleteAllAccountsForUser(userId)
+        deleteAllAccountGroupsForUser(userId)
+        deleteAllMainGroupsForUser(userId)
+
+        upsertSettings(settings)
+        if (mainGroups.isNotEmpty()) upsertMainGroups(mainGroups)
+        if (accountGroups.isNotEmpty()) upsertAccountGroups(accountGroups)
+        if (accounts.isNotEmpty()) upsertAccounts(accounts)
+        if (categories.isNotEmpty()) upsertCategories(categories)
+        if (transactions.isNotEmpty()) upsertTransactions(transactions)
+        if (budgets.isNotEmpty()) upsertBudgets(budgets)
+        if (notes.isNotEmpty()) upsertNotes(notes)
+    }
 }
 
 @Database(

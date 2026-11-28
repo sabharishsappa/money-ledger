@@ -222,8 +222,9 @@ class LedgerRepository(
                     userId = uid,
                     groupId = a.groupId,
                     name = a.name,
-                    initialBalance = 0.0,
+                    initialBalance = a.initialBalance,
                     accountType = a.nature.name,
+                    note = a.note,
                     sortOrder = a.sortOrder,
                     archived = false
                 )
@@ -240,6 +241,29 @@ class LedgerRepository(
                     sortOrder = c.sortOrder
                 )
                 batch.set(categoriesCol(uid).document(c.id), model.toCreateMap(uid))
+            }
+
+            DefaultLedgerSeed.buildSampleTransactions().forEach { tx ->
+                val model = LedgerTransaction(
+                    userId = uid,
+                    type = tx.type.name,
+                    amount = tx.amount,
+                    feeAmount = tx.feeAmount,
+                    epochDay = tx.epochDay,
+                    timestampMillis = tx.timestampMillis,
+                    accountId = tx.accountId,
+                    toAccountId = tx.toAccountId,
+                    categoryId = tx.categoryId,
+                    subcategory = tx.subcategory,
+                    note = tx.note,
+                    note2 = tx.note2,
+                    tagging = tx.tagging,
+                    toTagging = tx.toTagging,
+                    description = tx.description,
+                    favorite = tx.favorite,
+                    repeatFrequency = tx.repeatFrequency
+                )
+                batch.set(transactionsCol(uid).document(tx.id), model.toCreateMap(uid))
             }
 
             batch.commit().await()
@@ -837,6 +861,45 @@ class LedgerRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun restoreFullBackup(
+        userId: String,
+        snapshot: com.example.util.LedgerBackupSnapshot
+    ): Result<Unit> {
+        val path = "users/$userId"
+        return try {
+            val uid = requireUserId(userId)
+            userDoc(uid).set(snapshot.settings.toCreateMap(uid)).await()
+            snapshot.mainGroups.forEach { mg ->
+                mainGroupsCol(uid).document(mg.id).set(mg.toCreateMap(uid)).await()
+            }
+            snapshot.accountGroups.forEach { grp ->
+                groupsCol(uid).document(grp.id).set(grp.toCreateMap(uid)).await()
+            }
+            snapshot.accounts.forEach { acc ->
+                accountsCol(uid).document(acc.id).set(acc.toCreateMap(uid)).await()
+            }
+            snapshot.categories.forEach { cat ->
+                categoriesCol(uid).document(cat.id).set(cat.toCreateMap(uid)).await()
+            }
+            snapshot.transactions.forEach { tx ->
+                transactionsCol(uid).document(tx.id).set(tx.toCreateMap(uid)).await()
+            }
+            snapshot.budgets.forEach { b ->
+                val id = b.id.ifBlank { Budget.buildDocId(b.categoryId, b.subcategory) }
+                budgetsCol(uid).document(id).set(b.toCreateMap(uid)).await()
+            }
+            snapshot.notes.forEach { n ->
+                notesCol(uid).document(n.id).set(n.toCreateMap(uid)).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
             Result.failure(e)
         }
     }
