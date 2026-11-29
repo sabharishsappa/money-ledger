@@ -198,6 +198,31 @@ enum class StatsPeriodType(val label: String) {
     PERIOD("Period")
 }
 
+enum class MainTransactionField(
+    val label: String,
+    val description: String
+) {
+    TYPE("Type", "Income, Expense, or Transfer"),
+    NOTE_1("Note 1", "Primary transaction note"),
+    NOTE_2("Note 2", "Secondary note"),
+    ACCOUNT("Account", "Account or transfer route"),
+    CATEGORY("Category", "Category and subcategory"),
+    TAG("Tag", "Account or category tag"),
+    DESCRIPTION("Description", "Additional description notes"),
+    AMOUNT("Amount", "Transaction amount");
+
+    companion object {
+        val DEFAULT: Set<MainTransactionField> = setOf(
+            TYPE,
+            NOTE_1,
+            NOTE_2,
+            ACCOUNT,
+            TAG,
+            AMOUNT
+        )
+    }
+}
+
 @Keep
 @Immutable
 @IgnoreExtraProperties

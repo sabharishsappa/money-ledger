@@ -150,10 +150,10 @@ fun buildLedgerTypography(format: AppTextFormat): Typography {
 }
 
 val LocalTabularAmountStyle = staticCompositionLocalOf {
-    buildTabularAmountStyle(AppTextFormat.MODERN)
+    buildTabularAmountStyle(AppTextFormat.SYSTEM)
 }
 
 val TabularAmountStyle: TextStyle
     @Composable @ReadOnlyComposable get() = LocalTabularAmountStyle.current
 
-val Typography = buildLedgerTypography(AppTextFormat.MODERN)
+val Typography = buildLedgerTypography(AppTextFormat.SYSTEM)

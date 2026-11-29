@@ -260,6 +260,19 @@ interface LocalLedgerDao {
     @Query("DELETE FROM local_transactions WHERE userId = :userId")
     suspend fun deleteAllTransactionsForUser(userId: String)
 
+    @Query("DELETE FROM local_transactions WHERE userId = :userId AND id LIKE 'tx_sample_%'")
+    suspend fun deleteAllSampleTransactions(userId: String)
+
+    @Query("DELETE FROM local_transactions WHERE userId = :userId AND id LIKE 'tx_sample_%' AND id NOT IN (:keepIds)")
+    suspend fun deleteRemovedSampleTransactions(userId: String, keepIds: List<String>)
+
+    @Query(
+        "DELETE FROM local_accounts WHERE userId = :userId AND id IN (:legacyRemovedIds) " +
+            "AND id NOT IN (SELECT accountId FROM local_transactions WHERE userId = :userId) " +
+            "AND id NOT IN (SELECT toAccountId FROM local_transactions WHERE userId = :userId AND toAccountId IS NOT NULL)"
+    )
+    suspend fun deleteUnusedLegacySeedAccounts(userId: String, legacyRemovedIds: List<String>)
+
     @Query("DELETE FROM local_budgets WHERE userId = :userId")
     suspend fun deleteAllBudgetsForUser(userId: String)
 

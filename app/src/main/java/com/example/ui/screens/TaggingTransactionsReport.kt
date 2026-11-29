@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,9 +26,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Label
+import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -74,37 +78,28 @@ import kotlin.math.abs
 import kotlin.math.roundToLong
 
 @Immutable
-private data class RawTagHit(
-    val tagKey: String,
-    val tagDisplayName: String,
+private data class RawDetailEntry(
     val tx: LedgerTransaction,
-    val delta: Double,
-    val roleHint: String?
+    val tagKeys: Set<String>,
+    val tagDisplayName: String,
+    val isUntagged: Boolean,
+    val signedDelta: Double
 )
 
 @Immutable
-private data class TagLedgerEntryRow(
+private data class TransactionDetailRow(
     val rowKey: String,
     val tx: LedgerTransaction,
-    val tagKey: String,
     val tagDisplayName: String,
+    val isUntagged: Boolean,
     val signedDelta: Double,
-    val accumulatedBalance: Double,
-    val roleHint: String?
+    val accumulatedBalance: Double
 )
 
 @Immutable
-private data class TagQuickSummary(
-    val tagKey: String,
-    val displayName: String,
-    val entryCount: Int,
-    val finalAccumulated: Double
-)
-
-@Immutable
-private data class TagDateGroup(
+private data class DetailDateGroup(
     val epochDay: Long,
-    val entries: List<TagLedgerEntryRow>,
+    val entries: List<TransactionDetailRow>,
     val dayNet: Double
 )
 
@@ -117,157 +112,108 @@ fun TaggingTransactionsReportContent(
     val symbol = bundle.settings.mainCurrencySymbol
     val today = remember { LedgerFormatters.todayEpochDay() }
     val defaultMonthStart = remember(today) {
-        val cal = LedgerFormatters.epochDayToCalendar(today)
-        LedgerFormatters.calendarToEpochDay(cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), 1)
+        LedgerFormatters.calendarToEpochDay(
+            LedgerFormatters.epochDayYear(today),
+            LedgerFormatters.epochDayMonth(today),
+            1
+        )
     }
 
     var datePreset by remember { mutableStateOf(TagReportDatePreset.ALL) }
     var customStartEpochDay by remember { mutableStateOf(defaultMonthStart) }
     var customEndEpochDay by remember { mutableStateOf(today) }
 
-    // Empty set means "All Tags" (shows all tagged entries). May include UNTAGGED_KEY when ticked.
+    // Empty set means "All" (shows all transactions in the active date range).
     var selectedTagKeys by remember { mutableStateOf(setOf<String>()) }
-    // Default to Latest -> Oldest as requested, while running accumulation stays strictly chronological.
+    // Selectable fields: only ticked fields appear in the report rows and column headers.
+    var selectedFields by remember { mutableStateOf(DEFAULT_TRANSACTION_DETAIL_FIELDS) }
+    // Default to Latest -> Oldest display order, while running accumulation stays chronological.
     var newestFirst by remember { mutableStateOf(true) }
 
     var showDateFilterDialog by remember { mutableStateOf(false) }
     var showTagFilterDialog by remember { mutableStateOf(false) }
+    var showFieldsDialog by remember { mutableStateOf(false) }
 
     val availableTags = bundle.allTaggings
     val (startBound, endBound) = remember(datePreset, customStartEpochDay, customEndEpochDay) {
         resolveDatePresetBounds(datePreset, customStartEpochDay, customEndEpochDay)
     }
 
-    val dateFilteredTransactions = remember(bundle.transactions, startBound, endBound) {
-        bundle.transactions.filter { tx ->
-            val afterStart = startBound == null || tx.epochDay >= startBound
-            val beforeEnd = endBound == null || tx.epochDay <= endBound
-            afterStart && beforeEnd
-        }
-    }
-
-    // Extract chronological tag hits (oldest -> newest) across the active date range
-    val allChronologicalHits = remember(dateFilteredTransactions, availableTags) {
-        val chronological = dateFilteredTransactions.sortedWith(
-            compareBy<LedgerTransaction> { it.epochDay }
-                .thenBy { it.timestampMillis }
-                .thenBy { it.id }
-        )
-
-        val canonicalNameByKey = mutableMapOf<String, String>()
+    // Prepare chronological entries (oldest -> newest) using pre-sorted bundle transactions
+    val allChronologicalEntries = remember(bundle.transactionsSortedChronological, startBound, endBound, availableTags) {
+        val canonicalNameByKey = HashMap<String, String>(availableTags.size)
         availableTags.forEach { tag ->
             canonicalNameByKey[tag.lowercase()] = tag
         }
 
-        val hits = ArrayList<RawTagHit>(chronological.size)
-        fun addHit(tagDisplay: String, tx: LedgerTransaction, delta: Double, roleHint: String?) {
-            val key = if (tagDisplay == UNTAGGED_KEY) UNTAGGED_KEY else tagDisplay.lowercase()
-            val display = if (key == UNTAGGED_KEY) {
+        val out = ArrayList<RawDetailEntry>(bundle.transactionsSortedChronological.size)
+        bundle.transactionsSortedChronological.forEach { tx ->
+            val afterStart = startBound == null || tx.epochDay >= startBound
+            val beforeEnd = endBound == null || tx.epochDay <= endBound
+            if (!afterStart || !beforeEnd) return@forEach
+
+            val rawTags = tx.allEffectivePrimaryTaggings()
+            val keys = if (rawTags.isEmpty()) {
+                setOf(UNTAGGED_KEY)
+            } else {
+                rawTags.map { it.lowercase() }.toSet()
+            }
+            val display = if (rawTags.isEmpty()) {
                 "Untagged"
             } else {
-                canonicalNameByKey.getOrPut(key) { tagDisplay }
-            }
-            hits.add(RawTagHit(key, display, tx, delta, roleHint))
-        }
-
-        chronological.forEach { tx ->
-            val accTag = tx.effectiveTagging()
-            val catOrToTag = tx.effectiveToTagging()
-
-            when (tx.txType()) {
-                TransactionType.INCOME -> {
-                    val sameTag = accTag != null && catOrToTag != null && accTag.equals(catOrToTag, ignoreCase = true)
-                    when {
-                        accTag == null && catOrToTag == null -> addHit(UNTAGGED_KEY, tx, tx.amount, null)
-                        sameTag -> addHit(accTag!!, tx, tx.amount, null)
-                        else -> {
-                            accTag?.let { addHit(it, tx, tx.amount, "Account") }
-                            catOrToTag?.let { addHit(it, tx, tx.amount, "Income") }
-                        }
-                    }
-                }
-
-                TransactionType.EXPENSE -> {
-                    val sameTag = accTag != null && catOrToTag != null && accTag.equals(catOrToTag, ignoreCase = true)
-                    when {
-                        accTag == null && catOrToTag == null -> addHit(UNTAGGED_KEY, tx, -tx.amount, null)
-                        sameTag -> addHit(accTag!!, tx, -tx.amount, null)
-                        else -> {
-                            accTag?.let { addHit(it, tx, -tx.amount, "Account") }
-                            catOrToTag?.let { addHit(it, tx, -tx.amount, "Expense") }
-                        }
-                    }
-                }
-
-                TransactionType.TRANSFER -> {
-                    val sameTag = accTag != null && catOrToTag != null && accTag.equals(catOrToTag, ignoreCase = true)
-                    when {
-                        accTag == null && catOrToTag == null -> addHit(UNTAGGED_KEY, tx, -tx.feeAmount, "Internal")
-                        sameTag -> addHit(accTag!!, tx, -tx.feeAmount, "Internal")
-                        else -> {
-                            if (accTag != null) {
-                                addHit(accTag, tx, -(tx.amount + tx.feeAmount), "Transfer Out")
-                            } else {
-                                addHit(UNTAGGED_KEY, tx, -(tx.amount + tx.feeAmount), "Transfer Out")
-                            }
-                            if (catOrToTag != null) {
-                                addHit(catOrToTag, tx, tx.amount, "Transfer In")
-                            } else {
-                                addHit(UNTAGGED_KEY, tx, tx.amount, "Transfer In")
-                            }
-                        }
-                    }
+                rawTags.joinToString(", ") { raw ->
+                    canonicalNameByKey.getOrPut(raw.lowercase()) { raw }
                 }
             }
-        }
-        hits
-    }
-
-    // Per-tag quick summaries for the filter dialog counts and top quick-switch strip
-    val tagQuickSummaries = remember(allChronologicalHits) {
-        allChronologicalHits
-            .groupBy { it.tagKey }
-            .map { (key, list) ->
-                TagQuickSummary(
-                    tagKey = key,
-                    displayName = list.first().tagDisplayName,
-                    entryCount = list.size,
-                    finalAccumulated = list.sumOf { it.delta }
+            val signedDelta = when (tx.txType()) {
+                TransactionType.INCOME -> tx.amount
+                TransactionType.EXPENSE -> -tx.amount
+                TransactionType.TRANSFER -> -tx.feeAmount
+            }
+            out.add(
+                RawDetailEntry(
+                    tx = tx,
+                    tagKeys = keys,
+                    tagDisplayName = display,
+                    isUntagged = rawTags.isEmpty(),
+                    signedDelta = signedDelta
                 )
-            }
-            .sortedWith(
-                compareBy<TagQuickSummary> { it.tagKey == UNTAGGED_KEY }
-                    .thenBy { it.displayName.lowercase() }
             )
+        }
+        out
     }
 
-    val tagEntryCounts = remember(tagQuickSummaries) {
-        tagQuickSummaries.associate { it.tagKey to it.entryCount }
+    val tagEntryCounts = remember(allChronologicalEntries) {
+        val counts = mutableMapOf<String, Int>()
+        allChronologicalEntries.forEach { entry ->
+            entry.tagKeys.forEach { key ->
+                counts[key] = (counts[key] ?: 0) + 1
+            }
+        }
+        counts
     }
     val hasUntaggedInRange = (tagEntryCounts[UNTAGGED_KEY] ?: 0) > 0
-    val taggedQuickSummaries = remember(tagQuickSummaries) {
-        tagQuickSummaries.filter { it.tagKey != UNTAGGED_KEY }
-    }
 
-    // Compute chronological running accumulated balance for the active tag filter
-    val chronologicalRows = remember(allChronologicalHits, selectedTagKeys) {
+    // Compute chronological running accumulated balance for the active filters
+    val chronologicalRows = remember(allChronologicalEntries, selectedTagKeys) {
         val filtered = if (selectedTagKeys.isEmpty()) {
-            allChronologicalHits.filter { it.tagKey != UNTAGGED_KEY }
+            allChronologicalEntries
         } else {
-            allChronologicalHits.filter { it.tagKey in selectedTagKeys }
+            allChronologicalEntries.filter { entry ->
+                entry.tagKeys.any { it in selectedTagKeys }
+            }
         }
 
         var running = 0.0
-        filtered.mapIndexed { idx, hit ->
-            running += hit.delta
-            TagLedgerEntryRow(
-                rowKey = "${hit.tagKey}_${hit.tx.id}_$idx",
-                tx = hit.tx,
-                tagKey = hit.tagKey,
-                tagDisplayName = hit.tagDisplayName,
-                signedDelta = hit.delta,
-                accumulatedBalance = running,
-                roleHint = hit.roleHint
+        filtered.mapIndexed { idx, entry ->
+            running += entry.signedDelta
+            TransactionDetailRow(
+                rowKey = "${entry.tx.id}_$idx",
+                tx = entry.tx,
+                tagDisplayName = entry.tagDisplayName,
+                isUntagged = entry.isUntagged,
+                signedDelta = entry.signedDelta,
+                accumulatedBalance = running
             )
         }
     }
@@ -275,12 +221,12 @@ fun TaggingTransactionsReportContent(
     // Group rows by date in the chosen display order (Latest -> Oldest by default)
     val dateGroups = remember(chronologicalRows, newestFirst) {
         val ordered = if (newestFirst) chronologicalRows.asReversed() else chronologicalRows
-        val grouped = LinkedHashMap<Long, MutableList<TagLedgerEntryRow>>()
+        val grouped = LinkedHashMap<Long, MutableList<TransactionDetailRow>>()
         ordered.forEach { row ->
             grouped.getOrPut(row.tx.epochDay) { mutableListOf() }.add(row)
         }
         grouped.entries.map { (epochDay, rows) ->
-            TagDateGroup(
+            DetailDateGroup(
                 epochDay = epochDay,
                 entries = rows,
                 dayNet = rows.sumOf { it.signedDelta }
@@ -298,7 +244,10 @@ fun TaggingTransactionsReportContent(
         chronologicalRows.lastOrNull()?.accumulatedBalance ?: 0.0
     }
 
-    val hasActiveFilter = datePreset != TagReportDatePreset.ALL || selectedTagKeys.isNotEmpty()
+    val hasActiveFilter = datePreset != TagReportDatePreset.ALL ||
+        selectedTagKeys.isNotEmpty() ||
+        selectedFields != DEFAULT_TRANSACTION_DETAIL_FIELDS
+
     val tagChipLabel = remember(selectedTagKeys, availableTags) {
         when {
             selectedTagKeys.isEmpty() -> "Tag: All"
@@ -313,6 +262,10 @@ fun TaggingTransactionsReportContent(
             }
             else -> "Tags (${selectedTagKeys.size})"
         }
+    }
+
+    val fieldsChipLabel = remember(selectedFields) {
+        "Fields (${selectedFields.size})"
     }
 
     BoxWithConstraints(
@@ -333,7 +286,7 @@ fun TaggingTransactionsReportContent(
                     .widthIn(max = 760.dp)
                     .fillMaxWidth()
             ) {
-                // Interactive Filter Bar: Date Filter + Tag Filter + Sort Order + Reset
+                // Interactive Filter Bar: Fields + Date Filter + Tag Filter + Sort Order + Reset
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -343,6 +296,16 @@ fun TaggingTransactionsReportContent(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    ReportFilterPill(
+                        icon = Icons.Filled.Checklist,
+                        label = fieldsChipLabel,
+                        active = selectedFields != DEFAULT_TRANSACTION_DETAIL_FIELDS,
+                        accentColor = LedgerGreen,
+                        showDropdownChevron = true,
+                        onClick = { showFieldsDialog = true },
+                        modifier = Modifier.testTag("tx_details_fields_filter_chip")
+                    )
+
                     ReportFilterPill(
                         icon = Icons.Filled.DateRange,
                         label = formatDateChipLabel(datePreset, customStartEpochDay, customEndEpochDay),
@@ -378,6 +341,7 @@ fun TaggingTransactionsReportContent(
                             onClick = {
                                 datePreset = TagReportDatePreset.ALL
                                 selectedTagKeys = emptySet()
+                                selectedFields = DEFAULT_TRANSACTION_DETAIL_FIELDS
                             },
                             shape = RoundedCornerShape(8.dp),
                             color = LedgerSurfaceElevated,
@@ -421,19 +385,19 @@ fun TaggingTransactionsReportContent(
                 ) {
                     SummaryMetricColumn(
                         label = "Inflow",
-                        value = LedgerFormatters.formatWholeAmount(totalInflow, symbol),
+                        value = LedgerFormatters.formatLakhs(totalInflow, symbol),
                         valueColor = LedgerBlue,
                         modifier = Modifier.weight(1f)
                     )
                     SummaryMetricColumn(
                         label = "Outflow",
-                        value = LedgerFormatters.formatWholeAmount(totalOutflow, symbol),
+                        value = LedgerFormatters.formatLakhs(totalOutflow, symbol),
                         valueColor = LedgerCoral,
                         modifier = Modifier.weight(1f)
                     )
                     SummaryMetricColumn(
                         label = "Accumulated",
-                        value = formatSignedLedgerAmount(totalAccumulated, symbol, showPlus = false),
+                        value = LedgerFormatters.formatSignedLakhs(totalAccumulated, symbol, showPlus = false),
                         valueColor = when {
                             totalAccumulated.roundToLong() < 0L -> LedgerCoral
                             totalAccumulated.roundToLong() > 0L -> LedgerGreen
@@ -443,54 +407,13 @@ fun TaggingTransactionsReportContent(
                     )
                 }
 
-                // Quick Tag Summary Pills for 1-tap tag totals & quick filtering
-                if (taggedQuickSummaries.isNotEmpty()) {
-                    HorizontalDivider(color = LedgerDivider.copy(alpha = 0.7f), thickness = 0.5.dp)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(LedgerSurface)
-                            .horizontalScroll(rememberScrollState())
-                            .padding(horizontal = 12.dp, vertical = 7.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        val isAllSelected = selectedTagKeys.isEmpty()
-                        TagSummaryQuickPill(
-                            tagName = "All",
-                            amountText = "${taggedQuickSummaries.size} ${if (taggedQuickSummaries.size == 1) "tag" else "tags"}",
-                            amountColor = if (isAllSelected) LedgerAmber else LedgerTextMuted,
-                            selected = isAllSelected,
-                            onClick = { selectedTagKeys = emptySet() },
-                            modifier = Modifier.testTag("tag_quick_pill_all")
-                        )
-                        taggedQuickSummaries.forEach { summary ->
-                            val selected = selectedTagKeys.size == 1 && summary.tagKey in selectedTagKeys
-                            val amtColor = when {
-                                summary.finalAccumulated.roundToLong() < 0L -> LedgerCoral
-                                summary.finalAccumulated.roundToLong() > 0L -> LedgerGreen
-                                else -> LedgerTextSecondary
-                            }
-                            TagSummaryQuickPill(
-                                tagName = summary.displayName,
-                                amountText = formatSignedLedgerAmount(summary.finalAccumulated, symbol, showPlus = false),
-                                amountColor = amtColor,
-                                selected = selected,
-                                onClick = {
-                                    selectedTagKeys = if (selected) emptySet() else setOf(summary.tagKey)
-                                },
-                                modifier = Modifier.testTag("tag_quick_pill_${summary.tagKey}")
-                            )
-                        }
-                    }
-                }
-
                 HorizontalDivider(color = LedgerDivider)
 
-                // Column Header Strip aligned with the date-grouped transaction rows
+                // Column Header Strip aligned with the currently ticked fields
                 if (dateGroups.isNotEmpty()) {
-                    TagDateColumnHeader(
+                    DetailDateColumnHeader(
                         entryCount = chronologicalRows.size,
+                        selectedFields = selectedFields,
                         valueColWidth = valueColWidth,
                         accColWidth = accColWidth
                     )
@@ -498,6 +421,7 @@ fun TaggingTransactionsReportContent(
             }
 
             if (dateGroups.isEmpty()) {
+                val hasDataFilter = datePreset != TagReportDatePreset.ALL || selectedTagKeys.isNotEmpty()
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -507,30 +431,30 @@ fun TaggingTransactionsReportContent(
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(
-                            imageVector = Icons.Filled.Label,
+                            imageVector = Icons.Filled.ReceiptLong,
                             contentDescription = null,
                             tint = LedgerAmber.copy(alpha = 0.7f),
                             modifier = Modifier.size(48.dp)
                         )
                         Spacer(modifier = Modifier.height(12.dp))
                         Text(
-                            text = if (hasActiveFilter) "No transactions match these filters" else "No tagged transactions yet",
+                            text = if (hasDataFilter) "No transactions match these filters" else "No transactions recorded yet",
                             style = MaterialTheme.typography.titleMedium,
                             color = LedgerTextPrimary,
                             textAlign = TextAlign.Center
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = if (hasActiveFilter) {
-                                "Try expanding the date range or selecting different tags."
+                            text = if (hasDataFilter) {
+                                "Try expanding the date range or adjusting the tag filter."
                             } else {
-                                "Add a 2-letter tag beside Account or Category when recording entries to track tagging-wise statements and accumulated values."
+                                "Record Income, Expense, or Transfer entries in Trans. to inspect transaction details here."
                             },
                             style = MaterialTheme.typography.bodyMedium,
                             color = LedgerTextSecondary,
                             textAlign = TextAlign.Center
                         )
-                        if (hasActiveFilter) {
+                        if (hasDataFilter) {
                             Spacer(modifier = Modifier.height(14.dp))
                             OutlinedButton(
                                 onClick = {
@@ -541,15 +465,6 @@ fun TaggingTransactionsReportContent(
                                 modifier = Modifier.testTag("tag_report_empty_reset_button")
                             ) {
                                 Text("Reset Filters", color = LedgerCoral)
-                            }
-                        } else if (hasUntaggedInRange) {
-                            Spacer(modifier = Modifier.height(14.dp))
-                            OutlinedButton(
-                                onClick = { selectedTagKeys = setOf(UNTAGGED_KEY) },
-                                border = BorderStroke(1.dp, LedgerBlue),
-                                modifier = Modifier.testTag("tag_report_show_untagged_button")
-                            ) {
-                                Text("Show Untagged Entries", color = LedgerBlue)
                             }
                         }
                     }
@@ -563,10 +478,9 @@ fun TaggingTransactionsReportContent(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     dateGroups.forEach { dayGroup ->
-                        item(key = "date_hdr_${dayGroup.epochDay}", contentType = "tag_date_hdr") {
-                            TagDateGroupHeader(
+                        item(key = "date_hdr_${dayGroup.epochDay}", contentType = "detail_date_hdr") {
+                            DetailDateGroupHeader(
                                 group = dayGroup,
-                                symbol = symbol,
                                 modifier = Modifier
                                     .widthIn(max = 760.dp)
                                     .fillMaxWidth()
@@ -577,7 +491,7 @@ fun TaggingTransactionsReportContent(
                         items(
                             items = dayGroup.entries,
                             key = { it.rowKey },
-                            contentType = { "tag_date_tx_row" }
+                            contentType = { "detail_tx_row" }
                         ) { row ->
                             Column(
                                 modifier = Modifier
@@ -585,10 +499,11 @@ fun TaggingTransactionsReportContent(
                                     .fillMaxWidth()
                                     .animateItem()
                             ) {
-                                TagDateTransactionRow(
+                                DetailTransactionRow(
                                     row = row,
                                     bundle = bundle,
                                     symbol = symbol,
+                                    selectedFields = selectedFields,
                                     valueColWidth = valueColWidth,
                                     accColWidth = accColWidth,
                                     onClick = { onEditTransaction(row.tx) }
@@ -613,6 +528,17 @@ fun TaggingTransactionsReportContent(
                 }
             }
         }
+    }
+
+    if (showFieldsDialog) {
+        FieldSelectionDialog(
+            selectedFields = selectedFields,
+            onDismiss = { showFieldsDialog = false },
+            onApply = { chosen ->
+                selectedFields = chosen.ifEmpty { DEFAULT_TRANSACTION_DETAIL_FIELDS }
+                showFieldsDialog = false
+            }
+        )
     }
 
     if (showDateFilterDialog) {
@@ -646,55 +572,26 @@ fun TaggingTransactionsReportContent(
 }
 
 @Composable
-private fun TagSummaryQuickPill(
-    tagName: String,
-    amountText: String,
-    amountColor: Color,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(8.dp),
-        color = if (selected) LedgerAmber.copy(alpha = 0.16f) else LedgerSurfaceElevated,
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (selected) LedgerAmber.copy(alpha = 0.75f) else LedgerBorder
-        ),
-        modifier = modifier.heightIn(min = 36.dp)
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Text(
-                text = tagName,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = if (selected) LedgerAmber else LedgerTextPrimary,
-                maxLines = 1,
-                softWrap = false
-            )
-            Text(
-                text = amountText,
-                style = TabularAmountStyle.copy(fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold),
-                color = amountColor,
-                maxLines = 1,
-                softWrap = false
-            )
-        }
-    }
-}
-
-@Composable
-private fun TagDateColumnHeader(
+private fun DetailDateColumnHeader(
     entryCount: Int,
+    selectedFields: Set<TransactionDetailField>,
     valueColWidth: Dp,
     accColWidth: Dp,
     modifier: Modifier = Modifier
 ) {
+    val leftFields = remember(selectedFields) {
+        TransactionDetailField.entries.filter { it.isLeftColumnField && it in selectedFields }
+    }
+    val leftHeaderLabel = remember(leftFields, entryCount) {
+        when (leftFields.size) {
+            0 -> "$entryCount ${if (entryCount == 1) "entry" else "entries"}"
+            1 -> "${leftFields.first().label} ($entryCount)"
+            else -> "Details ($entryCount)"
+        }
+    }
+    val showValue = TransactionDetailField.VALUE in selectedFields
+    val showAcc = TransactionDetailField.ACCUMULATED in selectedFields
+
     Column(modifier = modifier.fillMaxWidth().background(LedgerSurfaceElevated)) {
         Row(
             modifier = Modifier
@@ -703,42 +600,49 @@ private fun TagDateColumnHeader(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "Note 1 ($entryCount)",
+                text = leftHeaderLabel,
                 style = MaterialTheme.typography.labelSmall,
                 color = LedgerTextSecondary,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).padding(end = 6.dp)
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = if (showValue || showAcc) 6.dp else 0.dp)
             )
-            Text(
-                text = "Value",
-                style = MaterialTheme.typography.labelSmall,
-                color = LedgerTextSecondary,
-                fontWeight = FontWeight.SemiBold,
-                textAlign = TextAlign.End,
-                maxLines = 1,
-                modifier = Modifier.width(valueColWidth)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = "Accumulated",
-                style = MaterialTheme.typography.labelSmall,
-                color = LedgerTextSecondary,
-                fontWeight = FontWeight.SemiBold,
-                textAlign = TextAlign.End,
-                maxLines = 1,
-                modifier = Modifier.width(accColWidth)
-            )
+            if (showValue) {
+                Text(
+                    text = "Value",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = LedgerTextSecondary,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.End,
+                    maxLines = 1,
+                    modifier = Modifier.width(valueColWidth)
+                )
+            }
+            if (showValue && showAcc) {
+                Spacer(modifier = Modifier.width(6.dp))
+            }
+            if (showAcc) {
+                Text(
+                    text = "Accumulated",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = LedgerTextSecondary,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.End,
+                    maxLines = 1,
+                    modifier = Modifier.width(accColWidth)
+                )
+            }
         }
         HorizontalDivider(color = LedgerDivider, thickness = 1.dp)
     }
 }
 
 @Composable
-private fun TagDateGroupHeader(
-    group: TagDateGroup,
-    symbol: String,
+private fun DetailDateGroupHeader(
+    group: DetailDateGroup,
     modifier: Modifier = Modifier
 ) {
     val dayNum = remember(group.epochDay) { LedgerFormatters.dayOfMonthPadded(group.epochDay) }
@@ -797,11 +701,13 @@ private fun TagDateGroupHeader(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TagDateTransactionRow(
-    row: TagLedgerEntryRow,
+private fun DetailTransactionRow(
+    row: TransactionDetailRow,
     bundle: LedgerDataBundle,
     symbol: String,
+    selectedFields: Set<TransactionDetailField>,
     valueColWidth: Dp,
     accColWidth: Dp,
     onClick: () -> Unit
@@ -809,41 +715,56 @@ private fun TagDateTransactionRow(
     val tx = row.tx
     val txType = tx.txType()
     val category = bundle.categoryById(tx.categoryId)
-    val hasNote1 = tx.note.isNotBlank()
 
-    // Focus Note 1 prominently as the primary line; gracefully fall back only if Note 1 is blank
-    val primaryFocusText = remember(tx.id, tx.note, tx.note2, tx.subcategory, category?.name, txType) {
-        when {
-            tx.note.isNotBlank() -> tx.note.trim()
-            tx.note2.isNotBlank() -> tx.note2.trim()
-            txType == TransactionType.TRANSFER -> "Transfer"
-            !tx.subcategory.isNullOrBlank() -> tx.subcategory
-            else -> category?.name ?: txType.name.lowercase().replaceFirstChar { it.uppercase() }
-        }
+    val showNote1 = TransactionDetailField.NOTE_1 in selectedFields && tx.note.isNotBlank()
+    val showNote2 = TransactionDetailField.NOTE_2 in selectedFields && tx.note2.isNotBlank()
+    val showType = TransactionDetailField.TYPE in selectedFields
+    val showTag = TransactionDetailField.TAG in selectedFields
+    val showAccount = TransactionDetailField.ACCOUNT in selectedFields
+    val showCategory = TransactionDetailField.CATEGORY in selectedFields && !category?.name.isNullOrBlank()
+    val showDescription = TransactionDetailField.DESCRIPTION in selectedFields && !tx.description.isNullOrBlank()
+
+    val hasAnyLeftSelected = remember(selectedFields) {
+        selectedFields.any { it.isLeftColumnField }
     }
+    val showValueCol = TransactionDetailField.VALUE in selectedFields
+    val showAccCol = TransactionDetailField.ACCUMULATED in selectedFields
 
-    val contextMeta = remember(tx.id, txType, tx.accountId, tx.toAccountId, tx.note, tx.note2, category?.name, bundle.accounts) {
-        val parts = ArrayList<String>(3)
-        if (hasNote1 && tx.note2.isNotBlank()) {
-            parts.add(tx.note2.trim())
-        }
+    val accountText = remember(tx.id, txType, tx.accountId, tx.toAccountId, bundle.accounts) {
         when (txType) {
-            TransactionType.TRANSFER -> {
-                parts.add("${bundle.accountName(tx.accountId)} → ${bundle.accountName(tx.toAccountId)}")
-            }
-            else -> {
-                parts.add(bundle.accountName(tx.accountId))
-                val catName = category?.name
-                if (!catName.isNullOrBlank() && !catName.equals(primaryFocusText, ignoreCase = true)) {
-                    parts.add(catName)
-                }
-            }
+            TransactionType.TRANSFER ->
+                "${bundle.accountName(tx.accountId)} → ${bundle.accountName(tx.toAccountId)}"
+            else -> bundle.accountName(tx.accountId)
         }
-        parts.joinToString(" • ")
     }
+
+    val categoryText = remember(category?.name, tx.subcategory) {
+        val catName = category?.name?.trim().orEmpty()
+        val sub = tx.subcategory?.trim().orEmpty()
+        when {
+            catName.isNotEmpty() && sub.isNotEmpty() -> "$catName / $sub"
+            catName.isNotEmpty() -> catName
+            else -> ""
+        }
+    }
+
+    val typeLabel = when (txType) {
+        TransactionType.INCOME -> "Income"
+        TransactionType.EXPENSE -> "Expense"
+        TransactionType.TRANSFER -> "Transfer"
+    }
+    val typeAccent = when (txType) {
+        TransactionType.INCOME -> LedgerBlue
+        TransactionType.EXPENSE -> LedgerCoral
+        TransactionType.TRANSFER -> LedgerTextSecondary
+    }
+
+    val hasAnyLeftContent = showNote1 || showNote2 || showType || showTag ||
+        showAccount || showCategory || showDescription
 
     val deltaRounded = row.signedDelta.roundToLong()
     val deltaColor = when {
+        txType == TransactionType.TRANSFER -> LedgerTextPrimary
         deltaRounded > 0L -> LedgerBlue
         deltaRounded < 0L -> LedgerCoral
         else -> LedgerTextSecondary
@@ -858,118 +779,201 @@ private fun TagDateTransactionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 58.dp)
+            .heightIn(min = 52.dp)
             .background(LedgerSurface)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp)
             .testTag("tag_report_row_${row.rowKey}"),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Left Column: Focused Note 1 + compact Tag & account/context metadata
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .padding(end = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp)
-        ) {
-            Text(
-                text = primaryFocusText,
-                style = MaterialTheme.typography.titleSmall.copy(
-                    fontSize = if (hasNote1) 15.sp else 14.sp,
-                    fontWeight = if (hasNote1) FontWeight.Bold else FontWeight.Medium,
-                    lineHeight = 19.sp
-                ),
-                color = if (hasNote1) LedgerTextPrimary else LedgerTextSecondary,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
+        if (hasAnyLeftSelected) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = if (showValueCol || showAccCol) 8.dp else 0.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(
-                            if (row.tagKey == UNTAGGED_KEY) LedgerSurfaceHighlight
-                            else LedgerAmber.copy(alpha = 0.16f)
-                        )
-                        .padding(horizontal = 5.dp, vertical = 1.dp)
-                ) {
+                if (showNote1) {
                     Text(
-                        text = row.tagDisplayName,
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
-                        fontWeight = FontWeight.Bold,
-                        color = if (row.tagKey == UNTAGGED_KEY) LedgerTextSecondary else LedgerAmber,
-                        maxLines = 1,
-                        softWrap = false
+                        text = tx.note.trim(),
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            lineHeight = 19.sp
+                        ),
+                        color = LedgerTextPrimary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
-                if (row.roleHint != null) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(LedgerSurfaceHighlight)
-                            .padding(horizontal = 4.dp, vertical = 1.dp)
+                if (showNote2) {
+                    Text(
+                        text = tx.note2.trim(),
+                        style = if (showNote1) {
+                            MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp)
+                        } else {
+                            MaterialTheme.typography.titleSmall.copy(
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                lineHeight = 18.sp
+                            )
+                        },
+                        color = if (showNote1) LedgerTextSecondary else LedgerTextPrimary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                if (showType || showTag || showAccount || showCategory) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Text(
-                            text = row.roleHint,
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                            color = LedgerTextSecondary,
-                            maxLines = 1,
-                            softWrap = false
-                        )
+                        if (showType) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.CenterVertically)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(
+                                        if (txType == TransactionType.TRANSFER) LedgerSurfaceHighlight
+                                        else typeAccent.copy(alpha = 0.13f)
+                                    )
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = typeLabel,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = typeAccent,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+
+                        if (showTag) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.CenterVertically)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(
+                                        if (row.isUntagged) LedgerSurfaceHighlight
+                                        else LedgerAmber.copy(alpha = 0.15f)
+                                    )
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = row.tagDisplayName,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (row.isUntagged) LedgerTextSecondary else LedgerAmber,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+
+                        if (showAccount) {
+                            Text(
+                                text = accountText,
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                                color = LedgerTextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.align(Alignment.CenterVertically)
+                            )
+                        }
+
+                        if (showCategory && categoryText.isNotEmpty()) {
+                            Text(
+                                text = if (showAccount) "• $categoryText" else categoryText,
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                                color = LedgerTextMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.align(Alignment.CenterVertically)
+                            )
+                        }
                     }
                 }
 
-                if (contextMeta.isNotBlank()) {
+                if (showDescription) {
                     Text(
-                        text = contextMeta,
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                        text = tx.description!!.trim(),
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                        color = LedgerTextMuted,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                if (!hasAnyLeftContent) {
+                    Text(
+                        text = "—",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = LedgerTextMuted
+                    )
+                }
+            }
+        } else {
+            Spacer(modifier = Modifier.weight(1f))
+        }
+
+        if (showValueCol) {
+            Column(
+                modifier = Modifier.width(valueColWidth),
+                horizontalAlignment = Alignment.End
+            ) {
+                Text(
+                    text = if (txType == TransactionType.TRANSFER) {
+                        LedgerFormatters.formatLakhs(tx.amount, symbol)
+                    } else {
+                        LedgerFormatters.formatSignedLakhs(row.signedDelta, symbol, showPlus = true)
+                    },
+                    style = TabularAmountStyle.copy(fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold),
+                    color = deltaColor,
+                    textAlign = TextAlign.End,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (txType == TransactionType.TRANSFER && tx.feeAmount > 0.0) {
+                    Text(
+                        text = "Fee ${LedgerFormatters.formatLakhs(tx.feeAmount, symbol)}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
                         color = LedgerTextMuted,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
+                        softWrap = false
                     )
                 }
             }
         }
 
-        // Middle-Right Column: Signed Transaction Value
-        Text(
-            text = formatSignedLedgerAmount(row.signedDelta, symbol, showPlus = true),
-            style = TabularAmountStyle.copy(fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold),
-            color = deltaColor,
-            textAlign = TextAlign.End,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.width(valueColWidth)
-        )
+        if (showValueCol && showAccCol) {
+            Spacer(modifier = Modifier.width(6.dp))
+        }
 
-        Spacer(modifier = Modifier.width(6.dp))
-
-        // Far-Right Column: Running Accumulated Value
-        Surface(
-            shape = RoundedCornerShape(7.dp),
-            color = LedgerSurfaceElevated,
-            border = BorderStroke(0.75.dp, LedgerBorder.copy(alpha = 0.75f)),
-            modifier = Modifier.width(accColWidth)
-        ) {
-            Text(
-                text = formatSignedLedgerAmount(row.accumulatedBalance, symbol, showPlus = false),
-                style = TabularAmountStyle.copy(fontSize = 13.5.sp, fontWeight = FontWeight.Bold),
-                color = accColor,
-                textAlign = TextAlign.End,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 6.dp, vertical = 6.dp)
-            )
+        if (showAccCol) {
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = LedgerSurfaceElevated,
+                border = BorderStroke(0.75.dp, LedgerBorder.copy(alpha = 0.55f)),
+                modifier = Modifier.width(accColWidth)
+            ) {
+                Text(
+                    text = LedgerFormatters.formatSignedLakhs(row.accumulatedBalance, symbol, showPlus = false),
+                    style = TabularAmountStyle.copy(fontSize = 13.5.sp, fontWeight = FontWeight.Bold),
+                    color = accColor,
+                    textAlign = TextAlign.End,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 6.dp, vertical = 6.dp)
+                )
+            }
         }
     }
 }

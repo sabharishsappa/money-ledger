@@ -147,6 +147,62 @@ object LedgerFormatters {
         }
     }
 
+    private fun formatLakhsCore(absAmount: Double): String {
+        val absLakhs = absAmount / 100_000.0
+        if (absAmount < 0.005 || absLakhs < 0.0005) return "0.00"
+        if (absLakhs < 0.01) {
+            return String.format(Locale.US, "%.3f", absLakhs)
+        }
+        val scaled = (absLakhs * 100.0).roundToLong()
+        val intPart = scaled / 100L
+        val decPart = scaled % 100L
+        val decStr = if (decPart < 10L) "0$decPart" else decPart.toString()
+        return "${formatIndianIntegerDigits(intPart.toString())}.$decStr"
+    }
+
+    fun formatLakhs(
+        amount: Double,
+        symbol: String = "₹",
+        includeSymbol: Boolean = true,
+        showNegativeSign: Boolean = false
+    ): String {
+        val core = formatLakhsCore(abs(amount))
+        val sign = if (showNegativeSign && amount < -0.5) "-" else ""
+        return if (includeSymbol) "$sign$symbol $core L" else "$sign$core L"
+    }
+
+    fun formatSignedLakhs(
+        amount: Double,
+        symbol: String = "₹",
+        showPlus: Boolean = false
+    ): String {
+        val core = formatLakhsCore(abs(amount))
+        val rounded = amount.roundToLong()
+        val prefix = when {
+            rounded < 0L -> "-"
+            rounded > 0L && showPlus -> "+"
+            else -> ""
+        }
+        return "$prefix$symbol $core L"
+    }
+
+    fun formatAxisLakhs(amount: Double, symbol: String = "₹"): String {
+        if (abs(amount) < 0.5) return "${symbol}0"
+        val sign = if (amount < -0.5) "-" else ""
+        val absLakhs = abs(amount) / 100_000.0
+        return when {
+            absLakhs >= 10.0 && abs(absLakhs - absLakhs.roundToLong()) < 0.05 -> {
+                "$sign${symbol}${formatIndianIntegerDigits(absLakhs.roundToLong().toString())}L"
+            }
+            absLakhs >= 0.1 -> {
+                "$sign${symbol}${String.format(Locale.US, "%.1f", absLakhs)}L"
+            }
+            else -> {
+                "$sign${symbol}${String.format(Locale.US, "%.2f", absLakhs)}L"
+            }
+        }
+    }
+
     fun parseColorHex(hex: String, fallback: Color = DefaultLedgerCoral): Color {
         if (hex.isBlank()) return fallback
         colorCache[hex]?.let { return it }
@@ -164,6 +220,24 @@ object LedgerFormatters {
             colorCache[hex] = parsed
         }
         return parsed
+    }
+
+    fun todayYearMonth(): Pair<Int, Int> {
+        val cal = scratchCalendar.get()!!
+        cal.timeInMillis = System.currentTimeMillis()
+        return cal.get(Calendar.YEAR) to cal.get(Calendar.MONTH)
+    }
+
+    fun epochDayYear(epochDay: Long): Int =
+        reuseCalendarAtEpochDay(epochDay).get(Calendar.YEAR)
+
+    fun epochDayMonth(epochDay: Long): Int =
+        reuseCalendarAtEpochDay(epochDay).get(Calendar.MONTH)
+
+    fun monthEpochBounds(year: Int, monthZeroBased: Int): Pair<Long, Long> {
+        val start = calendarToEpochDay(year, monthZeroBased, 1)
+        val end = start + (daysInMonth(year, monthZeroBased) - 1).toLong()
+        return start to end
     }
 
     fun todayEpochDay(): Long {

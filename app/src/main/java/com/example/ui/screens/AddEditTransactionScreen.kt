@@ -393,15 +393,21 @@ fun AddEditTransactionScreen(
     fun filterAccounts(query: String, activeTyping: Boolean): List<AccountSuggestionItem> {
         val q = query.trim()
         if (!activeTyping || q.isEmpty()) return allAccountSuggestions.take(6)
-        val starts = allAccountSuggestions.filter {
-            it.accountName.startsWith(q, ignoreCase = true) ||
-                it.groupName.startsWith(q, ignoreCase = true)
-        }
-        val contains = allAccountSuggestions.filter { item ->
-            item !in starts && (
+        val starts = ArrayList<AccountSuggestionItem>(6)
+        val contains = ArrayList<AccountSuggestionItem>(6)
+        for (item in allAccountSuggestions) {
+            if (item.accountName.startsWith(q, ignoreCase = true) ||
+                item.groupName.startsWith(q, ignoreCase = true)
+            ) {
+                starts.add(item)
+                if (starts.size >= 6) break
+            } else if (contains.size < 6 && (
                 item.accountName.contains(q, ignoreCase = true) ||
                     item.groupName.contains(q, ignoreCase = true)
                 )
+            ) {
+                contains.add(item)
+            }
         }
         return (starts + contains).take(6)
     }
@@ -409,17 +415,23 @@ fun AddEditTransactionScreen(
     fun filterCategorySuggestions(query: String, activeTyping: Boolean): List<CategorySuggestionItem> {
         val q = query.trim()
         if (!activeTyping || q.isEmpty()) return allCategorySuggestions.take(6)
-        val starts = allCategorySuggestions.filter {
-            it.displayLabel.startsWith(q, ignoreCase = true) ||
-                it.categoryName.startsWith(q, ignoreCase = true) ||
-                (it.subcategory?.startsWith(q, ignoreCase = true) == true)
-        }
-        val contains = allCategorySuggestions.filter { item ->
-            item !in starts && (
+        val starts = ArrayList<CategorySuggestionItem>(6)
+        val contains = ArrayList<CategorySuggestionItem>(6)
+        for (item in allCategorySuggestions) {
+            if (item.displayLabel.startsWith(q, ignoreCase = true) ||
+                item.categoryName.startsWith(q, ignoreCase = true) ||
+                (item.subcategory?.startsWith(q, ignoreCase = true) == true)
+            ) {
+                starts.add(item)
+                if (starts.size >= 6) break
+            } else if (contains.size < 6 && (
                 item.displayLabel.contains(q, ignoreCase = true) ||
                     item.categoryName.contains(q, ignoreCase = true) ||
                     (item.subcategory?.contains(q, ignoreCase = true) == true)
                 )
+            ) {
+                contains.add(item)
+            }
         }
         return (starts + contains).take(6)
     }
@@ -899,7 +911,7 @@ fun AddEditTransactionScreen(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Date + Rep/Inst Row
+            // Date + Swap (Transfer) + Rep/Inst Row
             FormFieldRow(
                 label = "Date",
                 labelWidth = labelWidth,
@@ -907,39 +919,79 @@ fun AddEditTransactionScreen(
                 activeAccent = accentColor,
                 onClick = { showDatePicker = true },
                 trailing = {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .clickable { showRepeatDialog = true }
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                            .testTag("tx_repeat_button")
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.Repeat,
-                            contentDescription = "Repeat frequency",
-                            tint = if (repeatFreq != RepeatFrequency.NONE) accentColor else LedgerTextSecondary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        val encodedRepeat = RepeatFrequency.encode(
-                            freq = repeatFreq,
-                            dayOfMonth = repeatDayOfMonth,
-                            customCount = repeatCustomCount,
-                            customUnit = repeatCustomUnit
-                        )
-                        Text(
-                            text = RepeatFrequency.formatCompactLabel(encodedRepeat),
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                            color = if (repeatFreq != RepeatFrequency.NONE) accentColor else LedgerTextMuted,
-                            maxLines = 1
-                        )
+                        if (txType == TransactionType.TRANSFER) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable {
+                                        val tmpId = accountId
+                                        accountId = toAccountId
+                                        toAccountId = tmpId
+                                        val tmpQuery = accountQuery
+                                        accountQuery = toAccountQuery
+                                        toAccountQuery = tmpQuery
+                                        val tmpTag = taggingText
+                                        taggingText = toTaggingText
+                                        toTaggingText = tmpTag
+                                    }
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    .testTag("tx_swap_accounts_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.SwapVert,
+                                    contentDescription = "Swap accounts",
+                                    tint = LedgerTextSecondary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "Swap",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                    color = LedgerTextMuted,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable { showRepeatDialog = true }
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                .testTag("tx_repeat_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Repeat,
+                                contentDescription = "Repeat frequency",
+                                tint = if (repeatFreq != RepeatFrequency.NONE) accentColor else LedgerTextSecondary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            val encodedRepeat = RepeatFrequency.encode(
+                                freq = repeatFreq,
+                                dayOfMonth = repeatDayOfMonth,
+                                customCount = repeatCustomCount,
+                                customUnit = repeatCustomUnit
+                            )
+                            Text(
+                                text = RepeatFrequency.formatCompactLabel(encodedRepeat),
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                color = if (repeatFreq != RepeatFrequency.NONE) accentColor else LedgerTextMuted,
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
             ) {
                 Text(
                     text = LedgerFormatters.formatFullDateInput(epochDay),
                     style = MaterialTheme.typography.bodyLarge,
-                    color = LedgerTextPrimary
+                    color = LedgerTextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 
@@ -1025,30 +1077,10 @@ fun AddEditTransactionScreen(
                                         tint = if (activePicker == ActivePicker.ACCOUNT) accentColor else LedgerTextSecondary
                                     )
                                 }
-                                IconButton(
-                                    onClick = {
-                                        val tmpId = accountId
-                                        accountId = toAccountId
-                                        toAccountId = tmpId
-                                        val tmpQuery = accountQuery
-                                        accountQuery = toAccountQuery
-                                        toAccountQuery = tmpQuery
-                                        val tmpTag = taggingText
-                                        taggingText = toTaggingText
-                                        toTaggingText = tmpTag
-                                    },
-                                    modifier = Modifier.size(30.dp).testTag("tx_swap_accounts_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.SwapVert,
-                                        contentDescription = "Swap accounts",
-                                        tint = LedgerTextSecondary
-                                    )
-                                }
                                 FieldWithFloatingSuggestions(
                                     showSuggestions = matchingTags.isNotEmpty(),
                                     startIndent = 0.dp,
-                                    minDropdownWidth = 136.dp,
+                                    minDropdownWidth = 0.dp,
                                     modifier = Modifier.wrapContentSize(),
                                     suggestionsContent = {
                                         TextSuggestionList(
@@ -1057,6 +1089,7 @@ fun AddEditTransactionScreen(
                                             accentColor = LedgerCoral,
                                             listTestTag = "tx_tagging_suggestions_list",
                                             itemTestTagPrefix = "tx_tagging_suggestion_",
+                                            compactMode = true,
                                             onSelect = { selected ->
                                                 taggingText = selected.text
                                                 showTaggingSuggestions = false
@@ -1189,7 +1222,7 @@ fun AddEditTransactionScreen(
                                 FieldWithFloatingSuggestions(
                                     showSuggestions = matchingToTags.isNotEmpty(),
                                     startIndent = 0.dp,
-                                    minDropdownWidth = 136.dp,
+                                    minDropdownWidth = 0.dp,
                                     modifier = Modifier.wrapContentSize(),
                                     suggestionsContent = {
                                         TextSuggestionList(
@@ -1198,6 +1231,7 @@ fun AddEditTransactionScreen(
                                             accentColor = LedgerBlue,
                                             listTestTag = "tx_to_tagging_suggestions_list",
                                             itemTestTagPrefix = "tx_to_tagging_suggestion_",
+                                            compactMode = true,
                                             onSelect = { selected ->
                                                 toTaggingText = selected.text
                                                 showToTaggingSuggestions = false
@@ -1330,7 +1364,7 @@ fun AddEditTransactionScreen(
                                 FieldWithFloatingSuggestions(
                                     showSuggestions = matchingTags.isNotEmpty(),
                                     startIndent = 0.dp,
-                                    minDropdownWidth = 136.dp,
+                                    minDropdownWidth = 0.dp,
                                     modifier = Modifier.wrapContentSize(),
                                     suggestionsContent = {
                                         TextSuggestionList(
@@ -1339,6 +1373,7 @@ fun AddEditTransactionScreen(
                                             accentColor = accentColor,
                                             listTestTag = "tx_tagging_suggestions_list",
                                             itemTestTagPrefix = "tx_tagging_suggestion_",
+                                            compactMode = true,
                                             onSelect = { selected ->
                                                 taggingText = selected.text
                                                 showTaggingSuggestions = false
@@ -1484,7 +1519,7 @@ fun AddEditTransactionScreen(
                                 FieldWithFloatingSuggestions(
                                     showSuggestions = matchingToTags.isNotEmpty(),
                                     startIndent = 0.dp,
-                                    minDropdownWidth = 136.dp,
+                                    minDropdownWidth = 0.dp,
                                     modifier = Modifier.wrapContentSize(),
                                     suggestionsContent = {
                                         TextSuggestionList(
@@ -1493,6 +1528,7 @@ fun AddEditTransactionScreen(
                                             accentColor = accentColor,
                                             listTestTag = "tx_to_tagging_suggestions_list",
                                             itemTestTagPrefix = "tx_to_tagging_suggestion_",
+                                            compactMode = true,
                                             onSelect = { selected ->
                                                 toTaggingText = selected.text
                                                 showToTaggingSuggestions = false
@@ -3390,10 +3426,11 @@ private fun TextSuggestionList(
     accentColor: Color,
     listTestTag: String,
     itemTestTagPrefix: String,
+    compactMode: Boolean = false,
     onSelect: (TextSuggestionItem) -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(if (compactMode) 7.dp else 10.dp),
         color = LedgerSurfaceElevated,
         tonalElevation = 6.dp,
         shadowElevation = 10.dp,
@@ -3415,21 +3452,29 @@ private fun TextSuggestionList(
                         .fillMaxWidth()
                         .background(if (isExact) accentColor.copy(alpha = 0.14f) else Color.Transparent)
                         .clickable { onSelect(item) }
-                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                        .padding(
+                            horizontal = if (compactMode) 4.dp else 12.dp,
+                            vertical = if (compactMode) 8.dp else 10.dp
+                        )
                         .testTag("$itemTestTagPrefix$idx"),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = if (compactMode) Arrangement.Center else Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = item.text,
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = if (compactMode) {
+                            MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp)
+                        } else {
+                            MaterialTheme.typography.bodyMedium
+                        },
                         color = if (isExact) accentColor else LedgerTextPrimary,
-                        fontWeight = if (isExact) FontWeight.SemiBold else FontWeight.Medium,
+                        fontWeight = if (isExact || compactMode) FontWeight.SemiBold else FontWeight.Medium,
+                        textAlign = if (compactMode) TextAlign.Center else TextAlign.Start,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f).padding(end = 8.dp)
+                        modifier = if (compactMode) Modifier.fillMaxWidth() else Modifier.weight(1f).padding(end = 8.dp)
                     )
-                    if (item.usageCount > 1) {
+                    if (!compactMode && item.usageCount > 1) {
                         Text(
                             text = "${item.usageCount}×",
                             style = MaterialTheme.typography.labelSmall,

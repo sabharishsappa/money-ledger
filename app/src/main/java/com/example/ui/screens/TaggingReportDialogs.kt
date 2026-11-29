@@ -18,6 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.AlertDialog
@@ -49,10 +50,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.MainTransactionField
+import com.example.ui.theme.LedgerAmber
 import com.example.ui.theme.LedgerBlue
 import com.example.ui.theme.LedgerBorder
 import com.example.ui.theme.LedgerCoral
 import com.example.ui.theme.LedgerDivider
+import com.example.ui.theme.LedgerGreen
 import com.example.ui.theme.LedgerSurface
 import com.example.ui.theme.LedgerSurfaceElevated
 import com.example.ui.theme.LedgerTextMuted
@@ -64,6 +68,32 @@ import kotlin.math.abs
 import kotlin.math.roundToLong
 
 internal const val UNTAGGED_KEY = "__UNTAGGED__"
+
+internal enum class TransactionDetailField(
+    val label: String,
+    val description: String,
+    val isLeftColumnField: Boolean
+) {
+    NOTE_1("Note 1", "Primary transaction note", true),
+    NOTE_2("Note 2", "Secondary note", true),
+    TYPE("Type", "Income, Expense, or Transfer", true),
+    ACCOUNT("Account", "Account or transfer route", true),
+    CATEGORY("Category", "Category and subcategory", true),
+    TAG("Tag", "Account or category tag", true),
+    DESCRIPTION("Description", "Additional description notes", true),
+    VALUE("Value", "Signed transaction amount", false),
+    ACCUMULATED("Accumulated", "Running balance column", false)
+}
+
+internal val DEFAULT_TRANSACTION_DETAIL_FIELDS: Set<TransactionDetailField> = setOf(
+    TransactionDetailField.NOTE_1,
+    TransactionDetailField.NOTE_2,
+    TransactionDetailField.ACCOUNT,
+    TransactionDetailField.CATEGORY,
+    TransactionDetailField.TAG,
+    TransactionDetailField.VALUE,
+    TransactionDetailField.ACCUMULATED
+)
 
 internal enum class TagReportDatePreset(val label: String) {
     ALL("All Dates"),
@@ -80,9 +110,8 @@ internal fun resolveDatePresetBounds(
     customEnd: Long
 ): Pair<Long?, Long?> {
     val today = LedgerFormatters.todayEpochDay()
-    val cal = LedgerFormatters.epochDayToCalendar(today)
-    val year = cal.get(Calendar.YEAR)
-    val month = cal.get(Calendar.MONTH)
+    val year = LedgerFormatters.epochDayYear(today)
+    val month = LedgerFormatters.epochDayMonth(today)
     return when (preset) {
         TagReportDatePreset.ALL -> null to null
         TagReportDatePreset.THIS_MONTH -> {
@@ -91,14 +120,11 @@ internal fun resolveDatePresetBounds(
             s to e
         }
         TagReportDatePreset.LAST_MONTH -> {
-            val prevCal = Calendar.getInstance().apply {
-                set(Calendar.YEAR, year)
-                set(Calendar.MONTH, month)
-                set(Calendar.DAY_OF_MONTH, 1)
-                add(Calendar.MONTH, -1)
+            val (py, pm) = if (month <= Calendar.JANUARY) {
+                (year - 1) to Calendar.DECEMBER
+            } else {
+                year to (month - 1)
             }
-            val py = prevCal.get(Calendar.YEAR)
-            val pm = prevCal.get(Calendar.MONTH)
             val s = LedgerFormatters.calendarToEpochDay(py, pm, 1)
             val e = LedgerFormatters.calendarToEpochDay(py, pm, LedgerFormatters.daysInMonth(py, pm))
             s to e
@@ -153,11 +179,11 @@ internal fun ReportFilterPill(
 ) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(8.dp),
-        color = if (active) accentColor.copy(alpha = 0.16f) else LedgerSurfaceElevated,
+        shape = RoundedCornerShape(12.dp),
+        color = if (active) accentColor.copy(alpha = 0.13f) else LedgerSurfaceElevated,
         border = BorderStroke(
             width = 1.dp,
-            color = if (active) accentColor.copy(alpha = 0.65f) else LedgerBorder
+            color = if (active) accentColor.copy(alpha = 0.48f) else LedgerBorder.copy(alpha = 0.65f)
         ),
         modifier = modifier.heightIn(min = 38.dp)
     ) {
@@ -200,7 +226,9 @@ internal fun DateRangeFilterDialog(
     currentCustomStart: Long,
     currentCustomEnd: Long,
     onDismiss: () -> Unit,
-    onApply: (TagReportDatePreset, Long, Long) -> Unit
+    onApply: (TagReportDatePreset, Long, Long) -> Unit,
+    resetLabel: String? = null,
+    onResetToDefault: (() -> Unit)? = null
 ) {
     var draftPreset by remember(currentPreset) { mutableStateOf(currentPreset) }
     var draftStart by remember(currentCustomStart) { mutableStateOf(currentCustomStart) }
@@ -270,6 +298,18 @@ internal fun DateRangeFilterDialog(
                         onClick = { pickingEndDate = true },
                         modifier = Modifier.testTag("date_filter_to_button")
                     )
+                }
+
+                if (resetLabel != null && onResetToDefault != null) {
+                    HorizontalDivider(color = LedgerDivider)
+                    TextButton(
+                        onClick = onResetToDefault,
+                        modifier = Modifier
+                            .align(Alignment.Start)
+                            .testTag("date_filter_reset_default_button")
+                    ) {
+                        Text(resetLabel, color = LedgerCoral, fontWeight = FontWeight.Medium)
+                    }
                 }
             }
         },
@@ -443,7 +483,7 @@ internal fun TagMultiSelectFilterDialog(
                 ) {
                     Text(
                         text = if (draftKeys.isEmpty()) {
-                            "Showing all tagged entries (tick tags below to narrow down)"
+                            "Showing all entries (tick tags below to filter)"
                         } else {
                             "${draftKeys.size} ${if (draftKeys.size == 1) "tag" else "tags"} selected"
                         },
@@ -547,6 +587,280 @@ internal fun TagMultiSelectFilterDialog(
                 onClick = { onApply(draftKeys) },
                 colors = ButtonDefaults.buttonColors(containerColor = LedgerBlue),
                 modifier = Modifier.testTag("tag_report_tag_apply_button")
+            ) {
+                Text("Apply", color = Color.White)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel", color = LedgerTextSecondary)
+            }
+        }
+    )
+}
+
+@Composable
+internal fun FieldSelectionDialog(
+    selectedFields: Set<TransactionDetailField>,
+    onDismiss: () -> Unit,
+    onApply: (Set<TransactionDetailField>) -> Unit
+) {
+    var draftFields by remember(selectedFields) {
+        mutableStateOf(
+            selectedFields.ifEmpty { DEFAULT_TRANSACTION_DETAIL_FIELDS }
+        )
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = LedgerSurface,
+        title = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Fields to Show",
+                    color = LedgerTextPrimary,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    if (draftFields.size < TransactionDetailField.entries.size) {
+                        TextButton(
+                            onClick = { draftFields = TransactionDetailField.entries.toSet() },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                            modifier = Modifier.testTag("tx_details_fields_select_all")
+                        ) {
+                            Text("All", color = LedgerGreen, style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                    if (draftFields != DEFAULT_TRANSACTION_DETAIL_FIELDS) {
+                        TextButton(
+                            onClick = { draftFields = DEFAULT_TRANSACTION_DETAIL_FIELDS },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                            modifier = Modifier.testTag("tx_details_fields_reset")
+                        ) {
+                            Text("Default", color = LedgerAmber, style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 380.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                Text(
+                    text = "${draftFields.size} of ${TransactionDetailField.entries.size} fields ticked (only ticked fields appear)",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = LedgerTextMuted,
+                    modifier = Modifier.padding(bottom = 8.dp)
+                )
+                TransactionDetailField.entries.forEach { field ->
+                    val checked = field in draftFields
+                    val isLastChecked = checked && draftFields.size == 1
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(enabled = !isLastChecked) {
+                                draftFields = if (checked) {
+                                    if (draftFields.size > 1) draftFields - field else draftFields
+                                } else {
+                                    draftFields + field
+                                }
+                            }
+                            .padding(horizontal = 4.dp, vertical = 4.dp)
+                            .testTag("tx_details_field_option_${field.name.lowercase()}"),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(
+                            checked = checked,
+                            enabled = !isLastChecked,
+                            onCheckedChange = { isChecked ->
+                                draftFields = if (isChecked) {
+                                    draftFields + field
+                                } else if (draftFields.size > 1) {
+                                    draftFields - field
+                                } else {
+                                    draftFields
+                                }
+                            },
+                            colors = CheckboxDefaults.colors(
+                                checkedColor = LedgerGreen,
+                                uncheckedColor = LedgerTextMuted,
+                                disabledCheckedColor = LedgerGreen.copy(alpha = 0.6f)
+                            )
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = field.label,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Normal,
+                                color = LedgerTextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = field.description,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = LedgerTextMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onApply(draftFields) },
+                colors = ButtonDefaults.buttonColors(containerColor = LedgerGreen),
+                modifier = Modifier.testTag("tx_details_fields_apply_button")
+            ) {
+                Text("Apply", color = Color.White)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel", color = LedgerTextSecondary)
+            }
+        }
+    )
+}
+
+@Composable
+internal fun MainTransactionFieldsDialog(
+    selectedFields: Set<MainTransactionField>,
+    onDismiss: () -> Unit,
+    onApply: (Set<MainTransactionField>) -> Unit
+) {
+    var draftFields by remember(selectedFields) {
+        mutableStateOf(
+            selectedFields.ifEmpty { MainTransactionField.DEFAULT }
+        )
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = LedgerSurface,
+        title = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Fields to View",
+                    color = LedgerTextPrimary,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    if (draftFields.size < MainTransactionField.entries.size) {
+                        TextButton(
+                            onClick = { draftFields = MainTransactionField.entries.toSet() },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                            modifier = Modifier.testTag("main_tx_fields_select_all")
+                        ) {
+                            Text("All", color = LedgerGreen, style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                    if (draftFields != MainTransactionField.DEFAULT) {
+                        TextButton(
+                            onClick = { draftFields = MainTransactionField.DEFAULT },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                            modifier = Modifier.testTag("main_tx_fields_reset")
+                        ) {
+                            Text("Default", color = LedgerAmber, style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 380.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                Text(
+                    text = "${draftFields.size} of ${MainTransactionField.entries.size} fields ticked (only ticked fields appear)",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = LedgerTextMuted,
+                    modifier = Modifier.padding(bottom = 8.dp)
+                )
+                MainTransactionField.entries.forEach { field ->
+                    val checked = field in draftFields
+                    val isLastChecked = checked && draftFields.size == 1
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(enabled = !isLastChecked) {
+                                draftFields = if (checked) {
+                                    if (draftFields.size > 1) draftFields - field else draftFields
+                                } else {
+                                    draftFields + field
+                                }
+                            }
+                            .padding(horizontal = 4.dp, vertical = 4.dp)
+                            .testTag("main_tx_field_option_${field.name.lowercase()}"),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(
+                            checked = checked,
+                            enabled = !isLastChecked,
+                            onCheckedChange = { isChecked ->
+                                draftFields = if (isChecked) {
+                                    draftFields + field
+                                } else if (draftFields.size > 1) {
+                                    draftFields - field
+                                } else {
+                                    draftFields
+                                }
+                            },
+                            colors = CheckboxDefaults.colors(
+                                checkedColor = LedgerGreen,
+                                uncheckedColor = LedgerTextMuted,
+                                disabledCheckedColor = LedgerGreen.copy(alpha = 0.6f)
+                            )
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = field.label,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Normal,
+                                color = LedgerTextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = field.description,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = LedgerTextMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onApply(draftFields) },
+                colors = ButtonDefaults.buttonColors(containerColor = LedgerGreen),
+                modifier = Modifier.testTag("main_tx_fields_apply_button")
             ) {
                 Text("Apply", color = Color.White)
             }

@@ -14,10 +14,10 @@ import com.example.data.FinanceNote
 import com.example.data.LedgerDataSource
 import com.example.data.LedgerTransaction
 import com.example.data.MainAccountGroup
+import com.example.data.MainTransactionField
 import com.example.data.ReportPeriodMode
 import com.example.data.StatsPeriodType
 import com.example.data.TransactionType
-import com.example.data.TransactionsSubTab
 import com.example.data.UserSettings
 import com.example.util.LedgerExcelExporter
 import com.example.util.LedgerFormatters
@@ -265,10 +265,20 @@ data class LedgerDataBundle(
         categories.associateBy { it.id }
     }
 
+    val transactionsSortedChronological: List<LedgerTransaction> by lazy {
+        transactions.sortedWith(
+            compareBy<LedgerTransaction> { it.epochDay }
+                .thenBy { it.timestampMillis }
+                .thenBy { it.id }
+        )
+    }
+
     val allTaggings: List<String> by lazy {
-        transactions.flatMap { it.allEffectivePrimaryTaggings() }
-            .distinct()
-            .sorted()
+        val seen = linkedSetOf<String>()
+        transactions.forEach { tx ->
+            tx.allEffectivePrimaryTaggings().forEach { seen.add(it) }
+        }
+        seen.sorted()
     }
 
     val accountBalances: Map<String, Double> by lazy {
@@ -566,12 +576,17 @@ data class LedgerDataBundle(
 
 @Immutable
 data class FilterState(
-    val selectedYear: Int = Calendar.getInstance().get(Calendar.YEAR),
-    val selectedMonth: Int = Calendar.getInstance().get(Calendar.MONTH),
-    val subTab: TransactionsSubTab = TransactionsSubTab.DAILY,
+    val selectedYear: Int = LedgerFormatters.todayYearMonth().first,
+    val selectedMonth: Int = LedgerFormatters.todayYearMonth().second,
     val searchQuery: String = "",
     val favoritesOnly: Boolean = false,
+    val selectedTransactionTypes: Set<TransactionType> = emptySet(),
     val selectedTagFilter: String? = null,
+    val selectedMainTxFields: Set<MainTransactionField> = MainTransactionField.DEFAULT,
+    val txDateRangeActive: Boolean = false,
+    val txDateRangePresetKey: String = "CUSTOM",
+    val txDateRangeStartEpochDay: Long? = null,
+    val txDateRangeEndEpochDay: Long? = null,
     val statsPeriodType: StatsPeriodType = StatsPeriodType.MONTHLY,
     val statsIsExpenseTab: Boolean = true,
     val statsWeekOffset: Int = 0,
@@ -610,9 +625,6 @@ class LedgerViewModel(
     ) { settings, groups, accounts, categories, transactions ->
         if (!appliedInitialStartScreen && settings.seeded) {
             appliedInitialStartScreen = true
-            if (settings.startScreen == "CALENDAR") {
-                _filterState.value = _filterState.value.copy(subTab = TransactionsSubTab.CALENDAR)
-            }
         }
         LedgerDataBundle(
             settings = settings,
@@ -632,8 +644,14 @@ class LedgerViewModel(
         val full = bundle.copy(mainGroups = mainGroups, budgets = budgets, notes = notes)
         // Pre-warm core aggregates on Dispatchers.Default so first UI frame never stalls
         full.accountBalances
+        full.allTaggings
+        full.transactionsSortedChronological
         full.accountSections
         full.accountHierarchy
+        full.totalAssets
+        full.totalLiabilities
+        full.grandTagTotals
+        full.hasAnyUntaggedBalance
         UiState.Success(full) as UiState<LedgerDataBundle>
     }
         .flowOn(Dispatchers.Default)
@@ -656,36 +674,37 @@ class LedgerViewModel(
 
     fun previousMonth() {
         val f = _filterState.value
-        val cal = Calendar.getInstance().apply {
-            set(Calendar.YEAR, f.selectedYear)
-            set(Calendar.MONTH, f.selectedMonth)
-            set(Calendar.DAY_OF_MONTH, 1)
-            add(Calendar.MONTH, -1)
+        val (newYear, newMonth) = if (f.selectedMonth <= Calendar.JANUARY) {
+            (f.selectedYear - 1) to Calendar.DECEMBER
+        } else {
+            f.selectedYear to (f.selectedMonth - 1)
         }
         _filterState.value = f.copy(
-            selectedYear = cal.get(Calendar.YEAR),
-            selectedMonth = cal.get(Calendar.MONTH)
+            selectedYear = newYear,
+            selectedMonth = newMonth,
+            txDateRangeActive = false
         )
     }
 
     fun nextMonth() {
         val f = _filterState.value
-        val cal = Calendar.getInstance().apply {
-            set(Calendar.YEAR, f.selectedYear)
-            set(Calendar.MONTH, f.selectedMonth)
-            set(Calendar.DAY_OF_MONTH, 1)
-            add(Calendar.MONTH, 1)
+        val (newYear, newMonth) = if (f.selectedMonth >= Calendar.DECEMBER) {
+            (f.selectedYear + 1) to Calendar.JANUARY
+        } else {
+            f.selectedYear to (f.selectedMonth + 1)
         }
         _filterState.value = f.copy(
-            selectedYear = cal.get(Calendar.YEAR),
-            selectedMonth = cal.get(Calendar.MONTH)
+            selectedYear = newYear,
+            selectedMonth = newMonth,
+            txDateRangeActive = false
         )
     }
 
     fun selectMonth(year: Int, monthZeroBased: Int) {
         _filterState.value = _filterState.value.copy(
             selectedYear = year,
-            selectedMonth = monthZeroBased
+            selectedMonth = monthZeroBased,
+            txDateRangeActive = false
         )
     }
 
@@ -726,10 +745,6 @@ class LedgerViewModel(
         }
     }
 
-    fun setSubTab(tab: TransactionsSubTab) {
-        _filterState.value = _filterState.value.copy(subTab = tab)
-    }
-
     fun setSearchQuery(query: String) {
         _filterState.value = _filterState.value.copy(searchQuery = query)
     }
@@ -738,8 +753,33 @@ class LedgerViewModel(
         _filterState.value = _filterState.value.copy(favoritesOnly = !_filterState.value.favoritesOnly)
     }
 
+    fun toggleTransactionTypeFilter(type: TransactionType) {
+        val current = _filterState.value.selectedTransactionTypes
+        val updated = if (type in current) current - type else current + type
+        _filterState.value = _filterState.value.copy(selectedTransactionTypes = updated)
+    }
+
+    fun clearTransactionTypeFilters() {
+        _filterState.value = _filterState.value.copy(selectedTransactionTypes = emptySet())
+    }
+
     fun setTagFilter(tag: String?) {
         _filterState.value = _filterState.value.copy(selectedTagFilter = tag)
+    }
+
+    fun setMainTransactionFields(fields: Set<MainTransactionField>) {
+        val safe = fields.ifEmpty { MainTransactionField.DEFAULT }
+        _filterState.value = _filterState.value.copy(selectedMainTxFields = safe)
+    }
+
+    fun resetTransactionsFilters() {
+        _filterState.value = _filterState.value.copy(
+            searchQuery = "",
+            favoritesOnly = false,
+            selectedTransactionTypes = emptySet(),
+            selectedTagFilter = null,
+            txDateRangeActive = false
+        )
     }
 
     fun setStatsPeriodType(type: StatsPeriodType) {
@@ -760,35 +800,84 @@ class LedgerViewModel(
         )
     }
 
+    fun setTransactionsDateRange(
+        presetKey: String,
+        startEpochDay: Long?,
+        endEpochDay: Long?
+    ) {
+        val current = _filterState.value
+        val normalizedStart = if (startEpochDay != null && endEpochDay != null) {
+            minOf(startEpochDay, endEpochDay)
+        } else {
+            startEpochDay
+        }
+        val normalizedEnd = if (startEpochDay != null && endEpochDay != null) {
+            maxOf(startEpochDay, endEpochDay)
+        } else {
+            endEpochDay
+        }
+        val anchorDay = normalizedEnd ?: normalizedStart
+        _filterState.value = current.copy(
+            txDateRangeActive = true,
+            txDateRangePresetKey = presetKey,
+            txDateRangeStartEpochDay = normalizedStart,
+            txDateRangeEndEpochDay = normalizedEnd,
+            selectedYear = anchorDay?.let { LedgerFormatters.epochDayYear(it) } ?: current.selectedYear,
+            selectedMonth = anchorDay?.let { LedgerFormatters.epochDayMonth(it) } ?: current.selectedMonth
+        )
+    }
+
+    fun clearTransactionsDateRange() {
+        _filterState.value = _filterState.value.copy(
+            txDateRangeActive = false
+        )
+    }
+
     // --- Derived Computations ---
 
     fun transactionsForSelectedMonth(bundle: LedgerDataBundle, filter: FilterState): List<LedgerTransaction> {
         val query = filter.searchQuery.trim().lowercase()
+        val hasQuery = query.isNotEmpty()
+        val hasTypeFilter = filter.selectedTransactionTypes.isNotEmpty()
+        val tagFilter = filter.selectedTagFilter
+        val rangeStart = filter.txDateRangeStartEpochDay
+        val rangeEnd = filter.txDateRangeEndEpochDay
+        val (monthStart, monthEnd) = if (filter.txDateRangeActive) {
+            0L to 0L
+        } else {
+            LedgerFormatters.monthEpochBounds(filter.selectedYear, filter.selectedMonth)
+        }
         return bundle.transactions.filter { tx ->
-            val cal = LedgerFormatters.epochDayToCalendar(tx.epochDay)
-            val sameMonth = cal.get(Calendar.YEAR) == filter.selectedYear &&
-                cal.get(Calendar.MONTH) == filter.selectedMonth
-            if (!sameMonth) return@filter false
+            if (filter.txDateRangeActive) {
+                if (rangeStart != null && rangeEnd != null && tx.epochDay !in rangeStart..rangeEnd) {
+                    return@filter false
+                }
+            } else {
+                if (tx.epochDay !in monthStart..monthEnd) return@filter false
+            }
             if (filter.favoritesOnly && !tx.favorite) return@filter false
-            val txTaggings = tx.allEffectivePrimaryTaggings()
-            if (filter.selectedTagFilter != null &&
-                txTaggings.none { it.equals(filter.selectedTagFilter, ignoreCase = true) }
-            ) {
+            if (hasTypeFilter && tx.txType() !in filter.selectedTransactionTypes) {
                 return@filter false
             }
-            if (query.isNotEmpty()) {
-                val catName = bundle.categoryById(tx.categoryId)?.name.orEmpty().lowercase()
-                val accName = bundle.accountName(tx.accountId).lowercase()
-                val destName = tx.toAccountId?.let { bundle.accountName(it).lowercase() }.orEmpty()
-                val match = tx.note.lowercase().contains(query) ||
-                    tx.note2.lowercase().contains(query) ||
-                    txTaggings.any { it.lowercase().contains(query) } ||
-                    tx.description.orEmpty().lowercase().contains(query) ||
-                    tx.subcategory.orEmpty().lowercase().contains(query) ||
-                    catName.contains(query) ||
-                    accName.contains(query) ||
-                    destName.contains(query)
-                if (!match) return@filter false
+            if (tagFilter != null || hasQuery) {
+                val txTaggings = tx.allEffectivePrimaryTaggings()
+                if (tagFilter != null && txTaggings.none { it.equals(tagFilter, ignoreCase = true) }) {
+                    return@filter false
+                }
+                if (hasQuery) {
+                    val catName = bundle.categoryById(tx.categoryId)?.name.orEmpty().lowercase()
+                    val accName = bundle.accountName(tx.accountId).lowercase()
+                    val destName = tx.toAccountId?.let { bundle.accountName(it).lowercase() }.orEmpty()
+                    val match = tx.note.lowercase().contains(query) ||
+                        tx.note2.lowercase().contains(query) ||
+                        txTaggings.any { it.lowercase().contains(query) } ||
+                        tx.description.orEmpty().lowercase().contains(query) ||
+                        tx.subcategory.orEmpty().lowercase().contains(query) ||
+                        catName.contains(query) ||
+                        accName.contains(query) ||
+                        destName.contains(query)
+                    if (!match) return@filter false
+                }
             }
             true
         }
@@ -799,23 +888,53 @@ class LedgerViewModel(
             .entries
             .sortedByDescending { it.key }
             .map { (day, list) ->
-                val dayIncome = list.filter { it.txType() == TransactionType.INCOME }.sumOf { it.amount }
-                val dayExpense = list.filter { it.txType() == TransactionType.EXPENSE }.sumOf { it.amount }
+                var dayIncome = 0.0
+                var dayExpense = 0.0
+                list.forEach { tx ->
+                    when (tx.txType()) {
+                        TransactionType.INCOME -> dayIncome += tx.amount
+                        TransactionType.EXPENSE -> dayExpense += tx.amount
+                        TransactionType.TRANSFER -> Unit
+                    }
+                }
                 DayTransactionGroup(day, list, dayIncome, dayExpense)
             }
     }
 
     fun monthlySummariesForYear(bundle: LedgerDataBundle, year: Int): List<MonthlySummaryRow> {
         val monthNames = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
-        val yearTxs = bundle.transactions.filter {
-            LedgerFormatters.epochDayToCalendar(it.epochDay).get(Calendar.YEAR) == year
+        val monthStarts = LongArray(12)
+        val monthEnds = LongArray(12)
+        for (m in 0..11) {
+            val (s, e) = LedgerFormatters.monthEpochBounds(year, m)
+            monthStarts[m] = s
+            monthEnds[m] = e
         }
-        return (11 downTo 0).map { m ->
-            val mTxs = yearTxs.filter {
-                LedgerFormatters.epochDayToCalendar(it.epochDay).get(Calendar.MONTH) == m
+        val yearStart = monthStarts[0]
+        val yearEnd = monthEnds[11]
+        val incomeSums = DoubleArray(12)
+        val expenseSums = DoubleArray(12)
+
+        bundle.transactions.forEach { tx ->
+            val day = tx.epochDay
+            if (day in yearStart..yearEnd) {
+                var mIdx = 0
+                while (mIdx < 12 && day > monthEnds[mIdx]) {
+                    mIdx++
+                }
+                if (mIdx < 12 && day >= monthStarts[mIdx]) {
+                    when (tx.txType()) {
+                        TransactionType.INCOME -> incomeSums[mIdx] += tx.amount
+                        TransactionType.EXPENSE -> expenseSums[mIdx] += tx.amount
+                        TransactionType.TRANSFER -> Unit
+                    }
+                }
             }
-            val inc = mTxs.filter { it.txType() == TransactionType.INCOME }.sumOf { it.amount }
-            val exp = mTxs.filter { it.txType() == TransactionType.EXPENSE }.sumOf { it.amount }
+        }
+
+        return (11 downTo 0).map { m ->
+            val inc = incomeSums[m]
+            val exp = expenseSums[m]
             MonthlySummaryRow(
                 monthZeroBased = m,
                 monthLabel = "${monthNames[m]} $year",
@@ -872,17 +991,29 @@ class LedgerViewModel(
         filter: FilterState
     ): Triple<Double, Double, List<CategoryStatSlice>> {
         val (startDay, endDay) = statsDateRange(filter, bundle.settings)
-        val periodTxs = bundle.transactions.filter { it.epochDay in startDay..endDay }
-        val totalIncome = periodTxs.filter { it.txType() == TransactionType.INCOME }.sumOf { it.amount }
-        val totalExpense = periodTxs.filter { it.txType() == TransactionType.EXPENSE }.sumOf { it.amount }
-
         val targetType = if (filter.statsIsExpenseTab) TransactionType.EXPENSE else TransactionType.INCOME
-        val relevant = periodTxs.filter { it.txType() == targetType }
-        val grandTotal = relevant.sumOf { it.amount }
+        var totalIncome = 0.0
+        var totalExpense = 0.0
+        var grandTotal = 0.0
+        val grouped = LinkedHashMap<String, MutableList<LedgerTransaction>>()
+
+        bundle.transactions.forEach { tx ->
+            if (tx.epochDay in startDay..endDay) {
+                val t = tx.txType()
+                when (t) {
+                    TransactionType.INCOME -> totalIncome += tx.amount
+                    TransactionType.EXPENSE -> totalExpense += tx.amount
+                    TransactionType.TRANSFER -> Unit
+                }
+                if (t == targetType) {
+                    grandTotal += tx.amount
+                    grouped.getOrPut(tx.categoryId ?: "uncategorized") { mutableListOf() }.add(tx)
+                }
+            }
+        }
 
         val palette = com.example.ui.theme.ChartColorHexes
-        val slices = relevant.groupBy { it.categoryId ?: "uncategorized" }
-            .entries
+        val slices = grouped.entries
             .map { (catId, list) ->
                 val cat = bundle.categoryById(catId)
                 val sum = list.sumOf { it.amount }
@@ -898,7 +1029,6 @@ class LedgerViewModel(
             }
             .sortedByDescending { it.amount }
             .mapIndexed { idx, slice ->
-                // Ensure distinct slice colors when categories share defaults
                 slice.copy(colorHex = palette[idx % palette.size])
             }
 
@@ -910,9 +1040,7 @@ class LedgerViewModel(
         monthsCount: Int = 6
     ): SpendingTrendsData {
         val count = monthsCount.coerceIn(2, 24)
-        val todayCal = LedgerFormatters.epochDayToCalendar(LedgerFormatters.todayEpochDay())
-        val endYear = todayCal.get(Calendar.YEAR)
-        val endMonth = todayCal.get(Calendar.MONTH)
+        val (endYear, endMonth) = LedgerFormatters.todayYearMonth()
         val endMonthIdx = endYear * 12 + endMonth
         val startMonthIdx = endMonthIdx - (count - 1)
 
@@ -1031,22 +1159,23 @@ class LedgerViewModel(
         val includedAccounts = bundle.netWorthIncludedAccounts
         val includedIds = includedAccounts.map { it.id }.toSet()
         val runningBalances = includedAccounts.associate { it.id to it.initialBalance }.toMutableMap()
-        val sortedTxs = bundle.transactions.sortedBy { it.epochDay }
+        val sortedTxs = bundle.transactionsSortedChronological
 
         val todayEpoch = LedgerFormatters.todayEpochDay()
         val maxEpoch = maxOf(todayEpoch, sortedTxs.lastOrNull()?.epochDay ?: todayEpoch)
-        val endCal = LedgerFormatters.epochDayToCalendar(maxEpoch)
-        val endYear = endCal.get(Calendar.YEAR)
-        val endMonth = endCal.get(Calendar.MONTH)
+        val endYear = LedgerFormatters.epochDayYear(maxEpoch)
+        val endMonth = LedgerFormatters.epochDayMonth(maxEpoch)
 
-        val minTxCal = sortedTxs.firstOrNull()?.epochDay?.let { LedgerFormatters.epochDayToCalendar(it) }
+        val minTxEpoch = sortedTxs.firstOrNull()?.epochDay
+        val minTxYear = minTxEpoch?.let { LedgerFormatters.epochDayYear(it) }
+        val minTxMonth = minTxEpoch?.let { LedgerFormatters.epochDayMonth(it) }
         val monthNames = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
         val periods: List<Triple<String, Pair<String, String>, Long>> = when (mode) {
             ReportPeriodMode.MONTHLY -> {
                 val endMonthIdx = endYear * 12 + endMonth
                 val defaultStartIdx = endMonthIdx - 11
-                val txStartIdx = minTxCal?.let { it.get(Calendar.YEAR) * 12 + it.get(Calendar.MONTH) } ?: defaultStartIdx
+                val txStartIdx = if (minTxYear != null && minTxMonth != null) minTxYear * 12 + minTxMonth else defaultStartIdx
                 val startMonthIdx = minOf(defaultStartIdx, txStartIdx).coerceAtLeast(endMonthIdx - 240)
                 (startMonthIdx..endMonthIdx).map { mIdx ->
                     val y = mIdx / 12
@@ -1063,7 +1192,7 @@ class LedgerViewModel(
             }
             ReportPeriodMode.YEARLY -> {
                 val defaultStartYear = endYear - 5
-                val txStartYear = minTxCal?.get(Calendar.YEAR) ?: defaultStartYear
+                val txStartYear = minTxYear ?: defaultStartYear
                 val startYear = minOf(defaultStartYear, txStartYear).coerceAtLeast(endYear - 25)
                 (startYear..endYear).map { y ->
                     val cutoff = LedgerFormatters.calendarToEpochDay(y, Calendar.DECEMBER, 31)

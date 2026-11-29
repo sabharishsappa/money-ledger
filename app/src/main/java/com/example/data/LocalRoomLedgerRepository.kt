@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.util.Date
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 class LocalRoomLedgerRepository(
     private val dao: LocalLedgerDao
@@ -13,6 +14,7 @@ class LocalRoomLedgerRepository(
 
     private companion object {
         const val SUBCAT_DELIMITER = "\u001F"
+        val initializedUsers: MutableSet<String> = ConcurrentHashMap.newKeySet()
     }
 
     override fun observeSettings(userId: String): Flow<UserSettings> =
@@ -155,10 +157,11 @@ class LocalRoomLedgerRepository(
         }
 
     override suspend fun ensureInitialized(userId: String): Result<Unit> {
+        if (userId in initializedUsers) return Result.success(Unit)
         return try {
             val existing = dao.getSettings(userId)
-            // Sample ledgers and entries are demo data: add them only on a brand-new install,
-            // never into an existing user's real data (and never re-add ones the user deleted).
+            // Default ledgers (with demo balances) are only added on a brand-new install, so accounts
+            // the user deleted or renamed never come back and real ledgers never get demo balances.
             val isFreshInstall = existing == null
             if (existing == null || !existing.seeded) {
                 dao.upsertSettings(
@@ -175,8 +178,8 @@ class LocalRoomLedgerRepository(
                 )
             }
 
-            // Always ensure default groups and categories exist, using IGNORE conflict strategy so
-            // existing user edits are never overwritten. Sample ledgers/entries: fresh installs only.
+            // Ensure default groups, categories, and 3 ledgers exist, and remove any dummy/test entries
+            // using IGNORE conflict strategy so existing user edits are never overwritten.
             dao.insertMainGroupsIfMissing(
                 DefaultLedgerSeed.defaultMainGroups.map { mg ->
                     LocalMainGroupEntity(
@@ -202,6 +205,23 @@ class LocalRoomLedgerRepository(
                     )
                 }
             )
+            dao.insertCategoriesIfMissing(
+                DefaultLedgerSeed.defaultCategories.map { c ->
+                    LocalCategoryEntity(
+                        id = c.id,
+                        userId = userId,
+                        name = c.name,
+                        type = c.type.name,
+                        colorHex = c.colorHex,
+                        subcategoriesSerialized = c.subcategories.joinToString(SUBCAT_DELIMITER),
+                        sortOrder = c.sortOrder
+                    )
+                }
+            )
+            dao.deleteAllSampleTransactions(userId)
+            if (DefaultLedgerSeed.legacyRemovedAccountIds.isNotEmpty()) {
+                dao.deleteUnusedLegacySeedAccounts(userId, DefaultLedgerSeed.legacyRemovedAccountIds)
+            }
             if (isFreshInstall) dao.insertAccountsIfMissing(
                 DefaultLedgerSeed.defaultAccounts.map { a ->
                     LocalAccountEntity(
@@ -218,43 +238,7 @@ class LocalRoomLedgerRepository(
                     )
                 }
             )
-            dao.insertCategoriesIfMissing(
-                DefaultLedgerSeed.defaultCategories.map { c ->
-                    LocalCategoryEntity(
-                        id = c.id,
-                        userId = userId,
-                        name = c.name,
-                        type = c.type.name,
-                        colorHex = c.colorHex,
-                        subcategoriesSerialized = c.subcategories.joinToString(SUBCAT_DELIMITER),
-                        sortOrder = c.sortOrder
-                    )
-                }
-            )
-            if (isFreshInstall) dao.insertTransactionsIfMissing(
-                DefaultLedgerSeed.buildSampleTransactions().map { tx ->
-                    LocalTransactionEntity(
-                        id = tx.id,
-                        userId = userId,
-                        type = tx.type.name,
-                        amount = tx.amount,
-                        feeAmount = tx.feeAmount,
-                        epochDay = tx.epochDay,
-                        timestampMillis = tx.timestampMillis,
-                        accountId = tx.accountId,
-                        toAccountId = tx.toAccountId,
-                        categoryId = tx.categoryId,
-                        subcategory = tx.subcategory,
-                        note = tx.note,
-                        note2 = tx.note2,
-                        tagging = tx.tagging,
-                        toTagging = tx.toTagging,
-                        description = tx.description,
-                        favorite = tx.favorite,
-                        repeatFrequency = tx.repeatFrequency
-                    )
-                }
-            )
+            initializedUsers.add(userId)
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e

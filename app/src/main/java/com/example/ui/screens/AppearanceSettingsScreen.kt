@@ -221,7 +221,7 @@ fun AppearanceSettingsScreen(
                 // Reset Button
                 val isDefault = appearance.themeMode == AppThemeMode.DARK &&
                     appearance.textSize == AppTextSize.MEDIUM &&
-                    appearance.textFormat == AppTextFormat.MODERN
+                    appearance.textFormat == AppTextFormat.SYSTEM
                 if (!isDefault) {
                     OutlinedButton(
                         onClick = { AppearanceManager.resetDefaults(context) },

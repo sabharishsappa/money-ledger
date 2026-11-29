@@ -393,7 +393,7 @@ fun MoreScreen(
                 Text(
                     "• Trans.: Browse Daily, Calendar, Monthly, Total, and Notes views. Tap + to add Income, Expense, or Transfer entries.\n\n" +
                         "• Accounts: Track Assets, Liabilities, and Net Total across custom account groups. Tap any account for its full statement.\n\n" +
-                        "• Reports: Open Stats, Net Worth, Monthly Budget, and Tagging Transactions reports from one unified list.",
+                        "• Reports: Open Stats, Net Worth, Monthly Budget, Income Analytics, Expense Analytics, and Transactions Details from one unified list.",
                     color = LedgerTextSecondary
                 )
             },
@@ -650,15 +650,6 @@ private fun ConfigurationMenuScreen(
                     value = "${settings.mainCurrencyCode} (${settings.mainCurrencySymbol})",
                     valueColor = LedgerCoral,
                     onClick = { showCurrencyDialog = true }
-                )
-                ConfigRow(
-                    title = "Start Screen (Daily/Calendar)",
-                    value = if (settings.startScreen == "CALENDAR") "Calendar" else "Daily",
-                    valueColor = LedgerCoral,
-                    onClick = {
-                        val next = if (settings.startScreen == "CALENDAR") "DAILY" else "CALENDAR"
-                        viewModel.updateSettings(settings.copy(startScreen = next))
-                    }
                 )
                 ConfigRow(
                     title = "Monthly Start Date",

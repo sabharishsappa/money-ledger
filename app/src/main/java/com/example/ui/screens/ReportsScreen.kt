@@ -43,13 +43,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.TrendingDown
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.Label
 import androidx.compose.material.icons.filled.PieChart
+import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -90,6 +92,7 @@ import com.example.data.Account
 import com.example.data.AccountNature
 import com.example.data.LedgerTransaction
 import com.example.data.ReportPeriodMode
+import com.example.data.TransactionType
 import com.example.ui.theme.LedgerAmber
 import com.example.ui.theme.LedgerBackground
 import com.example.ui.theme.LedgerBlue
@@ -124,7 +127,9 @@ private enum class AvailableReport(val title: String) {
     NET_WORTH("Net Worth"),
     CREDIT_CARDS("Credit Cards"),
     MONTHLY_BUDGET("Monthly Budget"),
-    TAGGING_TRANSACTIONS("Tagging Transactions")
+    INCOME_ANALYTICS("Income Analytics"),
+    EXPENSE_ANALYTICS("Expense Analytics"),
+    TAGGING_TRANSACTIONS("Transactions Details")
 }
 
 @Composable
@@ -147,15 +152,55 @@ fun ReportsScreen(
         openedReport = null
     }
 
-    val series = remember(bundle, periodMode) {
-        viewModel.computeNetWorthSeries(bundle, periodMode)
+    val needNetWorthSeries = openedReport == null || openedReport == AvailableReport.NET_WORTH
+    val series = remember(
+        needNetWorthSeries,
+        bundle.accounts,
+        bundle.accountGroups,
+        bundle.mainGroups,
+        bundle.transactionsSortedChronological,
+        periodMode
+    ) {
+        if (needNetWorthSeries) viewModel.computeNetWorthSeries(bundle, periodMode) else emptyList()
     }
-    val statsPreview = remember(bundle.transactions, bundle.categories, filter) {
-        viewModel.computeStats(bundle, filter)
+    val statsPreview = remember(
+        openedReport,
+        bundle.transactions,
+        bundle.categories,
+        bundle.settings.weeklyStartDay,
+        filter.statsPeriodType,
+        filter.statsIsExpenseTab,
+        filter.selectedYear,
+        filter.selectedMonth,
+        filter.statsWeekOffset,
+        filter.customStartEpochDay,
+        filter.customEndEpochDay
+    ) {
+        if (openedReport == null) viewModel.computeStats(bundle, filter) else Triple(0.0, 0.0, emptyList())
     }
-    val budgetPreview = remember(bundle.transactions, bundle.categories, bundle.budgets) {
-        val now = Calendar.getInstance()
-        computeMonthlyBudgetSummary(bundle, now.get(Calendar.YEAR), now.get(Calendar.MONTH))
+    val budgetPreview = remember(openedReport, bundle.transactions, bundle.categories, bundle.budgets) {
+        if (openedReport == null) {
+            val (nowYear, nowMonth) = LedgerFormatters.todayYearMonth()
+            computeMonthlyBudgetSummary(bundle, nowYear, nowMonth)
+        } else {
+            null
+        }
+    }
+    val (incomeAnalyticsPreview, expenseAnalyticsPreview) = remember(openedReport, bundle.transactions) {
+        if (openedReport != null) {
+            0.0 to 0.0
+        } else {
+            var inc = 0.0
+            var exp = 0.0
+            bundle.transactions.forEach { tx ->
+                when (tx.txType()) {
+                    TransactionType.INCOME -> inc += tx.amount
+                    TransactionType.EXPENSE -> exp += tx.amount
+                    TransactionType.TRANSFER -> Unit
+                }
+            }
+            inc to exp
+        }
     }
 
     LaunchedEffect(periodMode, series.size) {
@@ -229,13 +274,15 @@ fun ReportsScreen(
                 )
                 Text(
                     text = when (openedReport) {
-                        null -> "${AvailableReport.entries.size} reports available"
-                        AvailableReport.STATS -> "Income & expense breakdown by category"
+                        null -> "${AvailableReport.entries.size} reports available • Amounts in Lakhs"
+                        AvailableReport.STATS -> "Income & expense breakdown • In Lakhs"
                         AvailableReport.NET_WORTH ->
-                            series.lastOrNull()?.let { "Net Worth • Till ${it.fullLabel}" } ?: "Net Worth Summary"
-                        AvailableReport.MONTHLY_BUDGET -> "Category spending limits & usage progress"
+                            series.lastOrNull()?.let { "Net Worth • Till ${it.fullLabel} (in Lakhs)" } ?: "Net Worth Summary (in Lakhs)"
+                        AvailableReport.MONTHLY_BUDGET -> "Category spending limits • In Lakhs"
+                        AvailableReport.INCOME_ANALYTICS -> "Monthly income columns by category • In Lakhs"
+                        AvailableReport.EXPENSE_ANALYTICS -> "Monthly expense columns by category • In Lakhs"
                         AvailableReport.CREDIT_CARDS -> "Credit card spending, payments & dues"
-                        AvailableReport.TAGGING_TRANSACTIONS -> "Tagging-wise entries & accumulated balance"
+                        AvailableReport.TAGGING_TRANSACTIONS -> "Transaction entries & selectable fields • In Lakhs"
                     },
                     style = MaterialTheme.typography.labelSmall,
                     color = LedgerTextSecondary,
@@ -253,11 +300,11 @@ fun ReportsScreen(
                 )
                 Box {
                     Surface(
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RoundedCornerShape(12.dp),
                         color = LedgerSurfaceElevated,
-                        border = BorderStroke(1.dp, LedgerBorder),
+                        border = BorderStroke(1.dp, LedgerBorder.copy(alpha = 0.7f)),
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(12.dp))
                             .clickable { showPeriodDropdown = true }
                             .testTag("reports_period_dropdown")
                     ) {
@@ -366,7 +413,7 @@ fun ReportsScreen(
                                         title = "Stats",
                                         subtitle = "Income & expense pie chart by category",
                                         previewValue = if (statsPreviewAmount > 0.0) {
-                                            LedgerFormatters.formatWholeAmount(statsPreviewAmount, symbol)
+                                            LedgerFormatters.formatLakhs(statsPreviewAmount, symbol)
                                         } else null,
                                         previewColor = if (filter.statsIsExpenseTab) LedgerCoral else LedgerBlue,
                                         onClick = { openedReport = AvailableReport.STATS },
@@ -382,7 +429,7 @@ fun ReportsScreen(
                                         title = "Net Worth Report",
                                         subtitle = "Assets vs Liabilities • Monthly & Yearly",
                                         previewValue = if (bundle.activeAccounts.isNotEmpty() && latestNetWorth != null) {
-                                            LedgerFormatters.formatSignedWhole(latestNetWorth, symbol)
+                                            LedgerFormatters.formatLakhs(latestNetWorth, symbol, showNegativeSign = true)
                                         } else null,
                                         previewColor = latestNetColor,
                                         onClick = { openedReport = AvailableReport.NET_WORTH },
@@ -409,18 +456,22 @@ fun ReportsScreen(
                                         color = LedgerDivider,
                                         modifier = Modifier.padding(start = 66.dp)
                                     )
+                                    val budgetRatio = budgetPreview?.overallRatio ?: 0f
+                                    val budgetOver = budgetPreview?.isOverBudget ?: false
+                                    val budgetTotal = budgetPreview?.totalBudgeted ?: 0.0
+                                    val budgetPct = budgetPreview?.overallPercentInt ?: 0
                                     ReportListItemRow(
                                         icon = Icons.Filled.AccountBalanceWallet,
-                                        iconTint = if (budgetPreview.totalBudgeted > 0.0) {
-                                            budgetStatusColor(budgetPreview.overallRatio, budgetPreview.isOverBudget)
+                                        iconTint = if (budgetTotal > 0.0) {
+                                            budgetStatusColor(budgetRatio, budgetOver)
                                         } else LedgerGreen,
                                         title = "Monthly Budget",
                                         subtitle = "Category spending limits & progress bars",
-                                        previewValue = if (budgetPreview.totalBudgeted > 0.0) {
-                                            "${budgetPreview.overallPercentInt}% used"
+                                        previewValue = if (budgetTotal > 0.0) {
+                                            "$budgetPct% used"
                                         } else "Set limits",
-                                        previewColor = if (budgetPreview.totalBudgeted > 0.0) {
-                                            budgetStatusColor(budgetPreview.overallRatio, budgetPreview.isOverBudget)
+                                        previewColor = if (budgetTotal > 0.0) {
+                                            budgetStatusColor(budgetRatio, budgetOver)
                                         } else LedgerTextSecondary,
                                         onClick = { openedReport = AvailableReport.MONTHLY_BUDGET },
                                         modifier = Modifier.testTag("reports_list_item_monthly_budget")
@@ -429,18 +480,50 @@ fun ReportsScreen(
                                         color = LedgerDivider,
                                         modifier = Modifier.padding(start = 66.dp)
                                     )
-                                    val tagCount = bundle.allTaggings.size
                                     ReportListItemRow(
-                                        icon = Icons.Filled.Label,
+                                        icon = Icons.AutoMirrored.Filled.TrendingUp,
+                                        iconTint = LedgerBlue,
+                                        title = "Income Analytics",
+                                        subtitle = "Monthly income columns & category trends",
+                                        previewValue = if (incomeAnalyticsPreview > 0.0) {
+                                            LedgerFormatters.formatLakhs(incomeAnalyticsPreview, symbol)
+                                        } else null,
+                                        previewColor = LedgerBlue,
+                                        onClick = { openedReport = AvailableReport.INCOME_ANALYTICS },
+                                        modifier = Modifier.testTag("reports_list_item_income_analytics")
+                                    )
+                                    HorizontalDivider(
+                                        color = LedgerDivider,
+                                        modifier = Modifier.padding(start = 66.dp)
+                                    )
+                                    ReportListItemRow(
+                                        icon = Icons.AutoMirrored.Filled.TrendingDown,
+                                        iconTint = LedgerCoral,
+                                        title = "Expense Analytics",
+                                        subtitle = "Monthly expense columns & category trends",
+                                        previewValue = if (expenseAnalyticsPreview > 0.0) {
+                                            LedgerFormatters.formatLakhs(expenseAnalyticsPreview, symbol)
+                                        } else null,
+                                        previewColor = LedgerCoral,
+                                        onClick = { openedReport = AvailableReport.EXPENSE_ANALYTICS },
+                                        modifier = Modifier.testTag("reports_list_item_expense_analytics")
+                                    )
+                                    HorizontalDivider(
+                                        color = LedgerDivider,
+                                        modifier = Modifier.padding(start = 66.dp)
+                                    )
+                                    val entryCount = bundle.transactions.size
+                                    ReportListItemRow(
+                                        icon = Icons.Filled.ReceiptLong,
                                         iconTint = LedgerAmber,
-                                        title = "Tagging Transactions",
-                                        subtitle = "Tagging-wise ledger & accumulated balance",
-                                        previewValue = if (tagCount > 0) {
-                                            "$tagCount ${if (tagCount == 1) "tag" else "tags"}"
+                                        title = "Transactions Details",
+                                        subtitle = "Detailed transactions & selectable fields",
+                                        previewValue = if (entryCount > 0) {
+                                            "$entryCount ${if (entryCount == 1) "entry" else "entries"}"
                                         } else null,
                                         previewColor = LedgerAmber,
                                         onClick = { openedReport = AvailableReport.TAGGING_TRANSACTIONS },
-                                        modifier = Modifier.testTag("reports_list_item_tagging_transactions")
+                                        modifier = Modifier.testTag("reports_list_item_transactions_details")
                                     )
                                 }
                                 HorizontalDivider(color = LedgerDivider)
@@ -470,6 +553,24 @@ fun ReportsScreen(
                     MonthlyBudgetContent(
                         bundle = bundle,
                         viewModel = viewModel,
+                        onEditTransaction = onEditTransaction,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+
+                AvailableReport.INCOME_ANALYTICS -> {
+                    IncomeExpenseAnalyticsContent(
+                        bundle = bundle,
+                        isExpense = false,
+                        onEditTransaction = onEditTransaction,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+
+                AvailableReport.EXPENSE_ANALYTICS -> {
+                    IncomeExpenseAnalyticsContent(
+                        bundle = bundle,
+                        isExpense = true,
                         onEditTransaction = onEditTransaction,
                         modifier = Modifier.fillMaxSize()
                     )
@@ -596,9 +697,9 @@ private fun ReportListItemRow(
     ) {
         Box(
             modifier = Modifier
-                .size(36.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(iconTint.copy(alpha = 0.14f)),
+                .size(38.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(iconTint.copy(alpha = 0.13f)),
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -666,9 +767,9 @@ private fun NetWorthHeroCard(
     )
 
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(18.dp),
         color = LedgerSurfaceElevated,
-        border = BorderStroke(1.dp, LedgerDivider),
+        border = BorderStroke(1.dp, LedgerDivider.copy(alpha = 0.7f)),
         modifier = modifier.testTag("reports_net_worth_card")
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
@@ -701,7 +802,7 @@ private fun NetWorthHeroCard(
             Spacer(modifier = Modifier.height(4.dp))
 
             AnimatedContent(
-                targetState = LedgerFormatters.formatSignedWhole(point.netWorth, symbol),
+                targetState = LedgerFormatters.formatLakhs(point.netWorth, symbol, showNegativeSign = true),
                 transitionSpec = { LedgerMotion.fastFadeTransform() },
                 label = "net_worth_value_anim"
             ) { formattedNet ->
@@ -737,7 +838,7 @@ private fun NetWorthHeroCard(
                     }
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = LedgerFormatters.formatWholeAmount(point.assets, symbol),
+                        text = LedgerFormatters.formatLakhs(point.assets, symbol, showNegativeSign = true),
                         style = TabularAmountStyle.copy(fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold),
                         color = if (point.assets.roundToLong() < 0L) LedgerCoral else LedgerBlue,
                         maxLines = 1,
@@ -759,7 +860,7 @@ private fun NetWorthHeroCard(
                     }
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = LedgerFormatters.formatWholeAmount(point.liabilities, symbol),
+                        text = LedgerFormatters.formatLakhs(point.liabilities, symbol, showNegativeSign = true),
                         style = TabularAmountStyle.copy(fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold),
                         color = LedgerCoral,
                         maxLines = 1,
@@ -807,16 +908,17 @@ private fun NetWorthChartCard(
         animProgress.snapTo(0f)
         animProgress.animateTo(
             targetValue = 1f,
-            animationSpec = LedgerMotion.chartTween(260)
+            animationSpec = LedgerMotion.chartTween(280)
         )
     }
 
     val dashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f) }
+    val trendPath = remember { Path() }
 
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(18.dp),
         color = LedgerSurface,
-        border = BorderStroke(1.dp, LedgerDivider),
+        border = BorderStroke(1.dp, LedgerDivider.copy(alpha = 0.7f)),
         modifier = modifier
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
@@ -881,7 +983,7 @@ private fun NetWorthChartCard(
                             .padding(end = 6.dp)
                     ) {
                     Text(
-                        text = LedgerFormatters.formatAxisWhole(nicePos, symbol),
+                        text = LedgerFormatters.formatAxisLakhs(nicePos, symbol),
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                         color = LedgerTextMuted,
                         maxLines = 1,
@@ -898,7 +1000,7 @@ private fun NetWorthChartCard(
                                 .padding(top = (chartHeight * zeroRatioFromTop - 7.dp).coerceAtLeast(0.dp))
                         )
                         Text(
-                            text = LedgerFormatters.formatAxisWhole(-niceNeg, symbol),
+                            text = LedgerFormatters.formatAxisLakhs(-niceNeg, symbol),
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                             color = LedgerCoral,
                             maxLines = 1,
@@ -906,7 +1008,7 @@ private fun NetWorthChartCard(
                         )
                     } else {
                         Text(
-                            text = LedgerFormatters.formatAxisWhole(nicePos / 2.0, symbol),
+                            text = LedgerFormatters.formatAxisLakhs(nicePos / 2.0, symbol),
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                             color = LedgerTextMuted,
                             maxLines = 1,
@@ -972,7 +1074,7 @@ private fun NetWorthChartCard(
                             val pxPerUnit = plotHeight / totalSpan.toFloat()
                             val slotPx = size.width / series.size
                             val barWidth = (slotPx * 0.48f).coerceIn(10.dp.toPx(), 28.dp.toPx())
-                            val cornerPx = 4.dp.toPx()
+                            val cornerPx = 5.5.dp.toPx()
 
                             // Horizontal Gridlines
                             drawLine(
@@ -1065,14 +1167,13 @@ private fun NetWorthChartCard(
 
                             // Net Worth Connecting Trend Line (Amber)
                             if (netPoints.size >= 2) {
-                                val path = Path().apply {
-                                    moveTo(netPoints.first().x, netPoints.first().y)
-                                    for (i in 1 until netPoints.size) {
-                                        lineTo(netPoints[i].x, netPoints[i].y)
-                                    }
+                                trendPath.reset()
+                                trendPath.moveTo(netPoints.first().x, netPoints.first().y)
+                                for (i in 1 until netPoints.size) {
+                                    trendPath.lineTo(netPoints[i].x, netPoints[i].y)
                                 }
                                 drawPath(
-                                    path = path,
+                                    path = trendPath,
                                     color = chartAmberColor,
                                     style = Stroke(
                                         width = 2.2.dp.toPx(),
@@ -1157,9 +1258,9 @@ private fun NetWorthPeriodTableCard(
     val displayIndices = remember(series.size) { series.indices.reversed().toList() }
 
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(18.dp),
         color = LedgerSurface,
-        border = BorderStroke(1.dp, LedgerDivider),
+        border = BorderStroke(1.dp, LedgerDivider.copy(alpha = 0.7f)),
         modifier = modifier
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -1207,17 +1308,13 @@ private fun NetWorthPeriodTableCard(
                     modifier = Modifier.weight(1.1f)
                 )
             }
-            HorizontalDivider(color = LedgerDivider)
+            HorizontalDivider(color = LedgerDivider.copy(alpha = 0.75f))
 
             // Display latest period first so users see current data immediately and scroll down for history
             displayIndices.forEachIndexed { rowPos, idx ->
                 val pt = series[idx]
                 val isSel = idx == selectedIndex
-                val rowBg by animateColorAsState(
-                    targetValue = if (isSel) LedgerSurfaceHighlight.copy(alpha = 0.7f) else Color.Transparent,
-                    animationSpec = LedgerMotion.microTween(100),
-                    label = "report_row_bg_${pt.key}"
-                )
+                val rowBg = if (isSel) LedgerSurfaceHighlight.copy(alpha = 0.65f) else Color.Transparent
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1240,7 +1337,7 @@ private fun NetWorthPeriodTableCard(
                         modifier = Modifier.weight(0.85f)
                     )
                     Text(
-                        text = LedgerFormatters.formatWholeAmount(pt.assets, symbol, includeSymbol = false),
+                        text = LedgerFormatters.formatLakhs(pt.assets, symbol, includeSymbol = false, showNegativeSign = true),
                         style = TabularAmountStyle.copy(fontSize = 12.sp),
                         color = if (pt.assets.roundToLong() < 0L) LedgerCoral else LedgerBlue,
                         textAlign = TextAlign.End,
@@ -1250,7 +1347,7 @@ private fun NetWorthPeriodTableCard(
                         modifier = Modifier.weight(1f)
                     )
                     Text(
-                        text = LedgerFormatters.formatWholeAmount(pt.liabilities, symbol, includeSymbol = false),
+                        text = LedgerFormatters.formatLakhs(pt.liabilities, symbol, includeSymbol = false, showNegativeSign = true),
                         style = TabularAmountStyle.copy(fontSize = 12.sp),
                         color = if (pt.liabilities.roundToLong() != 0L) LedgerCoral else LedgerTextMuted,
                         textAlign = TextAlign.End,
@@ -1260,7 +1357,7 @@ private fun NetWorthPeriodTableCard(
                         modifier = Modifier.weight(1f)
                     )
                     Text(
-                        text = LedgerFormatters.formatSignedWhole(pt.netWorth, symbol),
+                        text = LedgerFormatters.formatLakhs(pt.netWorth, symbol, showNegativeSign = true),
                         style = TabularAmountStyle.copy(
                             fontSize = 12.sp,
                             fontWeight = if (isSel) FontWeight.Bold else FontWeight.SemiBold

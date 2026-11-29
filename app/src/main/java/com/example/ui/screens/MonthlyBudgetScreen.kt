@@ -1,8 +1,10 @@
 package com.example.ui.screens
 
+import android.content.Intent
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -37,13 +39,19 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -51,6 +59,9 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -60,17 +71,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
 import com.example.data.Budget
 import com.example.data.Category
 import com.example.data.CategoryType
@@ -93,11 +107,16 @@ import com.example.ui.theme.LedgerTextMuted
 import com.example.ui.theme.LedgerTextPrimary
 import com.example.ui.theme.LedgerTextSecondary
 import com.example.ui.theme.TabularAmountStyle
+import com.example.util.BudgetPdfExporter
+import com.example.util.BudgetPdfReportInput
 import com.example.util.IndianNumberVisualTransformation
 import com.example.util.LedgerFormatters
 import com.example.viewmodel.LedgerDataBundle
 import com.example.viewmodel.LedgerViewModel
-import java.util.Calendar
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
@@ -209,10 +228,9 @@ fun computeMonthlyBudgetSummary(
     year: Int,
     monthZeroBased: Int
 ): MonthlyBudgetSummary {
+    val (monthStart, monthEnd) = LedgerFormatters.monthEpochBounds(year, monthZeroBased)
     val monthExpenses = bundle.transactions.filter { tx ->
-        if (tx.txType() != TransactionType.EXPENSE) return@filter false
-        val cal = LedgerFormatters.epochDayToCalendar(tx.epochDay)
-        cal.get(Calendar.YEAR) == year && cal.get(Calendar.MONTH) == monthZeroBased
+        tx.txType() == TransactionType.EXPENSE && tx.epochDay in monthStart..monthEnd
     }
 
     val txByCategory = monthExpenses.groupBy { it.categoryId.orEmpty() }
@@ -422,16 +440,24 @@ fun MonthlyBudgetContent(
     onEditTransaction: (LedgerTransaction) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val localSnackbarHostState = remember { SnackbarHostState() }
+
     val symbol = bundle.settings.mainCurrencySymbol
-    val todayCal = remember { Calendar.getInstance() }
-    val currentYear = todayCal.get(Calendar.YEAR)
-    val currentMonth = todayCal.get(Calendar.MONTH)
-    val currentDayOfMonth = todayCal.get(Calendar.DAY_OF_MONTH)
+    val todayEpoch = remember { LedgerFormatters.todayEpochDay() }
+    val currentYear = remember(todayEpoch) { LedgerFormatters.epochDayYear(todayEpoch) }
+    val currentMonth = remember(todayEpoch) { LedgerFormatters.epochDayMonth(todayEpoch) }
+    val currentDayOfMonth = remember(todayEpoch) { LedgerFormatters.dayOfMonthPadded(todayEpoch).toInt() }
 
     var selectedYear by remember { mutableIntStateOf(currentYear) }
     var selectedMonth by remember { mutableIntStateOf(currentMonth) }
     var expandedBudgetKey by remember { mutableStateOf<String?>(null) }
     var editingTarget by remember { mutableStateOf<BudgetTarget?>(null) }
+    var showTargetPickerDialog by remember { mutableStateOf(false) }
+    var showPdfExportDialog by remember { mutableStateOf(false) }
+    var isExportingPdf by remember { mutableStateOf(false) }
+    var pendingPdfInput by remember { mutableStateOf<BudgetPdfReportInput?>(null) }
 
     val isCurrentMonth = selectedYear == currentYear && selectedMonth == currentMonth
     val monthLabel = remember(selectedYear, selectedMonth) {
@@ -451,26 +477,101 @@ fun MonthlyBudgetContent(
         0
     }
 
-    fun shiftMonth(delta: Int) {
-        val cal = Calendar.getInstance().apply {
-            set(Calendar.YEAR, selectedYear)
-            set(Calendar.MONTH, selectedMonth)
-            set(Calendar.DAY_OF_MONTH, 1)
-            add(Calendar.MONTH, delta)
+    val createPdfLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument(BudgetPdfExporter.PDF_MIME_TYPE)
+    ) { uri ->
+        val input = pendingPdfInput
+        pendingPdfInput = null
+        if (uri != null && input != null) {
+            isExportingPdf = true
+            scope.launch {
+                val ok = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openOutputStream(uri)?.use { out ->
+                            BudgetPdfExporter.writeBudgetPdf(input, out)
+                        } ?: error("Unable to open output stream")
+                    }.isSuccess
+                }
+                isExportingPdf = false
+                localSnackbarHostState.currentSnackbarData?.dismiss()
+                localSnackbarHostState.showSnackbar(
+                    message = if (ok) "${input.monthLabel} budget PDF saved" else "Failed to save PDF report",
+                    duration = SnackbarDuration.Short
+                )
+            }
         }
-        selectedYear = cal.get(Calendar.YEAR)
-        selectedMonth = cal.get(Calendar.MONTH)
     }
 
-    Column(
+    fun buildPdfInput(): BudgetPdfReportInput = BudgetPdfReportInput(
+        year = selectedYear,
+        monthZeroBased = selectedMonth,
+        monthLabel = monthLabel,
+        currencyCode = bundle.settings.mainCurrencyCode,
+        currencySymbol = symbol,
+        summary = summary,
+        isCurrentMonth = isCurrentMonth,
+        remainingDaysInMonth = remainingDaysInMonth
+    )
+
+    fun shareBudgetPdf(input: BudgetPdfReportInput) {
+        isExportingPdf = true
+        scope.launch {
+            val uri = withContext(Dispatchers.IO) {
+                runCatching {
+                    val dir = File(context.cacheDir, "exports").apply { mkdirs() }
+                    val file = File(dir, BudgetPdfExporter.defaultFileName(input.year, input.monthZeroBased))
+                    file.outputStream().use { out ->
+                        BudgetPdfExporter.writeBudgetPdf(input, out)
+                    }
+                    FileProvider.getUriForFile(
+                        context,
+                        "${context.packageName}.fileprovider",
+                        file
+                    )
+                }.getOrNull()
+            }
+            isExportingPdf = false
+            if (uri != null) {
+                val intent = Intent(Intent.ACTION_SEND).apply {
+                    type = BudgetPdfExporter.PDF_MIME_TYPE
+                    putExtra(Intent.EXTRA_SUBJECT, "Monthly Budget Report — ${input.monthLabel}")
+                    putExtra(
+                        Intent.EXTRA_TEXT,
+                        "Monthly budget & spending progress report for ${input.monthLabel}."
+                    )
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                context.startActivity(Intent.createChooser(intent, "Share Budget Report (.pdf)"))
+            } else {
+                localSnackbarHostState.currentSnackbarData?.dismiss()
+                localSnackbarHostState.showSnackbar(
+                    message = "Failed to generate budget PDF report",
+                    duration = SnackbarDuration.Short
+                )
+            }
+        }
+    }
+
+    fun shiftMonth(delta: Int) {
+        val totalMonths = selectedYear * 12 + selectedMonth + delta
+        selectedYear = Math.floorDiv(totalMonths, 12)
+        selectedMonth = Math.floorMod(totalMonths, 12)
+    }
+
+    Box(
         modifier = modifier
             .fillMaxSize()
             .background(LedgerBackground)
-            .horizontalPeriodSwipe(
-                onSwipeNext = { shiftMonth(1) },
-                onSwipePrevious = { shiftMonth(-1) }
-            )
     ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .horizontalPeriodSwipe(
+                    onSwipeNext = { shiftMonth(1) },
+                    onSwipePrevious = { shiftMonth(-1) }
+                )
+        ) {
         // Month Selector Strip
         Row(
             modifier = Modifier
@@ -539,6 +640,71 @@ fun MonthlyBudgetContent(
         }
         HorizontalDivider(color = LedgerDivider)
 
+        // Action Bar: Quick Set Budget Limit + Export Month PDF Report
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(LedgerSurface)
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedButton(
+                onClick = { showTargetPickerDialog = true },
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, LedgerCoral.copy(alpha = 0.6f)),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = LedgerCoral),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 44.dp)
+                    .testTag("budget_add_limit_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Add,
+                    contentDescription = "Set spending limit",
+                    modifier = Modifier.size(17.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Set Limit",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Button(
+                onClick = { showPdfExportDialog = true },
+                shape = RoundedCornerShape(10.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = LedgerBlue,
+                    contentColor = Color.White
+                ),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 44.dp)
+                    .testTag("budget_export_pdf_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.PictureAsPdf,
+                    contentDescription = "Export PDF report",
+                    modifier = Modifier.size(17.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Export PDF",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        HorizontalDivider(color = LedgerDivider)
+
         LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth(),
             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
@@ -554,9 +720,7 @@ fun MonthlyBudgetContent(
                         symbol = symbol,
                         canQuickAdd = summary.unbudgetedItems.isNotEmpty(),
                         onQuickAdd = {
-                            summary.unbudgetedItems.firstOrNull()?.let { first ->
-                                editingTarget = BudgetTarget(category = first.category, subcategory = null)
-                            }
+                            showTargetPickerDialog = true
                         },
                         modifier = Modifier.fillMaxWidth().widthIn(max = 720.dp)
                     )
@@ -707,6 +871,14 @@ fun MonthlyBudgetContent(
                 Spacer(modifier = Modifier.height(16.dp))
             }
         }
+        }
+
+        SnackbarHost(
+            hostState = localSnackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(12.dp)
+        )
     }
 
     // Set / Edit Monthly Budget Limit Dialog (supports both Expense Group & Expense Ledger)
@@ -750,6 +922,41 @@ fun MonthlyBudgetContent(
                     viewModel.deleteBudget(existingBudget.id)
                 }
                 editingTarget = null
+            }
+        )
+    }
+
+    if (showTargetPickerDialog) {
+        BudgetTargetPickerDialog(
+            bundle = bundle,
+            summary = summary,
+            monthLabel = monthLabel,
+            symbol = symbol,
+            onDismiss = { showTargetPickerDialog = false },
+            onSelectTarget = { chosenTarget ->
+                showTargetPickerDialog = false
+                editingTarget = chosenTarget
+            }
+        )
+    }
+
+    if (showPdfExportDialog) {
+        BudgetPdfExportDialog(
+            monthLabel = monthLabel,
+            summary = summary,
+            symbol = symbol,
+            isExporting = isExportingPdf,
+            onDismiss = { if (!isExportingPdf) showPdfExportDialog = false },
+            onSavePdf = {
+                val input = buildPdfInput()
+                showPdfExportDialog = false
+                pendingPdfInput = input
+                createPdfLauncher.launch(BudgetPdfExporter.defaultFileName(input.year, input.monthZeroBased))
+            },
+            onSharePdf = {
+                val input = buildPdfInput()
+                showPdfExportDialog = false
+                shareBudgetPdf(input)
             }
         )
     }
@@ -801,7 +1008,7 @@ private fun EmptyBudgetHeroCard(
                     )
                     Text(
                         text = if (totalMonthExpense > 0.0) {
-                            "Spent ${LedgerFormatters.formatWholeAmount(totalMonthExpense, symbol)} in $monthLabel"
+                            "Spent ${LedgerFormatters.formatLakhs(totalMonthExpense, symbol)} in $monthLabel"
                         } else {
                             "No spending limits configured yet"
                         },
@@ -851,12 +1058,7 @@ private fun OverallBudgetHeroCard(
     remainingDaysInMonth: Int,
     modifier: Modifier = Modifier
 ) {
-    val targetColor = budgetStatusColor(summary.overallRatio, summary.isOverBudget)
-    val statusColor by animateColorAsState(
-        targetValue = targetColor,
-        animationSpec = LedgerMotion.microTween(110),
-        label = "overall_budget_color"
-    )
+    val statusColor = budgetStatusColor(summary.overallRatio, summary.isOverBudget)
     val animatedProgress by animateFloatAsState(
         targetValue = summary.overallRatio.coerceIn(0f, 1f),
         animationSpec = LedgerMotion.smoothSpring(),
@@ -869,9 +1071,9 @@ private fun OverallBudgetHeroCard(
     }
 
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(18.dp),
         color = LedgerSurfaceElevated,
-        border = BorderStroke(1.dp, LedgerDivider),
+        border = BorderStroke(1.dp, LedgerDivider.copy(alpha = 0.72f)),
         modifier = modifier.testTag("budget_overall_card")
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
@@ -890,8 +1092,8 @@ private fun OverallBudgetHeroCard(
                 )
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = statusColor.copy(alpha = 0.16f),
-                    border = BorderStroke(1.dp, statusColor.copy(alpha = 0.45f))
+                    color = statusColor.copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, statusColor.copy(alpha = 0.36f))
                 ) {
                     Text(
                         text = "$statusText • ${summary.overallPercentInt}%",
@@ -911,7 +1113,7 @@ private fun OverallBudgetHeroCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
-                    text = LedgerFormatters.formatWholeAmount(summary.totalSpentInBudgeted, symbol),
+                    text = LedgerFormatters.formatLakhs(summary.totalSpentInBudgeted, symbol),
                     style = TabularAmountStyle.copy(fontSize = 24.sp, fontWeight = FontWeight.Bold),
                     color = LedgerTextPrimary,
                     maxLines = 1,
@@ -919,7 +1121,7 @@ private fun OverallBudgetHeroCard(
                     modifier = Modifier.testTag("budget_overall_spent")
                 )
                 Text(
-                    text = "of ${LedgerFormatters.formatWholeAmount(summary.totalBudgeted, symbol)}",
+                    text = "of ${LedgerFormatters.formatLakhs(summary.totalBudgeted, symbol)}",
                     style = TabularAmountStyle.copy(fontSize = 14.sp),
                     color = LedgerTextSecondary,
                     maxLines = 1,
@@ -957,7 +1159,7 @@ private fun OverallBudgetHeroCard(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = LedgerFormatters.formatWholeAmount(
+                        text = LedgerFormatters.formatLakhs(
                             kotlin.math.abs(summary.remaining),
                             symbol
                         ),
@@ -987,7 +1189,7 @@ private fun OverallBudgetHeroCard(
                         summary.totalMonthExpense
                     }
                     Text(
-                        text = LedgerFormatters.formatWholeAmount(secondaryVal, symbol),
+                        text = LedgerFormatters.formatLakhs(secondaryVal, symbol),
                         style = TabularAmountStyle.copy(fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold),
                         color = LedgerTextPrimary,
                         maxLines = 1,
@@ -1011,11 +1213,7 @@ private fun CategoryBudgetProgressCard(
     modifier: Modifier = Modifier
 ) {
     val categoryDotColor = LedgerFormatters.parseColorHex(item.category.colorHex)
-    val barColor by animateColorAsState(
-        targetValue = budgetStatusColor(item.ratio, item.isOverBudget),
-        animationSpec = LedgerMotion.microTween(110),
-        label = "cat_budget_color_${item.uniqueKey}"
-    )
+    val barColor = budgetStatusColor(item.ratio, item.isOverBudget)
     val animatedProgress by animateFloatAsState(
         targetValue = item.ratio.coerceIn(0f, 1f),
         animationSpec = LedgerMotion.smoothSpring(),
@@ -1023,11 +1221,11 @@ private fun CategoryBudgetProgressCard(
     )
 
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(18.dp),
         color = LedgerSurface,
         border = BorderStroke(
             width = 1.dp,
-            color = if (item.isOverBudget) LedgerCoral.copy(alpha = 0.45f) else LedgerDivider
+            color = if (item.isOverBudget) LedgerCoral.copy(alpha = 0.42f) else LedgerDivider.copy(alpha = 0.72f)
         ),
         modifier = modifier.testTag("budget_category_card_${item.uniqueKey}")
     ) {
@@ -1065,8 +1263,8 @@ private fun CategoryBudgetProgressCard(
                             )
                             val scopeColor = if (item.isLedgerLevel) LedgerAmber else LedgerBlue
                             Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = scopeColor.copy(alpha = 0.14f)
+                                shape = RoundedCornerShape(8.dp),
+                                color = scopeColor.copy(alpha = 0.13f)
                             ) {
                                 Text(
                                     text = if (item.isLedgerLevel) "Ledger" else "Group",
@@ -1122,7 +1320,7 @@ private fun CategoryBudgetProgressCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "${LedgerFormatters.formatWholeAmount(item.spent, symbol)} / ${LedgerFormatters.formatWholeAmount(item.budget.monthlyLimit, symbol)}",
+                        text = "${LedgerFormatters.formatLakhs(item.spent, symbol)} / ${LedgerFormatters.formatLakhs(item.budget.monthlyLimit, symbol)}",
                         style = TabularAmountStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium),
                         color = LedgerTextPrimary,
                         maxLines = 1,
@@ -1130,9 +1328,9 @@ private fun CategoryBudgetProgressCard(
                     )
                     Text(
                         text = if (item.isOverBudget) {
-                            "Over by ${LedgerFormatters.formatWholeAmount(-item.remaining, symbol)}"
+                            "Over by ${LedgerFormatters.formatLakhs(-item.remaining, symbol)}"
                         } else {
-                            "${LedgerFormatters.formatWholeAmount(item.remaining, symbol)} left"
+                            "${LedgerFormatters.formatLakhs(item.remaining, symbol)} left"
                         },
                         style = TabularAmountStyle.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold),
                         color = if (item.isOverBudget) LedgerCoral else LedgerTextSecondary,
@@ -1244,7 +1442,7 @@ private fun CategoryBudgetProgressCard(
                                 )
                             }
                             Text(
-                                text = LedgerFormatters.formatWholeAmount(tx.amount, symbol),
+                                text = LedgerFormatters.formatLakhs(tx.amount, symbol),
                                 style = TabularAmountStyle.copy(fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold),
                                 color = LedgerCoral,
                                 maxLines = 1,
@@ -1308,7 +1506,7 @@ private fun UnbudgetedCategoryRow(
                 )
                 Text(
                     text = if (item.spent > 0.0) {
-                        "Spent ${LedgerFormatters.formatWholeAmount(item.spent, symbol)} in $monthLabel"
+                        "Spent ${LedgerFormatters.formatLakhs(item.spent, symbol)} in $monthLabel"
                     } else {
                         "No expenses in $monthLabel"
                     },
@@ -1386,7 +1584,7 @@ private fun UnbudgetedCategoryRow(
                             )
                             if (ledger.spent > 0.0) {
                                 Text(
-                                    text = LedgerFormatters.formatWholeAmount(ledger.spent, symbol),
+                                    text = LedgerFormatters.formatLakhs(ledger.spent, symbol),
                                     style = TabularAmountStyle.copy(fontSize = 11.sp),
                                     color = LedgerTextMuted,
                                     maxLines = 1,
@@ -1512,6 +1710,20 @@ private fun SetBudgetLimitDialog(
                         }
                     }
                 }
+                if (parsedAmount > 0.0) {
+                    val projectedDiff = parsedAmount - spentThisMonth
+                    val isOverNow = projectedDiff < -0.004
+                    Text(
+                        text = if (isOverNow) {
+                            "Already over this limit by ${LedgerFormatters.formatWholeAmount(-projectedDiff, symbol)} in $monthLabel"
+                        } else {
+                            "Remaining headroom in $monthLabel: ${LedgerFormatters.formatWholeAmount(projectedDiff, symbol)}"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Medium,
+                        color = if (isOverNow) LedgerCoral else LedgerGreen
+                    )
+                }
                 if (existingBudget != null) {
                     OutlinedButton(
                         onClick = { showRemoveConfirm = true },
@@ -1565,6 +1777,443 @@ private fun SetBudgetLimitDialog(
                 onRemove()
             },
             onDismiss = { showRemoveConfirm = false }
+        )
+    }
+}
+
+private enum class BudgetPickerScope(val label: String) {
+    ALL("All"),
+    GROUPS("Groups"),
+    LEDGERS("Ledgers")
+}
+
+private data class BudgetPickerOption(
+    val target: BudgetTarget,
+    val spentThisMonth: Double,
+    val existingLimit: Double?
+)
+
+@Composable
+private fun BudgetTargetPickerDialog(
+    bundle: LedgerDataBundle,
+    summary: MonthlyBudgetSummary,
+    monthLabel: String,
+    symbol: String,
+    onDismiss: () -> Unit,
+    onSelectTarget: (BudgetTarget) -> Unit
+) {
+    var searchQuery by remember { mutableStateOf("") }
+    var scopeFilter by remember { mutableStateOf(BudgetPickerScope.ALL) }
+
+    val options = remember(bundle.categories, bundle.budgets, summary, searchQuery, scopeFilter) {
+        val activeBudgetMap = bundle.budgets
+            .filter { it.monthlyLimit > 0.0 }
+            .associateBy { Budget.buildDocId(it.categoryId, it.subcategory) }
+
+        val spentMap = buildMap<String, Double> {
+            summary.budgetedItems.forEach { put(it.uniqueKey, it.spent) }
+            summary.unbudgetedItems.forEach { unb ->
+                putIfAbsent(Budget.buildDocId(unb.category.id, null), unb.spent)
+                unb.unbudgetedLedgers.forEach { led ->
+                    putIfAbsent(Budget.buildDocId(unb.category.id, led.name), led.spent)
+                }
+            }
+        }
+
+        val allTargets = mutableListOf<BudgetPickerOption>()
+        bundle.categories
+            .filter { it.categoryType() == CategoryType.EXPENSE }
+            .sortedBy { it.sortOrder }
+            .forEach { cat ->
+                val groupTarget = BudgetTarget(category = cat, subcategory = null)
+                allTargets.add(
+                    BudgetPickerOption(
+                        target = groupTarget,
+                        spentThisMonth = spentMap[groupTarget.uniqueKey] ?: 0.0,
+                        existingLimit = activeBudgetMap[groupTarget.uniqueKey]?.monthlyLimit
+                    )
+                )
+                val knownSubcategories = linkedMapOf<String, String>()
+                cat.subcategories.forEach { raw ->
+                    val clean = raw.trim()
+                    if (clean.isNotEmpty()) knownSubcategories.putIfAbsent(clean.lowercase(), clean)
+                }
+                summary.budgetedItems
+                    .filter { it.category.id == cat.id && it.isLedgerLevel }
+                    .forEach { item ->
+                        val clean = item.normalizedSubcategory.orEmpty()
+                        if (clean.isNotEmpty()) knownSubcategories.putIfAbsent(clean.lowercase(), clean)
+                    }
+                summary.unbudgetedItems
+                    .firstOrNull { it.category.id == cat.id }
+                    ?.unbudgetedLedgers
+                    ?.forEach { led ->
+                        val clean = led.name.trim()
+                        if (clean.isNotEmpty()) knownSubcategories.putIfAbsent(clean.lowercase(), clean)
+                    }
+
+                knownSubcategories.values.forEach { sub ->
+                    val ledgerTarget = BudgetTarget(category = cat, subcategory = sub)
+                    allTargets.add(
+                        BudgetPickerOption(
+                            target = ledgerTarget,
+                            spentThisMonth = spentMap[ledgerTarget.uniqueKey] ?: 0.0,
+                            existingLimit = activeBudgetMap[ledgerTarget.uniqueKey]?.monthlyLimit
+                        )
+                    )
+                }
+            }
+
+        val q = searchQuery.trim().lowercase()
+        allTargets.filter { opt ->
+            val scopeMatch = when (scopeFilter) {
+                BudgetPickerScope.ALL -> true
+                BudgetPickerScope.GROUPS -> !opt.target.isLedgerLevel
+                BudgetPickerScope.LEDGERS -> opt.target.isLedgerLevel
+            }
+            val queryMatch = q.isEmpty() ||
+                opt.target.displayTitle.lowercase().contains(q) ||
+                opt.target.category.name.lowercase().contains(q)
+            scopeMatch && queryMatch
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = LedgerSurface,
+        title = {
+            Column {
+                Text(
+                    text = "Select Category or Ledger",
+                    color = LedgerTextPrimary,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = "Choose an Expense Group or Ledger for $monthLabel",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = LedgerTextSecondary
+                )
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it.take(48) },
+                    placeholder = { Text("Search category or ledger...", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Filled.Search,
+                            contentDescription = null,
+                            tint = LedgerTextMuted,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(
+                                    imageVector = Icons.Filled.Close,
+                                    contentDescription = "Clear search",
+                                    tint = LedgerTextSecondary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("budget_picker_search")
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    BudgetPickerScope.entries.forEach { scope ->
+                        val selected = scopeFilter == scope
+                        Surface(
+                            onClick = { scopeFilter = scope },
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (selected) LedgerCoral.copy(alpha = 0.16f) else LedgerSurfaceElevated,
+                            border = BorderStroke(
+                                1.dp,
+                                if (selected) LedgerCoral else LedgerBorder
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 44.dp)
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp)
+                            ) {
+                                Text(
+                                    text = scope.label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (selected) LedgerCoral else LedgerTextSecondary,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (options.isEmpty()) {
+                    Text(
+                        text = "No matching expense groups or ledgers found.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = LedgerTextMuted,
+                        modifier = Modifier.padding(vertical = 12.dp)
+                    )
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 280.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        items(options, key = { it.target.uniqueKey }) { opt ->
+                            val dotColor = LedgerFormatters.parseColorHex(opt.target.category.colorHex)
+                            Surface(
+                                onClick = { onSelectTarget(opt.target) },
+                                shape = RoundedCornerShape(10.dp),
+                                color = LedgerSurfaceElevated,
+                                border = BorderStroke(1.dp, LedgerDivider),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("budget_picker_item_${opt.target.uniqueKey}")
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(10.dp)
+                                            .clip(CircleShape)
+                                            .background(dotColor)
+                                    )
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                        Text(
+                                            text = opt.target.displayTitle,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = LedgerTextPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = buildString {
+                                                append(if (opt.target.isLedgerLevel) "Ledger • ${opt.target.category.name}" else "Expense Group")
+                                                if (opt.spentThisMonth > 0.0) {
+                                                    append(" • Spent ${LedgerFormatters.formatWholeAmount(opt.spentThisMonth, symbol)}")
+                                                }
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = LedgerTextMuted,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    if (opt.existingLimit != null) {
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = LedgerBlue.copy(alpha = 0.14f)
+                                        ) {
+                                            Text(
+                                                text = LedgerFormatters.formatWholeAmount(opt.existingLimit, symbol),
+                                                style = TabularAmountStyle.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
+                                                color = LedgerBlue,
+                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                            )
+                                        }
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Filled.Add,
+                                            contentDescription = "Set limit",
+                                            tint = LedgerCoral,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Close", color = LedgerTextSecondary)
+            }
+        }
+    )
+}
+
+@Composable
+private fun BudgetPdfExportDialog(
+    monthLabel: String,
+    summary: MonthlyBudgetSummary,
+    symbol: String,
+    isExporting: Boolean,
+    onDismiss: () -> Unit,
+    onSavePdf: () -> Unit,
+    onSharePdf: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = LedgerSurface,
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(LedgerBlue.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.PictureAsPdf,
+                        contentDescription = null,
+                        tint = LedgerBlue,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Export Budget PDF",
+                        color = LedgerTextPrimary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "$monthLabel • External Review Report",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = LedgerTextSecondary
+                    )
+                }
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Generate a formatted A4 PDF containing $monthLabel budget limits, actual spending, progress status, and unbudgeted expense reconciliation.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = LedgerTextSecondary
+                )
+
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = LedgerSurfaceElevated,
+                    border = BorderStroke(1.dp, LedgerBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        PdfPreviewRow("Period", monthLabel, LedgerTextPrimary)
+                        PdfPreviewRow("Active Limits", "${summary.budgetedItems.size} categories / ledgers", LedgerTextPrimary)
+                        PdfPreviewRow(
+                            "Total Budgeted",
+                            LedgerFormatters.formatLakhs(summary.totalBudgeted, symbol),
+                            LedgerTextPrimary
+                        )
+                        PdfPreviewRow(
+                            "Spent (Budgeted)",
+                            "${LedgerFormatters.formatLakhs(summary.totalSpentInBudgeted, symbol)} (${summary.overallPercentInt}%)",
+                            budgetStatusColor(summary.overallRatio, summary.isOverBudget)
+                        )
+                        PdfPreviewRow(
+                            "Alerts",
+                            "${summary.overBudgetCount} over limit • ${summary.nearLimitCount} near limit",
+                            if (summary.overBudgetCount > 0) LedgerCoral else LedgerTextSecondary
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(2.dp))
+
+                Button(
+                    onClick = onSavePdf,
+                    enabled = !isExporting,
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = LedgerCoral,
+                        contentColor = Color.White
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("budget_save_pdf_button")
+                ) {
+                    if (isExporting) {
+                        CircularProgressIndicator(
+                            color = Color.White,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    } else {
+                        Icon(Icons.Filled.FileDownload, contentDescription = null, modifier = Modifier.size(18.dp))
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Save PDF Report (.pdf)", fontWeight = FontWeight.SemiBold)
+                }
+
+                OutlinedButton(
+                    onClick = onSharePdf,
+                    enabled = !isExporting,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, LedgerBlue.copy(alpha = 0.7f)),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = LedgerBlue),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("budget_share_pdf_button")
+                ) {
+                    Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Share PDF Report (.pdf)", fontWeight = FontWeight.SemiBold)
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !isExporting) {
+                Text("Cancel", color = LedgerTextMuted)
+            }
+        }
+    )
+}
+
+@Composable
+private fun PdfPreviewRow(label: String, value: String, valueColor: Color) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = LedgerTextMuted
+        )
+        Text(
+            text = value,
+            style = TabularAmountStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
+            color = valueColor,
+            maxLines = 1,
+            softWrap = false
         )
     }
 }

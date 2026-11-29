@@ -29,46 +29,46 @@ data class LedgerColorPalette(
 
 val DarkLedgerPalette = LedgerColorPalette(
     isDark = true,
-    background = Color(0xFF1C1D21),
-    surface = Color(0xFF222428),
-    surfaceElevated = Color(0xFF282B31),
-    surfaceHighlight = Color(0xFF31353D),
-    navBar = Color(0xFF17181C),
-    divider = Color(0xFF2D3037),
-    border = Color(0xFF3A3E47),
-    coral = Color(0xFFF06458),
-    coralDark = Color(0xFFD94C40),
-    blue = Color(0xFF5C9DF5),
-    blueDark = Color(0xFF3F7EDB),
-    green = Color(0xFF4CC99B),
-    amber = Color(0xFFF4CE47),
-    textPrimary = Color(0xFFF3F4F6),
-    textSecondary = Color(0xFF9196A1),
-    textMuted = Color(0xFF6A6F7A)
+    background = Color(0xFF191B20),
+    surface = Color(0xFF202229),
+    surfaceElevated = Color(0xFF272A32),
+    surfaceHighlight = Color(0xFF30343E),
+    navBar = Color(0xFF16181D),
+    divider = Color(0xFF2A2E38),
+    border = Color(0xFF363B47),
+    coral = Color(0xFFF06C62),
+    coralDark = Color(0xFFD6544A),
+    blue = Color(0xFF639FF2),
+    blueDark = Color(0xFF457FD8),
+    green = Color(0xFF52C89D),
+    amber = Color(0xFFF0CB58),
+    textPrimary = Color(0xFFF2F4F8),
+    textSecondary = Color(0xFF9AA1AE),
+    textMuted = Color(0xFF707683)
 )
 
 val LightLedgerPalette = LedgerColorPalette(
     isDark = false,
-    background = Color(0xFFF3F5F8),
-    surface = Color(0xFFFFFFFF),
-    surfaceElevated = Color(0xFFF6F8FB),
-    surfaceHighlight = Color(0xFFE7ECF4),
-    navBar = Color(0xFFFFFFFF),
-    divider = Color(0xFFE2E6EE),
-    border = Color(0xFFCDD4E0),
-    coral = Color(0xFFDC4538),
-    coralDark = Color(0xFFC2362A),
-    blue = Color(0xFF2563EB),
-    blueDark = Color(0xFF1D4ED8),
-    green = Color(0xFF129468),
-    amber = Color(0xFFB87900),
-    textPrimary = Color(0xFF141821),
-    textSecondary = Color(0xFF525B6C),
-    textMuted = Color(0xFF7A8395)
+    background = Color(0xFFF5F6FA),
+    surface = Color(0xFFFCFDFE),
+    surfaceElevated = Color(0xFFF1F4F9),
+    surfaceHighlight = Color(0xFFE7ECF5),
+    navBar = Color(0xFFFCFDFE),
+    divider = Color(0xFFE6EAF2),
+    border = Color(0xFFD5DCE8),
+    coral = Color(0xFFE05246),
+    coralDark = Color(0xFFC53E33),
+    blue = Color(0xFF2F6EEB),
+    blueDark = Color(0xFF2258CC),
+    green = Color(0xFF199B6F),
+    amber = Color(0xFFC2820A),
+    textPrimary = Color(0xFF181D27),
+    textSecondary = Color(0xFF576072),
+    textMuted = Color(0xFF7D8699)
 )
 
 // Static fallback color for non-Composable utility defaults
-val DefaultLedgerCoral = Color(0xFFF06458)
+val DefaultLedgerCoral = Color(0xFFF06C62)
 
 val LocalLedgerColors = staticCompositionLocalOf { DarkLedgerPalette }
 

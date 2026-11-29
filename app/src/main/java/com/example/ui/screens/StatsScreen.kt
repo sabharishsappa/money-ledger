@@ -2,13 +2,8 @@ package com.example.ui.screens
 
 import android.graphics.Paint
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -24,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -106,7 +102,17 @@ fun StatsScreen(
     modifier: Modifier = Modifier
 ) {
     val symbol = bundle.settings.mainCurrencySymbol
-    val (totalIncome, totalExpense, slices) = remember(bundle.transactions, bundle.categories, filter) {
+    val (totalIncome, totalExpense, slices) = remember(
+        bundle.transactions,
+        bundle.categories,
+        filter.selectedYear,
+        filter.selectedMonth,
+        filter.statsPeriodType,
+        filter.statsWeekOffset,
+        filter.customStartEpochDay,
+        filter.customEndEpochDay,
+        filter.statsIsExpenseTab
+    ) {
         viewModel.computeStats(bundle, filter)
     }
 
@@ -164,9 +170,9 @@ fun StatsScreen(
 
             Box {
                 Surface(
-                    shape = RoundedCornerShape(6.dp),
+                    shape = RoundedCornerShape(12.dp),
                     color = LedgerSurfaceElevated,
-                    border = BorderStroke(1.dp, LedgerBorder),
+                    border = BorderStroke(1.dp, LedgerBorder.copy(alpha = 0.72f)),
                     modifier = Modifier
                         .clickable { showPeriodDropdown = true }
                         .testTag("stats_period_dropdown")
@@ -215,30 +221,55 @@ fun StatsScreen(
             }
         }
 
-        // Income vs Expenses Tab Row
-        Row(
+        // Income vs Expenses Tab Row with continuous sliding coral underline
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(LedgerSurface)
         ) {
-            StatsTypeTab(
-                label = "Income ${LedgerFormatters.formatAmount(totalIncome, symbol)}",
-                selected = !filter.statsIsExpenseTab,
-                onClick = { viewModel.setStatsIsExpenseTab(false) },
-                modifier = Modifier.weight(1f).testTag("stats_income_tab")
+            val tabWidth = maxWidth / 2
+            val indicatorOffset by animateDpAsState(
+                targetValue = if (filter.statsIsExpenseTab) tabWidth else 0.dp,
+                animationSpec = LedgerMotion.smoothSpring(),
+                label = "stats_sliding_indicator"
             )
-            StatsTypeTab(
-                label = "Expenses ${LedgerFormatters.formatAmount(totalExpense, symbol)}",
-                selected = filter.statsIsExpenseTab,
-                onClick = { viewModel.setStatsIsExpenseTab(true) },
-                modifier = Modifier.weight(1f).testTag("stats_expenses_tab")
-            )
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    StatsTypeTab(
+                        label = "Income ${LedgerFormatters.formatLakhs(totalIncome, symbol)}",
+                        selected = !filter.statsIsExpenseTab,
+                        onClick = { viewModel.setStatsIsExpenseTab(false) },
+                        modifier = Modifier.weight(1f).testTag("stats_income_tab")
+                    )
+                    StatsTypeTab(
+                        label = "Expenses ${LedgerFormatters.formatLakhs(totalExpense, symbol)}",
+                        selected = filter.statsIsExpenseTab,
+                        onClick = { viewModel.setStatsIsExpenseTab(true) },
+                        modifier = Modifier.weight(1f).testTag("stats_expenses_tab")
+                    )
+                }
+                Box(modifier = Modifier.fillMaxWidth().height(2.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .offset(x = indicatorOffset)
+                            .width(tabWidth)
+                            .height(2.dp)
+                            .background(LedgerCoral)
+                    )
+                }
+            }
         }
-        HorizontalDivider(color = LedgerDivider, thickness = 1.dp)
+        HorizontalDivider(color = LedgerDivider.copy(alpha = 0.72f), thickness = 1.dp)
 
         AnimatedContent(
             targetState = slices.isEmpty() to filter.statsIsExpenseTab,
-            transitionSpec = { LedgerMotion.fastFadeTransform() },
+            transitionSpec = {
+                if (targetState.second != initialState.second) {
+                    LedgerMotion.tabSwitchTransform(forward = targetState.second)
+                } else {
+                    LedgerMotion.fastFadeTransform()
+                }
+            },
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
@@ -326,8 +357,8 @@ fun StatsScreen(
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .width(42.dp)
-                                            .clip(RoundedCornerShape(6.dp))
+                                            .width(44.dp)
+                                            .clip(RoundedCornerShape(8.dp))
                                             .background(sliceColor)
                                             .padding(vertical = 3.dp),
                                         contentAlignment = Alignment.Center
@@ -349,32 +380,32 @@ fun StatsScreen(
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
-                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Spacer(modifier = Modifier.height(5.dp))
                                         Box(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .height(3.dp)
-                                                .clip(RoundedCornerShape(2.dp))
+                                                .height(4.dp)
+                                                .clip(RoundedCornerShape(3.dp))
                                                 .background(LedgerSurfaceElevated)
                                         ) {
                                             Box(
                                                 modifier = Modifier
                                                     .fillMaxWidth(shareFrac)
-                                                    .height(3.dp)
-                                                    .clip(RoundedCornerShape(2.dp))
+                                                    .height(4.dp)
+                                                    .clip(RoundedCornerShape(3.dp))
                                                     .background(sliceColor.copy(alpha = 0.85f))
                                             )
                                         }
                                     }
                                     Text(
-                                        text = LedgerFormatters.formatAmount(slice.amount, symbol),
+                                        text = LedgerFormatters.formatLakhs(slice.amount, symbol),
                                         style = TabularAmountStyle.copy(fontSize = 13.5.sp),
                                         color = LedgerTextPrimary,
                                         maxLines = 1,
                                         softWrap = false
                                     )
                                 }
-                                HorizontalDivider(color = LedgerDivider, thickness = 0.5.dp)
+                                HorizontalDivider(color = LedgerDivider.copy(alpha = 0.6f), thickness = 0.5.dp)
                             }
                         }
                     }
@@ -407,7 +438,7 @@ fun StatsScreen(
                         color = LedgerTextPrimary
                     )
                     Text(
-                        text = LedgerFormatters.formatAmount(slice.amount, symbol),
+                        text = LedgerFormatters.formatLakhs(slice.amount, symbol),
                         style = TabularAmountStyle.copy(fontSize = 16.sp),
                         color = LedgerCoral
                     )
@@ -450,19 +481,10 @@ private fun StatsTypeTab(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val textColor by animateColorAsState(
-        targetValue = if (selected) LedgerTextPrimary else LedgerTextSecondary,
-        animationSpec = LedgerMotion.microTween(100),
-        label = "stats_tab_text"
-    )
-    val indicatorColor by animateColorAsState(
-        targetValue = if (selected) LedgerCoral else Color.Transparent,
-        animationSpec = LedgerMotion.microTween(110),
-        label = "stats_tab_indicator"
-    )
-    Column(
+    val textColor = if (selected) LedgerTextPrimary else LedgerTextSecondary
+    Box(
         modifier = modifier.clickable(onClick = onClick),
-        horizontalAlignment = Alignment.CenterHorizontally
+        contentAlignment = Alignment.Center
     ) {
         Text(
             text = label,
@@ -474,12 +496,6 @@ private fun StatsTypeTab(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp)
         )
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(2.dp)
-                .background(indicatorColor)
-        )
     }
 }
 
@@ -487,6 +503,11 @@ private data class PreparedPieSlice(
     val slice: CategoryStatSlice,
     val color: Color,
     val rawSweep: Float,
+    val startAngle: Float,
+    val cosA: Float,
+    val sinA: Float,
+    val isRight: Boolean,
+    val showLabel: Boolean,
     val shortName: String,
     val pctText: String
 )
@@ -508,11 +529,26 @@ private fun AnimatedLedgerPieChart(
 
     val prepared = remember(slices) {
         val total = slices.sumOf { it.amount }.takeIf { it > 0.0 } ?: return@remember emptyList()
+        var runningStart = -90f
+        var shownLabels = 0
         slices.map { slice ->
+            val rawSweep = ((slice.amount / total) * 360.0).toFloat()
+            val startAngle = runningStart
+            runningStart += rawSweep
+            val midRad = Math.toRadians((startAngle + rawSweep / 2f).toDouble())
+            val cosA = cos(midRad).toFloat()
+            val sinA = sin(midRad).toFloat()
+            val showLabel = slice.percentage >= 3.5 && shownLabels < 6
+            if (showLabel) shownLabels++
             PreparedPieSlice(
                 slice = slice,
                 color = LedgerFormatters.parseColorHex(slice.colorHex),
-                rawSweep = ((slice.amount / total) * 360.0).toFloat(),
+                rawSweep = rawSweep,
+                startAngle = startAngle,
+                cosA = cosA,
+                sinA = sinA,
+                isRight = cosA >= 0f,
+                showLabel = showLabel,
                 shortName = if (slice.categoryName.length > 12) {
                     slice.categoryName.take(11) + "…"
                 } else {
@@ -521,6 +557,9 @@ private fun AnimatedLedgerPieChart(
                 pctText = String.format(Locale.US, "%.1f%%", slice.percentage)
             )
         }
+    }
+    val labelSlices = remember(prepared) {
+        prepared.filter { it.showLabel }
     }
 
     val density = LocalDensity.current
@@ -556,19 +595,17 @@ private fun AnimatedLedgerPieChart(
         val topLeft = Offset(centerX - radius, centerY - radius)
         val arcSize = Size(radius * 2f, radius * 2f)
 
-        var startAngle = -90f
         val progress = sweepProgress.value
         val maxSweep = 360f * progress
         val labelAlpha = ((progress - 0.72f) / 0.28f).coerceIn(0f, 1f)
 
-        val visibleLabels = ArrayList<Pair<Float, PreparedPieSlice>>(6)
-
-        prepared.forEach { item ->
-            val drawnSweep = (startAngle + item.rawSweep - (-90f)).coerceAtMost(maxSweep) - (startAngle - (-90f))
+        for (i in prepared.indices) {
+            val item = prepared[i]
+            val drawnSweep = (item.startAngle + item.rawSweep + 90f).coerceAtMost(maxSweep) - (item.startAngle + 90f)
             if (drawnSweep > 0.2f) {
                 drawArc(
                     color = item.color,
-                    startAngle = startAngle,
+                    startAngle = item.startAngle,
                     sweepAngle = drawnSweep,
                     useCenter = true,
                     topLeft = topLeft,
@@ -576,21 +613,17 @@ private fun AnimatedLedgerPieChart(
                 )
                 drawArc(
                     color = canvasBgColor,
-                    startAngle = startAngle,
+                    startAngle = item.startAngle,
                     sweepAngle = drawnSweep,
                     useCenter = true,
                     topLeft = topLeft,
                     size = arcSize,
                     style = Stroke(width = 2.0f)
                 )
-                if (labelAlpha > 0.02f && item.slice.percentage >= 3.5 && visibleLabels.size < 6) {
-                    visibleLabels.add((startAngle + item.rawSweep / 2f) to item)
-                }
             }
-            startAngle += item.rawSweep
         }
 
-        if (labelAlpha > 0.02f && visibleLabels.isNotEmpty()) {
+        if (labelAlpha > 0.02f && labelSlices.isNotEmpty()) {
             val alphaInt = (labelAlpha * 255f).roundToInt().coerceIn(0, 255)
             titlePaint.alpha = alphaInt
             pctPaint.alpha = alphaInt
@@ -598,37 +631,39 @@ private fun AnimatedLedgerPieChart(
             val horizLen = 14.dp.toPx()
             val textGap = 4.dp.toPx()
             val edgeMargin = 8.dp.toPx()
+            val lineColor = secondaryLabelColor.copy(alpha = 0.65f * labelAlpha)
+            val minClampedX = edgeMargin + 48.dp.toPx()
+            val maxClampedX = size.width - edgeMargin - 48.dp.toPx()
+            val minClampedY = 18.dp.toPx()
+            val maxClampedY = size.height - 18.dp.toPx()
 
-            visibleLabels.forEachIndexed { index, (midDeg, item) ->
-                val rad = Math.toRadians(midDeg.toDouble())
-                val cosA = cos(rad).toFloat()
-                val sinA = sin(rad).toFloat()
-
-                val p1 = Offset(centerX + cosA * (radius * 0.98f), centerY + sinA * (radius * 0.98f))
+            for (index in labelSlices.indices) {
+                val item = labelSlices[index]
+                val p1 = Offset(centerX + item.cosA * (radius * 0.98f), centerY + item.sinA * (radius * 0.98f))
                 val elbowRadius = radius + elbowBase + (index % 2) * 6.dp.toPx()
-                val p2 = Offset(centerX + cosA * elbowRadius, centerY + sinA * elbowRadius)
-                val isRight = cosA >= 0f
-                val rawEndX = p2.x + if (isRight) horizLen else -horizLen
-                val clampedEndX = rawEndX.coerceIn(edgeMargin + 48.dp.toPx(), size.width - edgeMargin - 48.dp.toPx())
-                val horizontalEnd = Offset(clampedEndX, p2.y.coerceIn(18.dp.toPx(), size.height - 18.dp.toPx()))
+                val p2 = Offset(centerX + item.cosA * elbowRadius, centerY + item.sinA * elbowRadius)
+                val rawEndX = p2.x + if (item.isRight) horizLen else -horizLen
+                val clampedEndX = rawEndX.coerceIn(minClampedX, maxClampedX)
+                val horizontalEnd = Offset(clampedEndX, p2.y.coerceIn(minClampedY, maxClampedY))
 
                 drawLine(
-                    color = secondaryLabelColor.copy(alpha = 0.65f * labelAlpha),
+                    color = lineColor,
                     start = p1,
                     end = p2,
                     strokeWidth = 1.4f
                 )
                 drawLine(
-                    color = secondaryLabelColor.copy(alpha = 0.65f * labelAlpha),
+                    color = lineColor,
                     start = p2,
                     end = horizontalEnd,
                     strokeWidth = 1.4f
                 )
 
-                titlePaint.textAlign = if (isRight) Paint.Align.LEFT else Paint.Align.RIGHT
-                pctPaint.textAlign = if (isRight) Paint.Align.LEFT else Paint.Align.RIGHT
+                val align = if (item.isRight) Paint.Align.LEFT else Paint.Align.RIGHT
+                titlePaint.textAlign = align
+                pctPaint.textAlign = align
 
-                val textX = horizontalEnd.x + if (isRight) textGap else -textGap
+                val textX = horizontalEnd.x + if (item.isRight) textGap else -textGap
                 drawContext.canvas.nativeCanvas.drawText(item.shortName, textX, horizontalEnd.y - 2f, titlePaint)
                 drawContext.canvas.nativeCanvas.drawText(item.pctText, textX, horizontalEnd.y + subTextSizePx + 2f, pctPaint)
             }
@@ -655,7 +690,7 @@ private fun CustomPeriodDialog(
                     365L to "Last 365 Days"
                 ).forEach { (days, label) ->
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(14.dp),
                         color = LedgerSurfaceElevated,
                         modifier = Modifier
                             .fillMaxWidth()

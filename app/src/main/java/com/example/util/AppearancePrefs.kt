@@ -19,18 +19,18 @@ enum class AppTextSize(val label: String, val scale: Float, val percentLabel: St
 }
 
 enum class AppTextFormat(val label: String, val subtitle: String) {
+    SYSTEM("System Default", "Device default font"),
     MODERN("Modern Sans", "Plus Jakarta Sans & Inter"),
     ROUNDED("Soft Rounded", "Nunito clean rounded"),
     SERIF("Classic Serif", "Lora editorial ledger"),
-    MONO("Ledger Mono", "Roboto Mono accounting"),
-    SYSTEM("System Default", "Device default font")
+    MONO("Ledger Mono", "Roboto Mono accounting")
 }
 
 @Immutable
 data class AppearancePreferences(
     val themeMode: AppThemeMode = AppThemeMode.DARK,
     val textSize: AppTextSize = AppTextSize.MEDIUM,
-    val textFormat: AppTextFormat = AppTextFormat.MODERN
+    val textFormat: AppTextFormat = AppTextFormat.SYSTEM
 ) {
     fun summaryLabel(): String = "${themeMode.label} • ${textSize.label} • ${textFormat.label}"
 }
@@ -59,8 +59,8 @@ object AppearanceManager {
                 AppTextSize.valueOf(prefs.getString(KEY_TEXT_SIZE, AppTextSize.MEDIUM.name) ?: AppTextSize.MEDIUM.name)
             }.getOrDefault(AppTextSize.MEDIUM)
             val format = runCatching {
-                AppTextFormat.valueOf(prefs.getString(KEY_TEXT_FORMAT, AppTextFormat.MODERN.name) ?: AppTextFormat.MODERN.name)
-            }.getOrDefault(AppTextFormat.MODERN)
+                AppTextFormat.valueOf(prefs.getString(KEY_TEXT_FORMAT, AppTextFormat.SYSTEM.name) ?: AppTextFormat.SYSTEM.name)
+            }.getOrDefault(AppTextFormat.SYSTEM)
             _state.value = AppearancePreferences(themeMode = theme, textSize = size, textFormat = format)
             initialized = true
         }

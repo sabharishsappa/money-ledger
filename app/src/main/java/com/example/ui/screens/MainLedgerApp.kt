@@ -23,8 +23,10 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -130,6 +132,7 @@ import com.example.ui.theme.LedgerSurfaceElevated
 import com.example.ui.theme.LedgerTextMuted
 import com.example.ui.theme.LedgerTextPrimary
 import com.example.ui.theme.LedgerTextSecondary
+import com.example.ui.theme.pressScale
 import com.example.util.AppLockManager
 import com.example.util.LedgerExcelExporter
 import com.example.util.LedgerExcelImporter
@@ -1090,10 +1093,15 @@ private fun LocalLedgerShell(
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Text(
-                                        text = "Columns: Ledger Name • Sub Group • Main Group • Opening Balance • Include in Net Worth • Note",
+                                        text = "Columns: Ledger Name • Main Group • Sub Group • Opening Balance • Include in Net Worth • Note",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = LedgerTextPrimary,
                                         fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = "• Main Group (e.g. Assets, Liabilities, Expenses, Income) is optional",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = LedgerTextMuted
                                     )
                                     Text(
                                         text = "• Sub Group (e.g. Bank Accounts, Cash, Credit Cards, Loans, or new) → creates Account ledger",
@@ -1101,12 +1109,12 @@ private fun LocalLedgerShell(
                                         color = LedgerTextMuted
                                     )
                                     Text(
-                                        text = "• Existing Expense / Income Category → creates Expense/Income Ledger under it",
+                                        text = "• Existing Expense / Income Category in Sub Group → creates Expense/Income Ledger under it",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = LedgerTextMuted
                                     )
                                     Text(
-                                        text = "• Main Group, Opening Balance, Include in Net Worth & Note are optional",
+                                        text = "• Opening Balance, Include in Net Worth & Note are optional",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = LedgerTextMuted
                                     )
@@ -1458,9 +1466,6 @@ private fun MainTabContent(
                 viewModel = viewModel,
                 onAddTransaction = onAddTransaction,
                 onEditTransaction = onEditTransaction,
-                onExportCsv = onExportCsv,
-                onImportExcel = onImportExcel,
-                onOpenBudgets = { onOpenConfig(ConfigRoute.BUDGET_SETTING) },
                 modifier = Modifier.fillMaxSize()
             )
 
@@ -1511,51 +1516,56 @@ private fun LedgerBottomBar(
             .background(LedgerNavBar)
             .windowInsetsPadding(WindowInsets.navigationBars)
     ) {
-        HorizontalDivider(color = LedgerDivider, thickness = 1.dp)
+        HorizontalDivider(color = LedgerDivider.copy(alpha = 0.68f), thickness = 1.dp)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(58.dp),
+                .height(60.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             MainTab.entries.forEach { tab ->
                 val selected = activeTab == tab
                 val tint by animateColorAsState(
                     targetValue = if (selected) LedgerCoral else LedgerTextMuted,
-                    animationSpec = LedgerMotion.microTween(100),
+                    animationSpec = LedgerMotion.microTween(120),
                     label = "bottom_bar_tint_${tab.name}"
                 )
                 val pillWidth by animateDpAsState(
-                    targetValue = if (selected) 46.dp else 0.dp,
+                    targetValue = if (selected) 50.dp else 0.dp,
                     animationSpec = LedgerMotion.quickSpring(),
                     label = "bottom_bar_pill_${tab.name}"
                 )
                 val iconScale by animateFloatAsState(
-                    targetValue = if (selected) 1.06f else 1.0f,
+                    targetValue = if (selected) 1.05f else 1.0f,
                     animationSpec = LedgerMotion.quickSpring(),
                     label = "bottom_bar_scale_${tab.name}"
                 )
 
+                val interactionSource = remember { MutableInteractionSource() }
                 Column(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .clickable { onSelectTab(tab) }
+                        .pressScale(interactionSource, pressedScale = 0.94f)
+                        .clickable(
+                            interactionSource = interactionSource,
+                            indication = LocalIndication.current
+                        ) { onSelectTab(tab) }
                         .testTag("bottom_tab_${tab.name.lowercase()}"),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
                     Box(
-                        modifier = Modifier.height(26.dp),
+                        modifier = Modifier.height(28.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         if (pillWidth > 1.dp) {
                             Box(
                                 modifier = Modifier
                                     .width(pillWidth)
-                                    .height(26.dp)
-                                    .clip(RoundedCornerShape(13.dp))
-                                    .background(LedgerCoral.copy(alpha = 0.14f))
+                                    .height(28.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(LedgerCoral.copy(alpha = 0.13f))
                             )
                         }
                         Icon(

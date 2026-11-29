@@ -619,9 +619,9 @@ fun AccountsScreen(
                                                     ) {
                                                         Surface(
                                                             onClick = toggleGroup,
-                                                            shape = RoundedCornerShape(6.dp),
+                                                            shape = RoundedCornerShape(9.dp),
                                                             color = if (isGroupExpanded) LedgerSurfaceHighlight else LedgerSurfaceElevated,
-                                                            border = BorderStroke(0.5.dp, LedgerBorder),
+                                                            border = BorderStroke(0.5.dp, LedgerBorder.copy(alpha = 0.65f)),
                                                             modifier = Modifier
                                                                 .size(28.dp)
                                                                 .testTag("account_group_expand_${section.group.id}")
@@ -754,7 +754,7 @@ fun AccountsScreen(
                                                         )
                                                     }
                                                 }
-                                                HorizontalDivider(color = LedgerDivider.copy(alpha = 0.6f), thickness = 0.5.dp)
+                                                HorizontalDivider(color = LedgerDivider.copy(alpha = 0.55f), thickness = 0.5.dp)
                                             }
                                         }
                                     }
@@ -1010,9 +1010,9 @@ private fun TagSplitDataRow(
                 AccountRowTier.ACCOUNT_GROUP -> {
                     Surface(
                         onClick = { onClick?.invoke() },
-                        shape = RoundedCornerShape(5.dp),
+                        shape = RoundedCornerShape(7.dp),
                         color = if (isExpanded) LedgerSurfaceHighlight else LedgerSurfaceElevated,
-                        border = BorderStroke(0.5.dp, LedgerBorder),
+                        border = BorderStroke(0.5.dp, LedgerBorder.copy(alpha = 0.65f)),
                         modifier = Modifier.size(22.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -1477,8 +1477,8 @@ fun AccountDetailScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 14.dp, vertical = 10.dp),
-            shape = RoundedCornerShape(14.dp),
-            border = BorderStroke(1.dp, LedgerDivider)
+            shape = RoundedCornerShape(18.dp),
+            border = BorderStroke(1.dp, LedgerDivider.copy(alpha = 0.72f))
         ) {
             Column(modifier = Modifier.padding(14.dp)) {
                 Row(
@@ -1492,8 +1492,8 @@ fun AccountDetailScreen(
                         color = LedgerTextSecondary
                     )
                     Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = if (account.includeInNetWorth) LedgerBlue.copy(alpha = 0.16f) else LedgerSurfaceHighlight
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (account.includeInNetWorth) LedgerBlue.copy(alpha = 0.14f) else LedgerSurfaceHighlight
                     ) {
                         Text(
                             text = if (account.includeInNetWorth) "In Net Worth" else "Excl. Net Worth",
@@ -1940,7 +1940,7 @@ private fun AccountStatementDateHeader(
             )
             Spacer(modifier = Modifier.width(8.dp))
             Surface(
-                shape = RoundedCornerShape(5.dp),
+                shape = RoundedCornerShape(7.dp),
                 color = if (isSunday) LedgerCoral else LedgerSurfaceHighlight
             ) {
                 Text(
@@ -2010,7 +2010,7 @@ private fun AccountStatementTransactionRow(
                 )
                 if (!entry.sideTag.isNullOrBlank()) {
                     Surface(
-                        shape = RoundedCornerShape(4.dp),
+                        shape = RoundedCornerShape(6.dp),
                         color = LedgerSurfaceHighlight
                     ) {
                         Text(
@@ -2051,7 +2051,7 @@ private fun AccountStatementTransactionRow(
 
         // Cumulative balance column
         Surface(
-            shape = RoundedCornerShape(6.dp),
+            shape = RoundedCornerShape(9.dp),
             color = LedgerSurfaceElevated,
             modifier = Modifier.width(94.dp)
         ) {
@@ -2133,8 +2133,8 @@ fun AccountEditorDialog(
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp)
                                 .testTag("ledger_sub_group_selector"),
-                            shape = RoundedCornerShape(8.dp),
-                            border = BorderStroke(1.dp, LedgerBorder)
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, LedgerBorder.copy(alpha = 0.72f))
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -2221,9 +2221,9 @@ fun AccountEditorDialog(
                 )
 
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(14.dp),
                     color = LedgerSurfaceElevated,
-                    border = BorderStroke(1.dp, LedgerDivider),
+                    border = BorderStroke(1.dp, LedgerDivider.copy(alpha = 0.72f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { includeInNetWorth = !includeInNetWorth }
@@ -2273,8 +2273,8 @@ fun AccountEditorDialog(
                     Spacer(modifier = Modifier.height(2.dp))
                     OutlinedButton(
                         onClick = { showDeleteConfirm = true },
-                        shape = RoundedCornerShape(8.dp),
-                        border = BorderStroke(1.dp, LedgerCoral.copy(alpha = 0.6f)),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, LedgerCoral.copy(alpha = 0.52f)),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = LedgerCoral),
                         modifier = Modifier
                             .fillMaxWidth()

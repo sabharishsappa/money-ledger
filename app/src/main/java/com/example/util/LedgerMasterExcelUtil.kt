@@ -60,8 +60,8 @@ object LedgerMasterExcelUtil {
 
     /**
      * Generates a 2-sheet Excel (.xlsx) template:
-     * - Sheet 1 ("Ledgers"): 6-column upload template ("Ledger Name", "Sub Group", "Main Group", "Opening Balance", "Include in Net Worth", "Note")
-     * - Sheet 2 ("Available Groups"): Read-only reference listing existing Sub Groups, Main Groups, and Expense/Income Categories
+     * - Sheet 1 ("Ledgers"): 6-column upload template ("Ledger Name", "Main Group", "Sub Group", "Opening Balance", "Include in Net Worth", "Note")
+     * - Sheet 2 ("Available Groups"): Read-only reference listing existing Main Groups, Sub Groups, and Expense/Income Categories
      */
     fun writeLedgerTemplateXlsx(bundle: LedgerDataBundle, outputStream: OutputStream) {
         val groupRows = buildList {
@@ -103,16 +103,16 @@ object LedgerMasterExcelUtil {
 
         val grid = LedgerExcelImporter.readSpreadsheetGrid(bytes)
         if (grid.isEmpty()) {
-            error("No rows found. Expected columns: Ledger Name, Sub Group, Main Group, Opening Balance, Include in Net Worth, Note.")
+            error("No rows found. Expected columns: Ledger Name, Main Group, Sub Group, Opening Balance, Include in Net Worth, Note.")
         }
 
         var nameCol = 0
-        var groupCol = 1
-        var mainGroupCol: Int? = null
+        var mainGroupCol: Int? = 1
+        var groupCol = 2
         var natureCol: Int? = null
-        var openingBalCol: Int? = null
-        var netWorthCol: Int? = null
-        var noteCol: Int? = null
+        var openingBalCol: Int? = 3
+        var netWorthCol: Int? = 4
+        var noteCol: Int? = 5
         var startIdx = 0
 
         val firstCells = grid.first().second
@@ -123,6 +123,10 @@ object LedgerMasterExcelUtil {
         }
 
         if (looksLikeHeader) {
+            mainGroupCol = null
+            openingBalCol = null
+            netWorthCol = null
+            noteCol = null
             normalizedHeader.forEach { (col, text) ->
                 when {
                     text == "ledger name" || text == "ledger" || text == "account name" || text == "account" || text == "name" -> {
@@ -131,7 +135,8 @@ object LedgerMasterExcelUtil {
                     text == "main group" || text == "parent group" || text == "top group" -> {
                         mainGroupCol = col
                     }
-                    text == "sub group" || text == "subgroup" || text == "group" || text == "group name" ||
+                    text == "sub group" || text == "sub-group" || text == "sub- group" ||
+                        text == "subgroup" || text == "group" || text == "group name" ||
                         text == "ledger group" || text == "account group" || text == "under" -> {
                         groupCol = col
                     }
@@ -183,20 +188,24 @@ object LedgerMasterExcelUtil {
         for (idx in startIdx until grid.size) {
             val (rowNum, cells) = grid[idx]
             val rawName = cells[nameCol].orEmpty().trim()
-            val rawGroup = cells[groupCol].orEmpty().trim()
             val rawMainGroup = mainGroupCol?.let { cells[it].orEmpty().trim() }.orEmpty()
+            val rawGroupCell = cells[groupCol].orEmpty().trim()
+            val rawGroup = rawGroupCell.ifEmpty {
+                val mainLower = rawMainGroup.lowercase(Locale.US)
+                if (isExpenseGroupAlias(mainLower) || isIncomeGroupAlias(mainLower)) rawMainGroup else ""
+            }
             val rawNature = natureCol?.let { cells[it].orEmpty().trim() }.orEmpty()
             val rawOpeningBal = openingBalCol?.let { cells[it].orEmpty().trim() }.orEmpty()
             val rawNetWorth = netWorthCol?.let { cells[it].orEmpty().trim() }.orEmpty()
             val rawNote = noteCol?.let { cells[it].orEmpty().trim() }.orEmpty().take(300).takeIf { it.isNotBlank() }
 
-            if (rawName.isEmpty() && rawGroup.isEmpty()) continue
+            if (rawName.isEmpty() && rawGroup.isEmpty() && rawMainGroup.isEmpty()) continue
             if (rawName.isEmpty()) {
                 warnings.add("Row $rowNum: missing Ledger Name — skipped.")
                 continue
             }
             if (rawGroup.isEmpty()) {
-                warnings.add("Row $rowNum ($rawName): missing Sub Group / Group — skipped.")
+                warnings.add("Row $rowNum ($rawName): missing Sub Group — skipped.")
                 continue
             }
 
@@ -448,8 +457,8 @@ object LedgerMasterExcelUtil {
         sb.append(
             """<cols>""" +
                 """<col min="1" max="1" width="30" customWidth="1"/>""" + // Ledger Name
-                """<col min="2" max="2" width="24" customWidth="1"/>""" + // Sub Group
-                """<col min="3" max="3" width="20" customWidth="1"/>""" + // Main Group
+                """<col min="2" max="2" width="20" customWidth="1"/>""" + // Main Group
+                """<col min="3" max="3" width="24" customWidth="1"/>""" + // Sub Group
                 """<col min="4" max="4" width="18" customWidth="1"/>""" + // Opening Balance
                 """<col min="5" max="5" width="20" customWidth="1"/>""" + // Include in Net Worth
                 """<col min="6" max="6" width="32" customWidth="1"/>""" + // Note
@@ -458,8 +467,8 @@ object LedgerMasterExcelUtil {
         sb.append("""<sheetData>""")
         sb.append("""<row r="1" ht="24" customHeight="1">""")
         appendInlineStrCell(sb, "A1", 1, "Ledger Name")
-        appendInlineStrCell(sb, "B1", 1, "Sub Group")
-        appendInlineStrCell(sb, "C1", 1, "Main Group")
+        appendInlineStrCell(sb, "B1", 1, "Main Group")
+        appendInlineStrCell(sb, "C1", 1, "Sub Group")
         appendInlineStrCell(sb, "D1", 1, "Opening Balance")
         appendInlineStrCell(sb, "E1", 1, "Include in Net Worth")
         appendInlineStrCell(sb, "F1", 1, "Note")
@@ -484,22 +493,22 @@ object LedgerMasterExcelUtil {
         sb.append("""<sheetFormatPr defaultRowHeight="20"/>""")
         sb.append(
             """<cols>""" +
-                """<col min="1" max="1" width="26" customWidth="1"/>""" +
-                """<col min="2" max="2" width="20" customWidth="1"/>""" +
+                """<col min="1" max="1" width="20" customWidth="1"/>""" +
+                """<col min="2" max="2" width="26" customWidth="1"/>""" +
                 """<col min="3" max="3" width="34" customWidth="1"/>""" +
                 """</cols>"""
         )
         sb.append("""<sheetData>""")
         sb.append("""<row r="1" ht="24" customHeight="1">""")
-        appendInlineStrCell(sb, "A1", 1, "Sub Group / Category")
-        appendInlineStrCell(sb, "B1", 1, "Main Group")
+        appendInlineStrCell(sb, "A1", 1, "Main Group")
+        appendInlineStrCell(sb, "B1", 1, "Sub Group / Category")
         appendInlineStrCell(sb, "C1", 1, "Type")
         sb.append("""</row>""")
         rows.forEachIndexed { idx, (name, mainGroup, typeLabel) ->
             val r = idx + 2
             sb.append("""<row r="$r">""")
-            appendInlineStrCell(sb, "A$r", 0, name)
-            appendInlineStrCell(sb, "B$r", 0, mainGroup)
+            appendInlineStrCell(sb, "A$r", 0, mainGroup)
+            appendInlineStrCell(sb, "B$r", 0, name)
             appendInlineStrCell(sb, "C$r", 0, typeLabel)
             sb.append("""</row>""")
         }

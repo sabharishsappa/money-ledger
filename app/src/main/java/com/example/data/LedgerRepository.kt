@@ -6,6 +6,7 @@ import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldPath
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
@@ -178,7 +179,20 @@ class LedgerRepository(
             val uid = requireUserId(userId)
             val snap = userDoc(uid).get().await()
             val alreadySeeded = snap.exists() && (snap.getBoolean("seeded") == true)
-            if (alreadySeeded) return Result.success(Unit)
+            if (alreadySeeded) {
+                val sampleDocs = transactionsCol(uid)
+                    .whereGreaterThanOrEqualTo(FieldPath.documentId(), "tx_sample_")
+                    .whereLessThanOrEqualTo(FieldPath.documentId(), "tx_sample_\uf8ff")
+                    .limit(50)
+                    .get()
+                    .await()
+                if (!sampleDocs.isEmpty) {
+                    val cleanupBatch = db.batch()
+                    sampleDocs.documents.forEach { doc -> cleanupBatch.delete(doc.reference) }
+                    cleanupBatch.commit().await()
+                }
+                return Result.success(Unit)
+            }
 
             val batch = db.batch()
             if (!snap.exists()) {
@@ -241,29 +255,6 @@ class LedgerRepository(
                     sortOrder = c.sortOrder
                 )
                 batch.set(categoriesCol(uid).document(c.id), model.toCreateMap(uid))
-            }
-
-            DefaultLedgerSeed.buildSampleTransactions().forEach { tx ->
-                val model = LedgerTransaction(
-                    userId = uid,
-                    type = tx.type.name,
-                    amount = tx.amount,
-                    feeAmount = tx.feeAmount,
-                    epochDay = tx.epochDay,
-                    timestampMillis = tx.timestampMillis,
-                    accountId = tx.accountId,
-                    toAccountId = tx.toAccountId,
-                    categoryId = tx.categoryId,
-                    subcategory = tx.subcategory,
-                    note = tx.note,
-                    note2 = tx.note2,
-                    tagging = tx.tagging,
-                    toTagging = tx.toTagging,
-                    description = tx.description,
-                    favorite = tx.favorite,
-                    repeatFrequency = tx.repeatFrequency
-                )
-                batch.set(transactionsCol(uid).document(tx.id), model.toCreateMap(uid))
             }
 
             batch.commit().await()
