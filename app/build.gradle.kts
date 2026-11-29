@@ -141,3 +141,8 @@ dependencies {
   "ksp"(libs.androidx.room.compiler)
   // "ksp"(libs.moshi.kotlin.codegen)
 }
+
+// Show full stack traces for failing unit tests in the CI log.
+tasks.withType<Test>().configureEach {
+  testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
+}
