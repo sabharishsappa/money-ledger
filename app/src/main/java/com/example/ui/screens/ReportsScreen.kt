@@ -315,7 +315,7 @@ fun ReportsScreen(
                             Text(
                                 text = periodMode.label,
                                 style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Medium,
                                 color = LedgerTextPrimary,
                                 maxLines = 1,
                                 softWrap = false
@@ -341,7 +341,7 @@ fun ReportsScreen(
                                     Text(
                                         text = mode.label,
                                         color = if (active) LedgerCoral else LedgerTextPrimary,
-                                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal
+                                        fontWeight = if (active) FontWeight.Medium else FontWeight.Normal
                                     )
                                 },
                                 trailingIcon = if (active) {
@@ -731,7 +731,7 @@ private fun ReportListItemRow(
             Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text = previewValue,
-                style = TabularAmountStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
+                style = TabularAmountStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium),
                 color = previewColor,
                 maxLines = 1,
                 softWrap = false
@@ -808,7 +808,7 @@ private fun NetWorthHeroCard(
             ) { formattedNet ->
                 Text(
                     text = formattedNet,
-                    style = TabularAmountStyle.copy(fontSize = 26.sp, fontWeight = FontWeight.Bold),
+                    style = TabularAmountStyle.copy(fontSize = 26.sp, fontWeight = FontWeight.SemiBold),
                     color = netColor,
                     maxLines = 1,
                     softWrap = false,
@@ -839,7 +839,7 @@ private fun NetWorthHeroCard(
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = LedgerFormatters.formatLakhs(point.assets, symbol, showNegativeSign = true),
-                        style = TabularAmountStyle.copy(fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold),
+                        style = TabularAmountStyle.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Medium),
                         color = if (point.assets.roundToLong() < 0L) LedgerCoral else LedgerBlue,
                         maxLines = 1,
                         softWrap = false,
@@ -861,7 +861,7 @@ private fun NetWorthHeroCard(
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = LedgerFormatters.formatLakhs(point.liabilities, symbol, showNegativeSign = true),
-                        style = TabularAmountStyle.copy(fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold),
+                        style = TabularAmountStyle.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Medium),
                         color = LedgerCoral,
                         maxLines = 1,
                         softWrap = false,
@@ -992,7 +992,7 @@ private fun NetWorthChartCard(
                     if (niceNeg > 0.0) {
                         Text(
                             text = "${symbol}0",
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.SemiBold),
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                             color = LedgerTextSecondary,
                             maxLines = 1,
                             modifier = Modifier
@@ -1016,7 +1016,7 @@ private fun NetWorthChartCard(
                         )
                         Text(
                             text = "${symbol}0",
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.SemiBold),
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                             color = LedgerTextSecondary,
                             maxLines = 1,
                             modifier = Modifier.align(Alignment.BottomEnd)
@@ -1208,7 +1208,7 @@ private fun NetWorthChartCard(
                                         text = pt.shortLabel,
                                         style = MaterialTheme.typography.labelSmall.copy(
                                             fontSize = 10.5.sp,
-                                            fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal
+                                            fontWeight = if (isSel) FontWeight.Medium else FontWeight.Normal
                                         ),
                                         color = if (isSel) LedgerAmber else LedgerTextSecondary,
                                         maxLines = 1
@@ -1328,7 +1328,7 @@ private fun NetWorthPeriodTableCard(
                     Text(
                         text = pt.shortLabel,
                         style = MaterialTheme.typography.bodySmall.copy(
-                            fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium
+                            fontWeight = if (isSel) FontWeight.Medium else FontWeight.Normal
                         ),
                         color = if (isSel) LedgerAmber else LedgerTextPrimary,
                         maxLines = 1,
@@ -1360,7 +1360,7 @@ private fun NetWorthPeriodTableCard(
                         text = LedgerFormatters.formatLakhs(pt.netWorth, symbol, showNegativeSign = true),
                         style = TabularAmountStyle.copy(
                             fontSize = 12.sp,
-                            fontWeight = if (isSel) FontWeight.Bold else FontWeight.SemiBold
+                            fontWeight = if (isSel) FontWeight.Medium else FontWeight.Normal
                         ),
                         color = if (pt.netWorth.roundToLong() < 0L) LedgerCoral else LedgerTextPrimary,
                         textAlign = TextAlign.End,

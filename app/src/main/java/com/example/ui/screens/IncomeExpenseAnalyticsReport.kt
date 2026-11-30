@@ -437,7 +437,7 @@ fun IncomeExpenseAnalyticsContent(
                                 Text(
                                     text = span.label,
                                     color = if (active) accentColor else LedgerTextPrimary,
-                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal
+                                    fontWeight = if (active) FontWeight.Medium else FontWeight.Normal
                                 )
                             },
                             trailingIcon = if (active) {
@@ -764,7 +764,7 @@ private fun AnalyticsHeroCard(
 
             Text(
                 text = LedgerFormatters.formatLakhs(grandTotal, symbol),
-                style = TabularAmountStyle.copy(fontSize = 25.sp, fontWeight = FontWeight.Bold),
+                style = TabularAmountStyle.copy(fontSize = 25.sp, fontWeight = FontWeight.SemiBold),
                 color = accentColor,
                 maxLines = 1,
                 softWrap = false,
@@ -788,7 +788,7 @@ private fun AnalyticsHeroCard(
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = LedgerFormatters.formatLakhs(monthlyAvg, symbol),
-                        style = TabularAmountStyle.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
+                        style = TabularAmountStyle.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium),
                         color = LedgerTextPrimary,
                         maxLines = 1,
                         softWrap = false,
@@ -809,7 +809,7 @@ private fun AnalyticsHeroCard(
                         text = if (peakBucket != null) {
                             LedgerFormatters.formatLakhs(peakBucket.totalAmount, symbol)
                         } else "—",
-                        style = TabularAmountStyle.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
+                        style = TabularAmountStyle.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium),
                         color = LedgerAmber,
                         maxLines = 1,
                         softWrap = false,
@@ -894,7 +894,7 @@ private fun MonthlyColumnsChartCard(
                             Text(
                                 text = "${selectedBucket.shortLabel}: ${LedgerFormatters.formatLakhs(selectedBucket.totalAmount, symbol)} ($sharePct%)",
                                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Medium,
                                 color = accentColor,
                                 maxLines = 1,
                                 softWrap = false,
@@ -943,7 +943,7 @@ private fun MonthlyColumnsChartCard(
                         )
                         Text(
                             text = "${symbol}0",
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.SemiBold),
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                             color = LedgerTextSecondary,
                             maxLines = 1,
                             modifier = Modifier.align(Alignment.BottomEnd)
@@ -1058,7 +1058,7 @@ private fun MonthlyColumnsChartCard(
                                             text = bucket.shortLabel,
                                             style = MaterialTheme.typography.labelSmall.copy(
                                                 fontSize = 10.5.sp,
-                                                fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal
+                                                fontWeight = if (isSel) FontWeight.Medium else FontWeight.Normal
                                             ),
                                             color = if (isSel) accentColor else LedgerTextSecondary,
                                             maxLines = 1
@@ -1267,7 +1267,7 @@ private fun MatrixHeaderRow(
             Text(
                 text = "Category",
                 style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Medium,
                 color = LedgerTextSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -1300,7 +1300,7 @@ private fun MatrixHeaderRow(
                     Text(
                         text = bucket.shortLabel,
                         style = MaterialTheme.typography.labelSmall,
-                        fontWeight = if (isSel) FontWeight.Bold else FontWeight.SemiBold,
+                        fontWeight = if (isSel) FontWeight.Medium else FontWeight.Normal,
                         color = if (isSel) accentColor else LedgerTextSecondary,
                         maxLines = 1,
                         softWrap = false
@@ -1317,7 +1317,7 @@ private fun MatrixHeaderRow(
                 Text(
                     text = "Avg/Mo",
                     style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Normal,
                     color = LedgerTextMuted,
                     maxLines = 1,
                     softWrap = false
@@ -1334,7 +1334,7 @@ private fun MatrixHeaderRow(
                 Text(
                     text = "Total",
                     style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     color = accentColor,
                     maxLines = 1,
                     softWrap = false
@@ -1406,9 +1406,9 @@ private fun MatrixDataRow(
                     text = label,
                     style = MaterialTheme.typography.bodySmall.copy(
                         fontWeight = when {
-                            isHeaderRow -> FontWeight.Bold
+                            isHeaderRow -> FontWeight.SemiBold
                             isSubRow -> FontWeight.Normal
-                            else -> FontWeight.SemiBold
+                            else -> FontWeight.Medium
                         },
                         fontSize = if (isSubRow) 11.5.sp else 12.5.sp
                     ),
@@ -1467,9 +1467,9 @@ private fun MatrixDataRow(
                         style = TabularAmountStyle.copy(
                             fontSize = if (isSubRow) 11.sp else 11.5.sp,
                             fontWeight = when {
-                                isHeaderRow -> FontWeight.Bold
-                                isSel && !isZero -> FontWeight.SemiBold
-                                else -> FontWeight.Medium
+                                isHeaderRow -> FontWeight.Medium
+                                isSel && !isZero -> FontWeight.Medium
+                                else -> FontWeight.Normal
                             }
                         ),
                         color = when {
@@ -1496,7 +1496,7 @@ private fun MatrixDataRow(
                     text = if (avgValue < 0.5 && !isHeaderRow) "—" else LedgerFormatters.formatLakhs(avgValue, symbol, includeSymbol = false),
                     style = TabularAmountStyle.copy(
                         fontSize = if (isSubRow) 11.sp else 11.5.sp,
-                        fontWeight = if (isHeaderRow) FontWeight.SemiBold else FontWeight.Normal
+                        fontWeight = if (isHeaderRow) FontWeight.Medium else FontWeight.Normal
                     ),
                     color = LedgerTextSecondary,
                     maxLines = 1,
@@ -1525,7 +1525,11 @@ private fun MatrixDataRow(
                     text = LedgerFormatters.formatLakhs(rowTotal, symbol),
                     style = TabularAmountStyle.copy(
                         fontSize = if (isSubRow) 11.sp else 12.sp,
-                        fontWeight = if (isSubRow) FontWeight.SemiBold else FontWeight.Bold
+                        fontWeight = when {
+                            isHeaderRow -> FontWeight.SemiBold
+                            isSubRow -> FontWeight.Normal
+                            else -> FontWeight.Medium
+                        }
                     ),
                     color = if (isHeaderRow) accentColor else LedgerTextPrimary,
                     maxLines = 1,
@@ -1565,7 +1569,7 @@ private fun SelectedMonthTransactionsHeaderCard(
             )
             Text(
                 text = LedgerFormatters.formatLakhs(bucket.totalAmount, symbol),
-                style = TabularAmountStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold),
+                style = TabularAmountStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium),
                 color = accentColor,
                 maxLines = 1,
                 softWrap = false
@@ -1609,7 +1613,7 @@ private fun SelectedMonthTransactionItemRow(
         Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                style = MaterialTheme.typography.bodyMedium,
                 color = LedgerTextPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -1624,7 +1628,7 @@ private fun SelectedMonthTransactionItemRow(
         }
         Text(
             text = LedgerFormatters.formatLakhs(tx.amount, symbol),
-            style = TabularAmountStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
+            style = TabularAmountStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.Normal),
             color = accentColor,
             maxLines = 1,
             softWrap = false

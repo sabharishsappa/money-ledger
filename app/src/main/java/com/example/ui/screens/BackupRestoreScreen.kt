@@ -344,7 +344,7 @@ fun BackupRestoreScreen(
                                 Text(
                                     text = "Complete Data Backup",
                                     style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
+                                    fontWeight = FontWeight.Medium,
                                     color = LedgerTextPrimary
                                 )
                                 val (lastMillis, lastLabel) = lastBackupInfo
@@ -395,7 +395,7 @@ fun BackupRestoreScreen(
                     Text(
                         text = "Create Backup",
                         style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Medium,
                         color = LedgerTextSecondary,
                         modifier = Modifier.padding(horizontal = 2.dp)
                     )
@@ -457,7 +457,7 @@ fun BackupRestoreScreen(
                     Text(
                         text = "Restore Data",
                         style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Medium,
                         color = LedgerTextSecondary,
                         modifier = Modifier.padding(horizontal = 2.dp)
                     )
@@ -508,7 +508,7 @@ fun BackupRestoreScreen(
                             Text(
                                 text = "Local Snapshots (${localSnapshots.size})",
                                 style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Medium,
                                 color = LedgerTextSecondary
                             )
                         }
@@ -592,7 +592,7 @@ fun BackupRestoreScreen(
                     Text(
                         text = "Restore Full Backup?",
                         color = LedgerTextPrimary,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.Medium
                     )
                 }
             },
@@ -661,7 +661,7 @@ fun BackupRestoreScreen(
                     ),
                     modifier = Modifier.testTag("confirm_restore_backup_button")
                 ) {
-                    Text(if (isWorking) "Restoring..." else "Restore Now", fontWeight = FontWeight.SemiBold)
+                    Text(if (isWorking) "Restoring..." else "Restore Now", fontWeight = FontWeight.Medium)
                 }
             },
             dismissButton = {
@@ -707,7 +707,7 @@ private fun BackupStatPill(
         Text(
             text = count.toString(),
             style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp),
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.Medium,
             color = LedgerTextPrimary
         )
         Text(
@@ -760,7 +760,7 @@ private fun BackupActionRow(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Medium,
                     color = LedgerTextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -801,7 +801,7 @@ private fun LocalSnapshotCard(
                     Text(
                         text = LedgerBackupManager.formatTimestamp(info.createdAtMillis),
                         style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Medium,
                         color = LedgerTextPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -859,7 +859,7 @@ private fun LocalSnapshotCard(
                     modifier = Modifier.size(16.dp)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Restore This Snapshot", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                Text("Restore This Snapshot", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium)
             }
         }
     }
@@ -880,7 +880,7 @@ private fun BackupPreviewCountRow(label: String, value: Any) {
         Text(
             text = value.toString(),
             style = MaterialTheme.typography.bodySmall,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Medium,
             color = LedgerTextPrimary
         )
     }

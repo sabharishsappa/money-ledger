@@ -599,7 +599,7 @@ fun MonthlyBudgetContent(
                 Text(
                     text = monthLabel,
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Medium,
                     color = LedgerTextPrimary,
                     modifier = Modifier.testTag("budget_month_label")
                 )
@@ -619,7 +619,7 @@ fun MonthlyBudgetContent(
                         Text(
                             text = "This Month",
                             style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Medium,
                             color = LedgerCoral,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                         )
@@ -669,7 +669,7 @@ fun MonthlyBudgetContent(
                 Text(
                     text = "Set Limit",
                     style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -697,7 +697,7 @@ fun MonthlyBudgetContent(
                 Text(
                     text = "Export PDF",
                     style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -750,28 +750,28 @@ fun MonthlyBudgetContent(
                         Text(
                             text = "Active Budgets (${summary.budgetedItems.size})",
                             style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Medium,
                             color = LedgerTextSecondary
                         )
                         if (summary.overBudgetCount > 0) {
                             Text(
                                 text = "${summary.overBudgetCount} over limit",
                                 style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Medium,
                                 color = LedgerCoral
                             )
                         } else if (summary.nearLimitCount > 0) {
                             Text(
                                 text = "${summary.nearLimitCount} near limit",
                                 style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Medium,
                                 color = LedgerAmber
                             )
                         } else {
                             Text(
                                 text = "All on track",
                                 style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Medium,
                                 color = LedgerGreen
                             )
                         }
@@ -818,7 +818,7 @@ fun MonthlyBudgetContent(
                                 "Set Limits (Group or Ledger)"
                             },
                             style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Medium,
                             color = LedgerTextSecondary
                         )
                         Text(
@@ -1003,7 +1003,7 @@ private fun EmptyBudgetHeroCard(
                     Text(
                         text = "Plan Your Monthly Budget",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Medium,
                         color = LedgerTextPrimary
                     )
                     Text(
@@ -1042,7 +1042,7 @@ private fun EmptyBudgetHeroCard(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Set First Budget", fontWeight = FontWeight.SemiBold)
+                    Text("Set First Budget", fontWeight = FontWeight.Medium)
                 }
             }
         }
@@ -1098,7 +1098,7 @@ private fun OverallBudgetHeroCard(
                     Text(
                         text = "$statusText • ${summary.overallPercentInt}%",
                         style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Medium,
                         color = statusColor,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                     )
@@ -1114,7 +1114,7 @@ private fun OverallBudgetHeroCard(
             ) {
                 Text(
                     text = LedgerFormatters.formatLakhs(summary.totalSpentInBudgeted, symbol),
-                    style = TabularAmountStyle.copy(fontSize = 24.sp, fontWeight = FontWeight.Bold),
+                    style = TabularAmountStyle.copy(fontSize = 24.sp, fontWeight = FontWeight.SemiBold),
                     color = LedgerTextPrimary,
                     maxLines = 1,
                     softWrap = false,
@@ -1163,7 +1163,7 @@ private fun OverallBudgetHeroCard(
                             kotlin.math.abs(summary.remaining),
                             symbol
                         ),
-                        style = TabularAmountStyle.copy(fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold),
+                        style = TabularAmountStyle.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Medium),
                         color = if (summary.isOverBudget) LedgerCoral else LedgerGreen,
                         maxLines = 1,
                         softWrap = false
@@ -1190,7 +1190,7 @@ private fun OverallBudgetHeroCard(
                     }
                     Text(
                         text = LedgerFormatters.formatLakhs(secondaryVal, symbol),
-                        style = TabularAmountStyle.copy(fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold),
+                        style = TabularAmountStyle.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Medium),
                         color = LedgerTextPrimary,
                         maxLines = 1,
                         softWrap = false
@@ -1255,7 +1255,7 @@ private fun CategoryBudgetProgressCard(
                             Text(
                                 text = item.displayTitle,
                                 style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Medium,
                                 color = LedgerTextPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -1269,7 +1269,7 @@ private fun CategoryBudgetProgressCard(
                                 Text(
                                     text = if (item.isLedgerLevel) "Ledger" else "Group",
                                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                    fontWeight = FontWeight.SemiBold,
+                                    fontWeight = FontWeight.Normal,
                                     color = scopeColor,
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                 )
@@ -1292,7 +1292,7 @@ private fun CategoryBudgetProgressCard(
                         Text(
                             text = if (item.isOverBudget) "${item.percentInt}% • Over" else "${item.percentInt}%",
                             style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Medium,
                             color = barColor,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                         )
@@ -1321,7 +1321,7 @@ private fun CategoryBudgetProgressCard(
                 ) {
                     Text(
                         text = "${LedgerFormatters.formatLakhs(item.spent, symbol)} / ${LedgerFormatters.formatLakhs(item.budget.monthlyLimit, symbol)}",
-                        style = TabularAmountStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium),
+                        style = TabularAmountStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.Normal),
                         color = LedgerTextPrimary,
                         maxLines = 1,
                         softWrap = false
@@ -1332,7 +1332,7 @@ private fun CategoryBudgetProgressCard(
                         } else {
                             "${LedgerFormatters.formatLakhs(item.remaining, symbol)} left"
                         },
-                        style = TabularAmountStyle.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold),
+                        style = TabularAmountStyle.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Medium),
                         color = if (item.isOverBudget) LedgerCoral else LedgerTextSecondary,
                         maxLines = 1,
                         softWrap = false
@@ -1443,7 +1443,7 @@ private fun CategoryBudgetProgressCard(
                             }
                             Text(
                                 text = LedgerFormatters.formatLakhs(tx.amount, symbol),
-                                style = TabularAmountStyle.copy(fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold),
+                                style = TabularAmountStyle.copy(fontSize = 13.5.sp, fontWeight = FontWeight.Normal),
                                 color = LedgerCoral,
                                 maxLines = 1,
                                 softWrap = false
@@ -1499,7 +1499,6 @@ private fun UnbudgetedCategoryRow(
                 Text(
                     text = item.category.name,
                     style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
                     color = LedgerTextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -1538,7 +1537,7 @@ private fun UnbudgetedCategoryRow(
                     Text(
                         text = if (item.isGroupBudgeted) "Group Set" else "Group Limit",
                         style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Medium,
                         color = if (item.isGroupBudgeted) LedgerBlue else LedgerTextPrimary,
                         maxLines = 1,
                         softWrap = false
@@ -1651,7 +1650,7 @@ private fun SetBudgetLimitDialog(
                     Text(
                         text = "${target.displayTitle} Budget",
                         color = LedgerTextPrimary,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -1756,7 +1755,7 @@ private fun SetBudgetLimitDialog(
                 ),
                 modifier = Modifier.testTag("budget_save_button")
             ) {
-                Text("Save", fontWeight = FontWeight.SemiBold)
+                Text("Save", fontWeight = FontWeight.Medium)
             }
         },
         dismissButton = {
@@ -1886,7 +1885,7 @@ private fun BudgetTargetPickerDialog(
                 Text(
                     text = "Select Category or Ledger",
                     color = LedgerTextPrimary,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.Medium
                 )
                 Text(
                     text = "Choose an Expense Group or Ledger for $monthLabel",
@@ -1955,7 +1954,7 @@ private fun BudgetTargetPickerDialog(
                                 Text(
                                     text = scope.label,
                                     style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                    fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
                                     color = if (selected) LedgerCoral else LedgerTextSecondary,
                                     maxLines = 1
                                 )
@@ -2006,7 +2005,6 @@ private fun BudgetTargetPickerDialog(
                                         Text(
                                             text = opt.target.displayTitle,
                                             style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.SemiBold,
                                             color = LedgerTextPrimary,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -2031,7 +2029,7 @@ private fun BudgetTargetPickerDialog(
                                         ) {
                                             Text(
                                                 text = LedgerFormatters.formatWholeAmount(opt.existingLimit, symbol),
-                                                style = TabularAmountStyle.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
+                                                style = TabularAmountStyle.copy(fontSize = 11.sp, fontWeight = FontWeight.Medium),
                                                 color = LedgerBlue,
                                                 modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                                             )
@@ -2094,7 +2092,7 @@ private fun BudgetPdfExportDialog(
                     Text(
                         text = "Export Budget PDF",
                         color = LedgerTextPrimary,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.Medium
                     )
                     Text(
                         text = "$monthLabel • External Review Report",
@@ -2167,7 +2165,7 @@ private fun BudgetPdfExportDialog(
                         Icon(Icons.Filled.FileDownload, contentDescription = null, modifier = Modifier.size(18.dp))
                     }
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Save PDF Report (.pdf)", fontWeight = FontWeight.SemiBold)
+                    Text("Save PDF Report (.pdf)", fontWeight = FontWeight.Medium)
                 }
 
                 OutlinedButton(
@@ -2183,7 +2181,7 @@ private fun BudgetPdfExportDialog(
                 ) {
                     Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Share PDF Report (.pdf)", fontWeight = FontWeight.SemiBold)
+                    Text("Share PDF Report (.pdf)", fontWeight = FontWeight.Medium)
                 }
             }
         },
@@ -2210,7 +2208,7 @@ private fun PdfPreviewRow(label: String, value: String, valueColor: Color) {
         )
         Text(
             text = value,
-            style = TabularAmountStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
+            style = TabularAmountStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium),
             color = valueColor,
             maxLines = 1,
             softWrap = false

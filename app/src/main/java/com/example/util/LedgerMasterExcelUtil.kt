@@ -28,8 +28,7 @@ data class ParsedLedgerUploadRow(
     val existingCategoryId: String? = null,
     val inferredNature: AccountNature,
     val openingBalance: Double = 0.0,
-    val includeInNetWorth: Boolean = true,
-    val note: String? = null
+    val includeInNetWorth: Boolean = true
 )
 
 data class NewGroupProposal(
@@ -60,7 +59,7 @@ object LedgerMasterExcelUtil {
 
     /**
      * Generates a 2-sheet Excel (.xlsx) template:
-     * - Sheet 1 ("Ledgers"): 6-column upload template ("Ledger Name", "Main Group", "Sub Group", "Opening Balance", "Include in Net Worth", "Note")
+     * - Sheet 1 ("Ledgers"): 5-column upload template ("Ledger Name", "Main Group", "Sub Group", "Opening Balance", "Include in Net Worth")
      * - Sheet 2 ("Available Groups"): Read-only reference listing existing Main Groups, Sub Groups, and Expense/Income Categories
      */
     fun writeLedgerTemplateXlsx(bundle: LedgerDataBundle, outputStream: OutputStream) {
@@ -103,7 +102,7 @@ object LedgerMasterExcelUtil {
 
         val grid = LedgerExcelImporter.readSpreadsheetGrid(bytes)
         if (grid.isEmpty()) {
-            error("No rows found. Expected columns: Ledger Name, Main Group, Sub Group, Opening Balance, Include in Net Worth, Note.")
+            error("No rows found. Expected columns: Ledger Name, Main Group, Sub Group, Opening Balance, Include in Net Worth.")
         }
 
         var nameCol = 0
@@ -112,7 +111,6 @@ object LedgerMasterExcelUtil {
         var natureCol: Int? = null
         var openingBalCol: Int? = 3
         var netWorthCol: Int? = 4
-        var noteCol: Int? = 5
         var startIdx = 0
 
         val firstCells = grid.first().second
@@ -126,7 +124,6 @@ object LedgerMasterExcelUtil {
             mainGroupCol = null
             openingBalCol = null
             netWorthCol = null
-            noteCol = null
             normalizedHeader.forEach { (col, text) ->
                 when {
                     text == "ledger name" || text == "ledger" || text == "account name" || text == "account" || text == "name" -> {
@@ -148,9 +145,6 @@ object LedgerMasterExcelUtil {
                     }
                     text == "include in net worth" || text == "net worth" || text == "in net worth" -> {
                         netWorthCol = col
-                    }
-                    text == "note" || text == "notes" || text == "remark" || text == "description" -> {
-                        noteCol = col
                     }
                 }
             }
@@ -197,7 +191,6 @@ object LedgerMasterExcelUtil {
             val rawNature = natureCol?.let { cells[it].orEmpty().trim() }.orEmpty()
             val rawOpeningBal = openingBalCol?.let { cells[it].orEmpty().trim() }.orEmpty()
             val rawNetWorth = netWorthCol?.let { cells[it].orEmpty().trim() }.orEmpty()
-            val rawNote = noteCol?.let { cells[it].orEmpty().trim() }.orEmpty().take(300).takeIf { it.isNotBlank() }
 
             if (rawName.isEmpty() && rawGroup.isEmpty() && rawMainGroup.isEmpty()) continue
             if (rawName.isEmpty()) {
@@ -340,8 +333,7 @@ object LedgerMasterExcelUtil {
                             existingGroupId = matchedAccGroup?.id,
                             inferredNature = nature,
                             openingBalance = openingBal,
-                            includeInNetWorth = includeInNetWorth,
-                            note = rawNote
+                            includeInNetWorth = includeInNetWorth
                         )
                     )
                 }
@@ -447,7 +439,7 @@ object LedgerMasterExcelUtil {
         val sb = StringBuilder(1400)
         sb.append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""")
         sb.append("""<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">""")
-        sb.append("""<dimension ref="A1:F1"/>""")
+        sb.append("""<dimension ref="A1:E1"/>""")
         sb.append(
             """<sheetViews><sheetView tabSelected="1" workbookViewId="0">""" +
                 """<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>""" +
@@ -461,7 +453,6 @@ object LedgerMasterExcelUtil {
                 """<col min="3" max="3" width="24" customWidth="1"/>""" + // Sub Group
                 """<col min="4" max="4" width="18" customWidth="1"/>""" + // Opening Balance
                 """<col min="5" max="5" width="20" customWidth="1"/>""" + // Include in Net Worth
-                """<col min="6" max="6" width="32" customWidth="1"/>""" + // Note
                 """</cols>"""
         )
         sb.append("""<sheetData>""")
@@ -471,10 +462,9 @@ object LedgerMasterExcelUtil {
         appendInlineStrCell(sb, "C1", 1, "Sub Group")
         appendInlineStrCell(sb, "D1", 1, "Opening Balance")
         appendInlineStrCell(sb, "E1", 1, "Include in Net Worth")
-        appendInlineStrCell(sb, "F1", 1, "Note")
         sb.append("""</row>""")
         sb.append("""</sheetData>""")
-        sb.append("""<autoFilter ref="A1:F1"/>""")
+        sb.append("""<autoFilter ref="A1:E1"/>""")
         sb.append("""</worksheet>""")
         return sb.toString()
     }

@@ -693,7 +693,7 @@ private fun LocalLedgerShell(
                         Text(
                             text = "Export to Excel (.xlsx)",
                             color = LedgerTextPrimary,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.Medium
                         )
                     },
                     text = {
@@ -754,7 +754,7 @@ private fun LocalLedgerShell(
                             ) {
                                 Icon(Icons.Filled.FileDownload, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("Save Excel File (.xlsx)", fontWeight = FontWeight.SemiBold)
+                                Text("Save Excel File (.xlsx)", fontWeight = FontWeight.Medium)
                             }
                             OutlinedButton(
                                 onClick = {
@@ -771,7 +771,7 @@ private fun LocalLedgerShell(
                             ) {
                                 Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("Share Excel File (.xlsx)", fontWeight = FontWeight.SemiBold)
+                                Text("Share Excel File (.xlsx)", fontWeight = FontWeight.Medium)
                             }
                         }
                     },
@@ -802,7 +802,7 @@ private fun LocalLedgerShell(
                         Text(
                             text = "Import from Excel (.xlsx)",
                             color = LedgerTextPrimary,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.Medium
                         )
                     },
                     text = {
@@ -863,7 +863,7 @@ private fun LocalLedgerShell(
                             ) {
                                 Icon(Icons.Filled.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("Choose Excel / CSV File", fontWeight = FontWeight.SemiBold)
+                                Text("Choose Excel / CSV File", fontWeight = FontWeight.Medium)
                             }
                             OutlinedButton(
                                 onClick = {
@@ -880,7 +880,7 @@ private fun LocalLedgerShell(
                             ) {
                                 Icon(Icons.Filled.FileDownload, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("Save Blank Template (.xlsx)", fontWeight = FontWeight.SemiBold)
+                                Text("Save Blank Template (.xlsx)", fontWeight = FontWeight.Medium)
                             }
                         }
                     },
@@ -901,7 +901,7 @@ private fun LocalLedgerShell(
                         Text(
                             text = "Confirm Excel Import",
                             color = LedgerTextPrimary,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.Medium
                         )
                     },
                     text = {
@@ -931,7 +931,7 @@ private fun LocalLedgerShell(
                                         text = "${preview.transactions.size} entries ready to import",
                                         style = MaterialTheme.typography.titleSmall,
                                         color = LedgerGreen,
-                                        fontWeight = FontWeight.SemiBold
+                                        fontWeight = FontWeight.Medium
                                     )
                                     Text(
                                         text = "${preview.expenseCount} Expenses • ${preview.incomeCount} Income • ${preview.transferCount} Transfers",
@@ -959,7 +959,7 @@ private fun LocalLedgerShell(
                                             text = "Will auto-create missing ledgers:",
                                             style = MaterialTheme.typography.labelMedium,
                                             color = LedgerBlue,
-                                            fontWeight = FontWeight.SemiBold
+                                            fontWeight = FontWeight.Medium
                                         )
                                         if (preview.newAccountNames.isNotEmpty()) {
                                             Text(
@@ -1001,7 +1001,7 @@ private fun LocalLedgerShell(
                                             text = "${preview.warnings.size} row warning(s) skipped:",
                                             style = MaterialTheme.typography.labelMedium,
                                             color = LedgerAmber,
-                                            fontWeight = FontWeight.SemiBold
+                                            fontWeight = FontWeight.Medium
                                         )
                                         preview.warnings.take(8).forEach { w ->
                                             Text(
@@ -1072,13 +1072,13 @@ private fun LocalLedgerShell(
                         Text(
                             text = "Mass Upload Ledgers",
                             color = LedgerTextPrimary,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.Medium
                         )
                     },
                     text = {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text(
-                                text = "Upload an Excel (.xlsx) or CSV file to bulk-create ledgers with their groups, opening balances, and notes.",
+                                text = "Upload an Excel (.xlsx) or CSV file to bulk-create ledgers with their groups and opening balances.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = LedgerTextSecondary
                             )
@@ -1093,10 +1093,10 @@ private fun LocalLedgerShell(
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Text(
-                                        text = "Columns: Ledger Name • Main Group • Sub Group • Opening Balance • Include in Net Worth • Note",
+                                        text = "Columns: Ledger Name • Main Group • Sub Group • Opening Balance • Include in Net Worth",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = LedgerTextPrimary,
-                                        fontWeight = FontWeight.SemiBold
+                                        fontWeight = FontWeight.Medium
                                     )
                                     Text(
                                         text = "• Main Group (e.g. Assets, Liabilities, Expenses, Income) is optional",
@@ -1114,7 +1114,7 @@ private fun LocalLedgerShell(
                                         color = LedgerTextMuted
                                     )
                                     Text(
-                                        text = "• Opening Balance, Include in Net Worth & Note are optional",
+                                        text = "• Opening Balance & Include in Net Worth are optional",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = LedgerTextMuted
                                     )
@@ -1139,7 +1139,7 @@ private fun LocalLedgerShell(
                             ) {
                                 Icon(Icons.Filled.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("Choose Excel / CSV File", fontWeight = FontWeight.SemiBold)
+                                Text("Choose Excel / CSV File", fontWeight = FontWeight.Medium)
                             }
                             OutlinedButton(
                                 onClick = {
@@ -1157,7 +1157,7 @@ private fun LocalLedgerShell(
                             ) {
                                 Icon(Icons.Filled.FileDownload, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("Save Blank Template (.xlsx)", fontWeight = FontWeight.SemiBold)
+                                Text("Save Blank Template (.xlsx)", fontWeight = FontWeight.Medium)
                             }
                         }
                     },
@@ -1182,7 +1182,7 @@ private fun LocalLedgerShell(
                         Text(
                             text = "Confirm Mass Upload",
                             color = LedgerTextPrimary,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.Medium
                         )
                     },
                     text = {
@@ -1212,7 +1212,7 @@ private fun LocalLedgerShell(
                                         text = "${preview.items.size} ledger(s) ready to upload",
                                         style = MaterialTheme.typography.titleSmall,
                                         color = LedgerGreen,
-                                        fontWeight = FontWeight.SemiBold
+                                        fontWeight = FontWeight.Medium
                                     )
                                     Text(
                                         text = "${preview.accountCount} Accounts • ${preview.expenseCategoryCount} Expense Cat. • ${preview.incomeCategoryCount} Income Cat.",
@@ -1238,7 +1238,7 @@ private fun LocalLedgerShell(
                                             text = "New groups to create (tap to set Asset / Liability):",
                                             style = MaterialTheme.typography.labelMedium,
                                             color = LedgerBlue,
-                                            fontWeight = FontWeight.SemiBold
+                                            fontWeight = FontWeight.Medium
                                         )
                                         preview.newGroups.forEach { proposal ->
                                             val selectedNature = groupNatureOverrides[proposal.name] ?: proposal.inferredNature
@@ -1295,7 +1295,7 @@ private fun LocalLedgerShell(
                                         text = "Preview:",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = LedgerTextSecondary,
-                                        fontWeight = FontWeight.SemiBold
+                                        fontWeight = FontWeight.Medium
                                     )
                                     preview.items.take(8).forEach { row ->
                                         Row(
@@ -1348,7 +1348,7 @@ private fun LocalLedgerShell(
                                             text = "${preview.warnings.size} row warning(s) skipped:",
                                             style = MaterialTheme.typography.labelMedium,
                                             color = LedgerAmber,
-                                            fontWeight = FontWeight.SemiBold
+                                            fontWeight = FontWeight.Medium
                                         )
                                         preview.warnings.take(6).forEach { w ->
                                             Text(
@@ -1585,7 +1585,7 @@ private fun LedgerBottomBar(
                         text = tab.label,
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
                         color = tint,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                        fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Ellipsis

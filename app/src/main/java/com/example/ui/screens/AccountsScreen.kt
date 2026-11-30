@@ -539,7 +539,7 @@ fun AccountsScreen(
                                                         text = natureSection.title,
                                                         style = MaterialTheme.typography.titleSmall,
                                                         color = LedgerTextPrimary,
-                                                        fontWeight = FontWeight.Bold,
+                                                        fontWeight = FontWeight.Medium,
                                                         maxLines = 1,
                                                         overflow = TextOverflow.Ellipsis
                                                     )
@@ -552,7 +552,7 @@ fun AccountsScreen(
                                             }
                                             Text(
                                                 text = LedgerFormatters.formatSignedWhole(natureSection.subtotal, symbol),
-                                                style = TabularAmountStyle.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Bold),
+                                                style = TabularAmountStyle.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Medium),
                                                 color = if (natureSection.subtotal.roundToLong() < 0L) LedgerCoral else LedgerBlue,
                                                 maxLines = 1,
                                                 softWrap = false
@@ -657,7 +657,7 @@ fun AccountsScreen(
                                                     }
                                                     Text(
                                                         text = LedgerFormatters.formatSignedWhole(section.subtotal, symbol),
-                                                        style = TabularAmountStyle.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
+                                                        style = TabularAmountStyle.copy(fontSize = 14.sp, fontWeight = FontWeight.Normal),
                                                         color = if (section.subtotal.roundToLong() < 0L) LedgerCoral else LedgerBlue,
                                                         maxLines = 1,
                                                         softWrap = false
@@ -675,14 +675,10 @@ fun AccountsScreen(
                                             key = { it.account.id },
                                             contentType = { "ledger_item" }
                                         ) { item: AccountWithBalance ->
-                                            val accountSubtitle = remember(item.account.includeInNetWorth, item.account.note) {
-                                                buildString {
-                                                    if (!item.account.includeInNetWorth) append("Excl. Net Worth")
-                                                    if (!item.account.note.isNullOrBlank()) {
-                                                        if (isNotEmpty()) append(" • ")
-                                                        append(item.account.note)
-                                                    }
-                                                }.takeIf { it.isNotEmpty() }
+                                            val accountSubtitle = if (!item.account.includeInNetWorth) {
+                                                "Excl. Net Worth"
+                                            } else {
+                                                null
                                             }
 
                                             Column(modifier = Modifier.animateItem()) {
@@ -729,7 +725,7 @@ fun AccountsScreen(
                                                             Column {
                                                                 Text(
                                                                     text = item.account.name,
-                                                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                                                    style = MaterialTheme.typography.bodyMedium,
                                                                     color = LedgerTextSecondary,
                                                                     maxLines = 1,
                                                                     overflow = TextOverflow.Ellipsis
@@ -824,14 +820,14 @@ fun AccountsScreen(
             bundle = bundle,
             existing = null,
             onDismiss = { showAddLedgerDialog = false },
-            onSave = { groupId, name, initialBalance, nature, note, includeInNetWorth ->
+            onSave = { groupId, name, initialBalance, nature, includeInNetWorth ->
                 viewModel.saveAccount(
                     existingId = null,
                     groupId = groupId,
                     name = name,
                     initialBalance = initialBalance,
                     accountType = nature,
-                    note = note,
+                    note = null,
                     sortOrder = bundle.accounts.size.toLong(),
                     includeInNetWorth = includeInNetWorth
                 )
@@ -866,7 +862,7 @@ private fun TagSplitHeaderRow(
             text = "Group / Account",
             style = MaterialTheme.typography.labelMedium,
             color = LedgerTextSecondary,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
@@ -927,7 +923,7 @@ private fun HeaderAmountCell(
             text = title,
             style = MaterialTheme.typography.labelMedium,
             color = textColor,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Medium,
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Ellipsis,
@@ -1042,10 +1038,10 @@ private fun TagSplitDataRow(
                 Text(
                     text = label,
                     style = when (rowTier) {
-                        AccountRowTier.GRAND_TOTAL -> MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
-                        AccountRowTier.NATURE_HEADER -> MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold)
-                        AccountRowTier.ACCOUNT_GROUP -> MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium)
-                        AccountRowTier.LEDGER_ITEM -> MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium)
+                        AccountRowTier.GRAND_TOTAL -> MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+                        AccountRowTier.NATURE_HEADER -> MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium)
+                        AccountRowTier.ACCOUNT_GROUP -> MaterialTheme.typography.bodyMedium
+                        AccountRowTier.LEDGER_ITEM -> MaterialTheme.typography.bodySmall
                     },
                     color = when (rowTier) {
                         AccountRowTier.LEDGER_ITEM -> LedgerTextSecondary
@@ -1154,7 +1150,7 @@ private fun AmountSplitCell(
             text = text,
             style = TabularAmountStyle.copy(
                 fontSize = 12.sp,
-                fontWeight = if (isBold) FontWeight.Bold else FontWeight.Medium
+                fontWeight = if (isBold) FontWeight.Medium else FontWeight.Normal
             ),
             color = textColor,
             maxLines = 1,
@@ -1445,7 +1441,7 @@ fun AccountDetailScreen(
                 Text(
                     text = account.name,
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Medium,
                     color = LedgerTextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -1507,7 +1503,7 @@ fun AccountDetailScreen(
                 val heroBalance = if (hasActiveFilters) statementResult.closingCumulative else liveBalance
                 Text(
                     text = LedgerFormatters.formatSignedWhole(heroBalance, symbol),
-                    style = TabularAmountStyle.copy(fontSize = 26.sp, fontWeight = FontWeight.Bold),
+                    style = TabularAmountStyle.copy(fontSize = 26.sp, fontWeight = FontWeight.SemiBold),
                     color = if (heroBalance.roundToLong() < 0L) LedgerCoral else LedgerBlue,
                     maxLines = 1,
                     softWrap = false,
@@ -1559,7 +1555,7 @@ fun AccountDetailScreen(
                         Text(
                             text = "Tag Split (${tagSplits.size})",
                             style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Medium,
                             color = LedgerTextSecondary
                         )
                         val splitArrowRot by animateFloatAsState(
@@ -1608,7 +1604,7 @@ fun AccountDetailScreen(
                                         Text(
                                             text = tagName,
                                             style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.SemiBold,
+                                            fontWeight = FontWeight.Normal,
                                             color = if (selected) LedgerBlue else LedgerTextPrimary
                                         )
                                         Text(
@@ -1719,7 +1715,7 @@ fun AccountDetailScreen(
                         Text(
                             text = "Reset",
                             style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Medium,
                             color = LedgerCoral
                         )
                     }
@@ -1740,14 +1736,14 @@ fun AccountDetailScreen(
             Text(
                 text = "Statement (${statementResult.filteredCount})",
                 style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Medium,
                 color = LedgerTextSecondary,
                 modifier = Modifier.weight(1f)
             )
             Text(
                 text = "Value",
                 style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Medium,
                 color = LedgerTextSecondary,
                 textAlign = TextAlign.End,
                 modifier = Modifier.width(88.dp)
@@ -1756,7 +1752,7 @@ fun AccountDetailScreen(
             Text(
                 text = "Cumulative",
                 style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Medium,
                 color = LedgerTextSecondary,
                 textAlign = TextAlign.End,
                 modifier = Modifier.width(94.dp)
@@ -1789,7 +1785,7 @@ fun AccountDetailScreen(
                                 selectedTagKeys = emptySet()
                             }
                         ) {
-                            Text("Clear Filters", color = LedgerCoral, fontWeight = FontWeight.SemiBold)
+                            Text("Clear Filters", color = LedgerCoral, fontWeight = FontWeight.Medium)
                         }
                     }
                 }
@@ -1857,14 +1853,15 @@ fun AccountDetailScreen(
             bundle = bundle,
             existing = account,
             onDismiss = { showEditDialog = false },
-            onSave = { groupId, name, initialBalance, nature, note, includeInNetWorth ->
+            onSave = { groupId, name, initialBalance, nature, includeInNetWorth ->
                 viewModel.saveAccount(
                     existingId = account.id,
                     groupId = groupId,
                     name = name,
                     initialBalance = initialBalance,
                     accountType = nature,
-                    note = note,
+                    // The editor no longer shows notes; keep any note the ledger already has.
+                    note = account.note,
                     sortOrder = account.sortOrder,
                     includeInNetWorth = includeInNetWorth
                 )
@@ -1905,7 +1902,7 @@ private fun AccountMetricMini(
         Spacer(modifier = Modifier.height(2.dp))
         Text(
             text = value,
-            style = TabularAmountStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
+            style = TabularAmountStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium),
             color = valueColor,
             maxLines = 1,
             softWrap = false,
@@ -1935,7 +1932,7 @@ private fun AccountStatementDateHeader(
         ) {
             Text(
                 text = dayOfMonth,
-                style = TabularAmountStyle.copy(fontSize = 21.sp, fontWeight = FontWeight.Bold),
+                style = TabularAmountStyle.copy(fontSize = 19.sp, fontWeight = FontWeight.Medium),
                 color = LedgerTextPrimary
             )
             Spacer(modifier = Modifier.width(8.dp))
@@ -1946,7 +1943,7 @@ private fun AccountStatementDateHeader(
                 Text(
                     text = dayOfWeek,
                     style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Medium,
                     color = if (isSunday) Color.White else LedgerTextPrimary,
                     modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                 )
@@ -1955,7 +1952,7 @@ private fun AccountStatementDateHeader(
             Text(
                 text = monthYear,
                 style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
+                fontWeight = FontWeight.Normal,
                 color = LedgerTextSecondary,
                 modifier = Modifier.weight(1f)
             )
@@ -2002,7 +1999,6 @@ private fun AccountStatementTransactionRow(
                 Text(
                     text = entry.primaryTitle,
                     style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
                     color = LedgerTextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -2016,7 +2012,7 @@ private fun AccountStatementTransactionRow(
                         Text(
                             text = entry.sideTag,
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Normal,
                             color = LedgerBlue,
                             maxLines = 1,
                             modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
@@ -2039,7 +2035,7 @@ private fun AccountStatementTransactionRow(
         // Value column
         Text(
             text = formatSignedLedgerAmount(entry.signedDelta, symbol, showPlus = true),
-            style = TabularAmountStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
+            style = TabularAmountStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.Normal),
             color = valueColor,
             maxLines = 1,
             softWrap = false,
@@ -2057,7 +2053,7 @@ private fun AccountStatementTransactionRow(
         ) {
             Text(
                 text = LedgerFormatters.formatSignedWhole(entry.cumulativeBalance, symbol),
-                style = TabularAmountStyle.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Bold),
+                style = TabularAmountStyle.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Medium),
                 color = cumColor,
                 maxLines = 1,
                 softWrap = false,
@@ -2080,7 +2076,6 @@ fun AccountEditorDialog(
         name: String,
         initialBalance: Double,
         nature: AccountNature,
-        note: String?,
         includeInNetWorth: Boolean
     ) -> Unit,
     onDelete: (() -> Unit)? = null
@@ -2093,7 +2088,6 @@ fun AccountEditorDialog(
     var balanceText by remember(existing) {
         mutableStateOf(if (existing != null) existing.initialBalance.roundToLong().toString() else "0")
     }
-    var note by remember(existing) { mutableStateOf(existing?.note.orEmpty()) }
     var includeInNetWorth by remember(existing) { mutableStateOf(existing?.includeInNetWorth ?: true) }
     var groupMenuExpanded by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
@@ -2112,7 +2106,7 @@ fun AccountEditorDialog(
             Text(
                 text = if (existing == null) "New Ledger" else "Edit Ledger",
                 color = LedgerTextPrimary,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.Medium
             )
         },
         text = {
@@ -2179,7 +2173,7 @@ fun AccountEditorDialog(
                                             Text(
                                                 text = grp.name,
                                                 color = if (isChosen) LedgerCoral else LedgerTextPrimary,
-                                                fontWeight = if (isChosen) FontWeight.SemiBold else FontWeight.Normal
+                                                fontWeight = if (isChosen) FontWeight.Medium else FontWeight.Normal
                                             )
                                             Text(
                                                 text = parentName,
@@ -2261,14 +2255,6 @@ fun AccountEditorDialog(
                     }
                 }
 
-                OutlinedTextField(
-                    value = note,
-                    onValueChange = { note = it.take(300) },
-                    label = { Text("Note (optional)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
                 if (existing != null && onDelete != null) {
                     Spacer(modifier = Modifier.height(2.dp))
                     OutlinedButton(
@@ -2287,7 +2273,7 @@ fun AccountEditorDialog(
                             modifier = Modifier.size(17.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Delete Account", fontWeight = FontWeight.SemiBold)
+                        Text("Delete Account", fontWeight = FontWeight.Medium)
                     }
                 }
             }
@@ -2302,7 +2288,6 @@ fun AccountEditorDialog(
                             name,
                             bal,
                             nature,
-                            note.takeIf { it.isNotBlank() },
                             includeInNetWorth
                         )
                     }

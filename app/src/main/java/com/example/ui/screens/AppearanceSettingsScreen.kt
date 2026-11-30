@@ -273,7 +273,7 @@ private fun AppearanceLivePreviewCard(currencySymbol: String) {
                     text = "LIVE PREVIEW",
                     style = MaterialTheme.typography.labelSmall,
                     color = LedgerCoral,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
                 Surface(
                     shape = RoundedCornerShape(6.dp),
@@ -300,7 +300,7 @@ private fun AppearanceLivePreviewCard(currencySymbol: String) {
                     )
                     Text(
                         text = "${currencySymbol}85,000",
-                        style = TabularAmountStyle.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold),
+                        style = TabularAmountStyle.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium),
                         color = LedgerBlue
                     )
                 }
@@ -312,7 +312,7 @@ private fun AppearanceLivePreviewCard(currencySymbol: String) {
                     )
                     Text(
                         text = "${currencySymbol}12,450",
-                        style = TabularAmountStyle.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold),
+                        style = TabularAmountStyle.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium),
                         color = LedgerCoral
                     )
                 }
@@ -324,7 +324,7 @@ private fun AppearanceLivePreviewCard(currencySymbol: String) {
                     )
                     Text(
                         text = "${currencySymbol}72,550",
-                        style = TabularAmountStyle.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold),
+                        style = TabularAmountStyle.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium),
                         color = LedgerGreen
                     )
                 }
@@ -445,7 +445,7 @@ private fun ThemeModeCard(
             Text(
                 text = mode.label,
                 style = MaterialTheme.typography.labelLarge,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
                 color = if (selected) LedgerCoral else LedgerTextPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -506,14 +506,14 @@ private fun TextSizeCard(
                 Text(
                     text = "Aa",
                     fontSize = sampleSp,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     color = if (selected) LedgerBlue else LedgerTextPrimary
                 )
             }
             Text(
                 text = size.label,
                 style = MaterialTheme.typography.labelLarge,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
                 color = if (selected) LedgerBlue else LedgerTextPrimary,
                 maxLines = 1
             )
@@ -568,7 +568,7 @@ private fun TextFormatOptionCard(
                 Text(
                     text = format.label,
                     fontFamily = displayFont,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Medium,
                     fontSize = 15.sp,
                     color = if (selected) LedgerCoral else LedgerTextPrimary,
                     maxLines = 1,
@@ -588,7 +588,7 @@ private fun TextFormatOptionCard(
             Text(
                 text = "${currencySymbol}1,25,000",
                 fontFamily = bodyFont,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Normal,
                 fontSize = 13.5.sp,
                 color = LedgerTextPrimary,
                 maxLines = 1

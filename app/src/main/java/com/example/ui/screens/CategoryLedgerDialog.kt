@@ -111,7 +111,7 @@ fun CreateCategoryLedgerDialog(
             Text(
                 text = dialogTitle,
                 color = LedgerTextPrimary,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Medium,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
@@ -172,7 +172,7 @@ fun CreateCategoryLedgerDialog(
                                             text = label,
                                             style = MaterialTheme.typography.labelLarge,
                                             color = optText,
-                                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                                            fontWeight = if (active) FontWeight.Medium else FontWeight.Normal,
                                             maxLines = 1,
                                             softWrap = false
                                         )
@@ -269,7 +269,7 @@ fun CreateCategoryLedgerDialog(
                                                     Text(
                                                         text = cat.name,
                                                         color = if (isChosen) accentColor else LedgerTextPrimary,
-                                                        fontWeight = if (isChosen) FontWeight.SemiBold else FontWeight.Normal
+                                                        fontWeight = if (isChosen) FontWeight.Medium else FontWeight.Normal
                                                     )
                                                     if (cat.subcategories.isNotEmpty()) {
                                                         Text(
@@ -339,7 +339,7 @@ fun CreateCategoryLedgerDialog(
                                 text = lastPreviewLabel,
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = accentColor,
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Medium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -364,7 +364,7 @@ fun CreateCategoryLedgerDialog(
                 ),
                 modifier = Modifier.testTag("create_category_ledger_save_button")
             ) {
-                Text("Create Ledger", fontWeight = FontWeight.SemiBold)
+                Text("Create Ledger", fontWeight = FontWeight.Medium)
             }
         },
         dismissButton = {

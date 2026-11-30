@@ -603,7 +603,7 @@ private fun DetailDateColumnHeader(
                 text = leftHeaderLabel,
                 style = MaterialTheme.typography.labelSmall,
                 color = LedgerTextSecondary,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
@@ -615,7 +615,7 @@ private fun DetailDateColumnHeader(
                     text = "Value",
                     style = MaterialTheme.typography.labelSmall,
                     color = LedgerTextSecondary,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Medium,
                     textAlign = TextAlign.End,
                     maxLines = 1,
                     modifier = Modifier.width(valueColWidth)
@@ -629,7 +629,7 @@ private fun DetailDateColumnHeader(
                     text = "Accumulated",
                     style = MaterialTheme.typography.labelSmall,
                     color = LedgerTextSecondary,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Medium,
                     textAlign = TextAlign.End,
                     maxLines = 1,
                     modifier = Modifier.width(accColWidth)
@@ -665,8 +665,8 @@ private fun DetailDateGroupHeader(
             Text(
                 text = dayNum,
                 style = MaterialTheme.typography.titleLarge.copy(
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 17.sp
                 ),
                 color = LedgerTextPrimary,
                 maxLines = 1,
@@ -683,7 +683,7 @@ private fun DetailDateGroupHeader(
                     text = weekday,
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                     color = Color.White,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     softWrap = false
                 )
@@ -796,9 +796,9 @@ private fun DetailTransactionRow(
                 if (showNote1) {
                     Text(
                         text = tx.note.trim(),
-                        style = MaterialTheme.typography.titleSmall.copy(
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Normal,
                             lineHeight = 19.sp
                         ),
                         color = LedgerTextPrimary,
@@ -811,11 +811,11 @@ private fun DetailTransactionRow(
                     Text(
                         text = tx.note2.trim(),
                         style = if (showNote1) {
-                            MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp)
+                            MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp)
                         } else {
-                            MaterialTheme.typography.titleSmall.copy(
+                            MaterialTheme.typography.bodyMedium.copy(
                                 fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Normal,
                                 lineHeight = 18.sp
                             )
                         },
@@ -844,7 +844,7 @@ private fun DetailTransactionRow(
                                 Text(
                                     text = typeLabel,
                                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
-                                    fontWeight = FontWeight.SemiBold,
+                                    fontWeight = FontWeight.Normal,
                                     color = typeAccent,
                                     maxLines = 1,
                                     softWrap = false
@@ -866,7 +866,7 @@ private fun DetailTransactionRow(
                                 Text(
                                     text = row.tagDisplayName,
                                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Medium,
                                     color = if (row.isUntagged) LedgerTextSecondary else LedgerAmber,
                                     maxLines = 1,
                                     softWrap = false
@@ -931,7 +931,7 @@ private fun DetailTransactionRow(
                     } else {
                         LedgerFormatters.formatSignedLakhs(row.signedDelta, symbol, showPlus = true)
                     },
-                    style = TabularAmountStyle.copy(fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold),
+                    style = TabularAmountStyle.copy(fontSize = 13.5.sp, fontWeight = FontWeight.Normal),
                     color = deltaColor,
                     textAlign = TextAlign.End,
                     maxLines = 1,
@@ -963,7 +963,7 @@ private fun DetailTransactionRow(
             ) {
                 Text(
                     text = LedgerFormatters.formatSignedLakhs(row.accumulatedBalance, symbol, showPlus = false),
-                    style = TabularAmountStyle.copy(fontSize = 13.5.sp, fontWeight = FontWeight.Bold),
+                    style = TabularAmountStyle.copy(fontSize = 13.5.sp, fontWeight = FontWeight.Medium),
                     color = accColor,
                     textAlign = TextAlign.End,
                     maxLines = 1,

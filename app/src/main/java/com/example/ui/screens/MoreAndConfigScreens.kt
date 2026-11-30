@@ -806,7 +806,7 @@ private fun AccountsSettingScreen(
             Text(
                 text = "Main Group → Sub Group → Ledger",
                 style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Medium,
                 color = LedgerTextSecondary
             )
             Text(
@@ -873,7 +873,7 @@ private fun AccountsSettingScreen(
                                 Text(
                                     text = mg.name,
                                     style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Medium,
                                     color = LedgerTextPrimary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -981,7 +981,7 @@ private fun AccountsSettingScreen(
                                             Text(
                                                 text = sub.name,
                                                 style = MaterialTheme.typography.bodyMedium,
-                                                fontWeight = FontWeight.SemiBold,
+                                                fontWeight = FontWeight.Medium,
                                                 color = LedgerTextPrimary,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
@@ -1223,14 +1223,14 @@ private fun AccountsSettingScreen(
             bundle = bundle,
             existing = editingAccount,
             onDismiss = { showLedgerDialog = false },
-            onSave = { groupId, name, initialBalance, nature, note, includeInNetWorth ->
+            onSave = { groupId, name, initialBalance, nature, includeInNetWorth ->
                 viewModel.saveAccount(
                     existingId = editingAccount?.id,
                     groupId = groupId,
                     name = name,
                     initialBalance = initialBalance,
                     accountType = nature,
-                    note = note,
+                    note = null,
                     sortOrder = editingAccount?.sortOrder ?: bundle.accounts.size.toLong(),
                     includeInNetWorth = includeInNetWorth
                 )
@@ -1437,7 +1437,7 @@ private fun CategorySettingScreen(
                     Text(
                         text = "Create $typeWord Ledger",
                         style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.Medium
                     )
                 }
             }
@@ -1502,7 +1502,7 @@ private fun CategorySettingScreen(
                             Text(
                                 text = cat.name,
                                 style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Medium,
                                 color = LedgerTextPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -1614,7 +1614,7 @@ private fun CategorySettingScreen(
                                                 text = "Post",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = accentColor,
-                                                fontWeight = FontWeight.SemiBold,
+                                                fontWeight = FontWeight.Medium,
                                                 maxLines = 1,
                                                 softWrap = false
                                             )
@@ -1659,7 +1659,7 @@ private fun CategorySettingScreen(
                                     text = "Add $typeWord Ledger under ${cat.name}",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = accentColor,
-                                    fontWeight = FontWeight.SemiBold,
+                                    fontWeight = FontWeight.Medium,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -1881,7 +1881,7 @@ private fun TagSettingScreen(
                         }
                         Text(
                             text = LedgerFormatters.formatSignedWhole(net, symbol),
-                            style = TabularAmountStyle.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
+                            style = TabularAmountStyle.copy(fontSize = 14.sp, fontWeight = FontWeight.Normal),
                             color = netColor,
                             maxLines = 1,
                             softWrap = false,
@@ -1920,7 +1920,7 @@ private fun TagSettingScreen(
                 Text(
                     text = "Rename Tagging",
                     color = LedgerTextPrimary,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.Medium
                 )
             },
             text = {
@@ -1963,7 +1963,7 @@ private fun TagSettingScreen(
                     ),
                     modifier = Modifier.testTag("rename_tag_save_button")
                 ) {
-                    Text("Rename", fontWeight = FontWeight.SemiBold)
+                    Text("Rename", fontWeight = FontWeight.Medium)
                 }
             },
             dismissButton = {
@@ -2049,7 +2049,7 @@ private fun RepeatSettingScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Create Recurring Entry", fontWeight = FontWeight.SemiBold)
+                            Text("Create Recurring Entry", fontWeight = FontWeight.Medium)
                         }
                     }
                 }
@@ -2071,7 +2071,7 @@ private fun RepeatSettingScreen(
                                 Text(
                                     text = tx.repeatLabel(),
                                     style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
+                                    fontWeight = FontWeight.Medium,
                                     color = LedgerCoral
                                 )
                                 Text(

@@ -76,7 +76,7 @@ fun AccountStructureAddChooserDialog(
             Text(
                 text = "Add to Accounts",
                 color = LedgerTextPrimary,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.Medium
             )
         },
         text = {
@@ -143,7 +143,7 @@ fun MainGroupEditorDialog(
             Text(
                 text = if (existing == null) "New Group" else "Edit Group",
                 color = LedgerTextPrimary,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.Medium
             )
         },
         text = {
@@ -169,7 +169,7 @@ fun MainGroupEditorDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = LedgerCoral),
                 modifier = Modifier.testTag("main_group_save_button")
             ) {
-                Text("Save", fontWeight = FontWeight.SemiBold)
+                Text("Save", fontWeight = FontWeight.Medium)
             }
         },
         dismissButton = {
@@ -212,7 +212,7 @@ fun SubGroupEditorDialog(
             Text(
                 text = if (existing == null) "New Sub Group" else "Edit Sub Group",
                 color = LedgerTextPrimary,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.Medium
             )
         },
         text = {
@@ -274,7 +274,7 @@ fun SubGroupEditorDialog(
                                         Text(
                                             text = mg.name,
                                             color = if (isChosen) LedgerCoral else LedgerTextPrimary,
-                                            fontWeight = if (isChosen) FontWeight.SemiBold else FontWeight.Normal
+                                            fontWeight = if (isChosen) FontWeight.Medium else FontWeight.Normal
                                         )
                                     },
                                     onClick = {
@@ -300,7 +300,7 @@ fun SubGroupEditorDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = LedgerCoral),
                 modifier = Modifier.testTag("sub_group_save_button")
             ) {
-                Text("Save", fontWeight = FontWeight.SemiBold)
+                Text("Save", fontWeight = FontWeight.Medium)
             }
         },
         dismissButton = {
@@ -356,7 +356,7 @@ private fun AccountHierarchyCreateOptionRow(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Medium,
                     color = LedgerTextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis

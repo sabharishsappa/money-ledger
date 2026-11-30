@@ -466,7 +466,7 @@ fun AppLockSettingsScreen(
                                     Text(
                                         text = "4-Digit PIN Lock",
                                         style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold,
+                                        fontWeight = FontWeight.Medium,
                                         color = LedgerTextPrimary
                                     )
                                     Text(
@@ -673,7 +673,7 @@ fun AppLockSettingsScreen(
                 Text(
                     text = "Auto-Lock Timing",
                     color = LedgerTextPrimary,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.Medium
                 )
             },
             text = {
@@ -699,7 +699,7 @@ fun AppLockSettingsScreen(
                                 text = label,
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = if (selected) LedgerCoral else LedgerTextPrimary,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                                fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal
                             )
                             if (selected) {
                                 Icon(
@@ -1014,7 +1014,7 @@ private fun PinPadScaffold(
                     text = title,
                     style = MaterialTheme.typography.headlineSmall.copy(
                         fontSize = if (isCompact) 22.sp else 26.sp,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.SemiBold
                     ),
                     color = LedgerTextPrimary,
                     textAlign = TextAlign.Center
@@ -1281,7 +1281,7 @@ private fun AppLockOptionRow(
             Text(
                 text = trailingValue,
                 style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Medium,
                 color = LedgerCoral,
                 maxLines = 1,
                 softWrap = false

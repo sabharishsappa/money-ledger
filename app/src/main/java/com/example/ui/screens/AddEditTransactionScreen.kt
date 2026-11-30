@@ -765,7 +765,7 @@ fun AddEditTransactionScreen(
                         Text(
                             text = "Draft",
                             style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Medium,
                             color = LedgerAmber,
                             maxLines = 1,
                             softWrap = false,
@@ -899,7 +899,7 @@ fun AddEditTransactionScreen(
                                 text = label,
                                 style = MaterialTheme.typography.titleSmall,
                                 color = textColor,
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
                                 maxLines = 1,
                                 softWrap = false,
                                 overflow = TextOverflow.Ellipsis
@@ -1657,7 +1657,7 @@ fun AddEditTransactionScreen(
                         },
                         textStyle = MaterialTheme.typography.bodyLarge.copy(
                             color = LedgerTextPrimary,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.Medium
                         ),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         visualTransformation = IndianNumberVisualTransformation,
@@ -1933,7 +1933,7 @@ fun AddEditTransactionScreen(
                     Text(
                         text = "Save",
                         style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Ellipsis
@@ -1961,7 +1961,7 @@ fun AddEditTransactionScreen(
                         Text(
                             text = "Copy",
                             style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Medium,
                             maxLines = 1,
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis
@@ -1990,7 +1990,7 @@ fun AddEditTransactionScreen(
                         Text(
                             text = "Delete",
                             style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Medium,
                             maxLines = 1,
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis
@@ -2070,7 +2070,7 @@ fun AddEditTransactionScreen(
                                         text = "Ledger",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = accentColor,
-                                        fontWeight = FontWeight.SemiBold
+                                        fontWeight = FontWeight.Medium
                                     )
                                 }
                             }
@@ -2126,7 +2126,7 @@ fun AddEditTransactionScreen(
                                                 text = sec.group.name,
                                                 style = MaterialTheme.typography.bodyMedium,
                                                 color = if (isCurrentGroup) LedgerTextPrimary else LedgerTextSecondary,
-                                                fontWeight = if (isCurrentGroup) FontWeight.SemiBold else FontWeight.Normal,
+                                                fontWeight = if (isCurrentGroup) FontWeight.Medium else FontWeight.Normal,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                                 modifier = Modifier.weight(1f)
@@ -2179,7 +2179,7 @@ fun AddEditTransactionScreen(
                                                 text = item.account.name,
                                                 style = MaterialTheme.typography.bodyMedium,
                                                 color = if (isSelected) accentColor else LedgerTextPrimary,
-                                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                                fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
@@ -2321,7 +2321,7 @@ fun AddEditTransactionScreen(
                                                         text = "Add Ledger",
                                                         style = MaterialTheme.typography.labelMedium,
                                                         color = accentColor,
-                                                        fontWeight = FontWeight.SemiBold
+                                                        fontWeight = FontWeight.Medium
                                                     )
                                                 }
                                             }
@@ -2374,7 +2374,7 @@ fun AddEditTransactionScreen(
                 Text(
                     text = "Copy Entry",
                     color = LedgerTextPrimary,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.Medium
                 )
             },
             text = {
@@ -2445,7 +2445,7 @@ fun AddEditTransactionScreen(
                     },
                     enabled = copyDatePickerState.selectedDateMillis != null,
                     modifier = Modifier.testTag("tx_copy_date_confirm_button")
-                ) { Text("Open Draft", color = LedgerCoral, fontWeight = FontWeight.SemiBold) }
+                ) { Text("Open Draft", color = LedgerCoral, fontWeight = FontWeight.Medium) }
             },
             dismissButton = {
                 TextButton(
@@ -2502,7 +2502,7 @@ fun AddEditTransactionScreen(
                 Text(
                     text = "Repeat / Installment",
                     color = LedgerTextPrimary,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.Medium
                 )
             },
             text = {
@@ -2534,7 +2534,7 @@ fun AddEditTransactionScreen(
                                     text = freq.label,
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = if (isSelected) accentColor else LedgerTextPrimary,
-                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
+                                    fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal
                                 )
                                 Text(
                                     text = when {
@@ -2553,7 +2553,7 @@ fun AddEditTransactionScreen(
                                     text = "Selected",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = accentColor,
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.Medium
                                 )
                             }
                         }
@@ -2576,7 +2576,7 @@ fun AddEditTransactionScreen(
                                         text = "Select Day of Month (${RepeatFrequency.ordinalDay(draftDay)})",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = LedgerTextPrimary,
-                                        fontWeight = FontWeight.SemiBold
+                                        fontWeight = FontWeight.Medium
                                     )
                                     FlowRow(
                                         horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -2602,7 +2602,7 @@ fun AddEditTransactionScreen(
                                                         text = day.toString(),
                                                         style = MaterialTheme.typography.labelSmall,
                                                         color = if (daySelected) saveButtonTextColor else LedgerTextPrimary,
-                                                        fontWeight = if (daySelected) FontWeight.Bold else FontWeight.Normal
+                                                        fontWeight = if (daySelected) FontWeight.Medium else FontWeight.Normal
                                                     )
                                                 }
                                             }
@@ -2635,7 +2635,7 @@ fun AddEditTransactionScreen(
                                         text = "Repeat Every",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = LedgerTextPrimary,
-                                        fontWeight = FontWeight.SemiBold
+                                        fontWeight = FontWeight.Medium
                                     )
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
@@ -2659,7 +2659,7 @@ fun AddEditTransactionScreen(
                                                     text = "−",
                                                     style = MaterialTheme.typography.titleMedium,
                                                     color = LedgerTextPrimary,
-                                                    fontWeight = FontWeight.Bold
+                                                    fontWeight = FontWeight.Medium
                                                 )
                                             }
                                         }
@@ -2674,7 +2674,7 @@ fun AddEditTransactionScreen(
                                             placeholder = { Text("e.g. 2", color = LedgerTextMuted) },
                                             textStyle = MaterialTheme.typography.titleMedium.copy(
                                                 color = LedgerTextPrimary,
-                                                fontWeight = FontWeight.SemiBold,
+                                                fontWeight = FontWeight.Medium,
                                                 textAlign = TextAlign.Center
                                             ),
                                             modifier = Modifier
@@ -2698,7 +2698,7 @@ fun AddEditTransactionScreen(
                                                     text = "+",
                                                     style = MaterialTheme.typography.titleMedium,
                                                     color = LedgerTextPrimary,
-                                                    fontWeight = FontWeight.Bold
+                                                    fontWeight = FontWeight.Medium
                                                 )
                                             }
                                         }
@@ -2737,7 +2737,7 @@ fun AddEditTransactionScreen(
                                                         text = unit.label,
                                                         style = MaterialTheme.typography.labelMedium,
                                                         color = if (unitSelected) saveButtonTextColor else LedgerTextPrimary,
-                                                        fontWeight = if (unitSelected) FontWeight.Bold else FontWeight.Medium,
+                                                        fontWeight = if (unitSelected) FontWeight.Medium else FontWeight.Normal,
                                                         maxLines = 1,
                                                         softWrap = false
                                                     )
@@ -2768,7 +2768,7 @@ fun AddEditTransactionScreen(
                             ),
                             modifier = Modifier.testTag("repeat_apply_specific_day_button")
                         ) {
-                            Text("Set ${RepeatFrequency.ordinalDay(draftDay)}", fontWeight = FontWeight.SemiBold)
+                            Text("Set ${RepeatFrequency.ordinalDay(draftDay)}", fontWeight = FontWeight.Medium)
                         }
                     }
                     RepeatFrequency.CUSTOM -> {
@@ -2790,7 +2790,7 @@ fun AddEditTransactionScreen(
                         ) {
                             Text(
                                 text = if (parsedCustomCount > 0) "Set $customPreviewLabel" else "Apply Custom",
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.Medium
                             )
                         }
                     }
@@ -2848,7 +2848,7 @@ fun AddEditTransactionScreen(
                     ),
                     modifier = Modifier.testTag("tx_delete_confirm_button")
                 ) {
-                    Text(if (isDraftCopy) "Discard" else "Delete", fontWeight = FontWeight.SemiBold)
+                    Text(if (isDraftCopy) "Discard" else "Delete", fontWeight = FontWeight.Medium)
                 }
             },
             dismissButton = {
@@ -2932,7 +2932,7 @@ private fun CopyDateOptionRow(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Medium,
                     color = LedgerTextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -3093,7 +3093,7 @@ private fun InlineCompactTagBox(
                 onValueChange = onValueChange,
                 textStyle = MaterialTheme.typography.labelLarge.copy(
                     color = if (hasValue || isFocused) accentColor else LedgerTextPrimary,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Medium,
                     fontSize = 13.sp,
                     textAlign = TextAlign.Center
                 ),
@@ -3227,7 +3227,7 @@ private fun AccountSuggestionList(
                                     text = item.accountName,
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = if (isSelected) accentColor else LedgerTextPrimary,
-                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                    fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -3266,7 +3266,7 @@ private fun AccountSuggestionList(
                     text = "Browse all accounts by group",
                     style = MaterialTheme.typography.labelMedium,
                     color = accentColor,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.Medium
                 )
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
@@ -3347,7 +3347,7 @@ private fun CategorySuggestionList(
                                 text = item.displayLabel,
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = if (isSelected) accentColor else LedgerTextPrimary,
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f)
@@ -3385,7 +3385,7 @@ private fun CategorySuggestionList(
                         },
                         style = MaterialTheme.typography.labelMedium,
                         color = accentColor,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -3406,7 +3406,7 @@ private fun CategorySuggestionList(
                     text = "Browse all categories & ledgers",
                     style = MaterialTheme.typography.labelMedium,
                     color = LedgerTextSecondary,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.Medium
                 )
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
@@ -3468,7 +3468,7 @@ private fun TextSuggestionList(
                             MaterialTheme.typography.bodyMedium
                         },
                         color = if (isExact) accentColor else LedgerTextPrimary,
-                        fontWeight = if (isExact || compactMode) FontWeight.SemiBold else FontWeight.Medium,
+                        fontWeight = if (isExact || compactMode) FontWeight.Medium else FontWeight.Normal,
                         textAlign = if (compactMode) TextAlign.Center else TextAlign.Start,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,

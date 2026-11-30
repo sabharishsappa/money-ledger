@@ -147,7 +147,7 @@ fun StatsScreen(
                 text = viewModel.statsPeriodHeaderLabel(filter, bundle.settings),
                 style = MaterialTheme.typography.titleMedium,
                 color = LedgerTextPrimary,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis,
@@ -365,7 +365,7 @@ fun StatsScreen(
                                     ) {
                                         Text(
                                             text = "${slice.percentage.roundToInt()}%",
-                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
                                             color = Color.Black.copy(alpha = 0.85f),
                                             maxLines = 1,
                                             softWrap = false
@@ -375,7 +375,7 @@ fun StatsScreen(
                                     Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
                                         Text(
                                             text = slice.categoryName,
-                                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                            style = MaterialTheme.typography.bodyMedium,
                                             color = LedgerTextPrimary,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -490,7 +490,7 @@ private fun StatsTypeTab(
             text = label,
             style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.sp),
             color = textColor,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Ellipsis,

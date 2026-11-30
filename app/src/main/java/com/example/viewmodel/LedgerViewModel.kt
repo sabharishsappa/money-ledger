@@ -1622,7 +1622,7 @@ class LedgerViewModel(
                                 name = item.ledgerName,
                                 initialBalance = item.openingBalance,
                                 accountType = nature,
-                                note = item.note,
+                                note = null,
                                 sortOrder = nextAccountSort++,
                                 includeInNetWorth = item.includeInNetWorth
                             ).getOrThrow()

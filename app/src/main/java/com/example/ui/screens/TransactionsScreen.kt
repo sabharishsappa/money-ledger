@@ -205,7 +205,7 @@ fun TransactionsScreen(
                         text = labelText,
                         style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp),
                         color = if (filter.txDateRangeActive) LedgerTextMuted else LedgerTextPrimary,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Ellipsis,
@@ -354,7 +354,7 @@ fun TransactionsScreen(
                             Text(
                                 text = typeLabel,
                                 style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp),
-                                fontWeight = if (typeActive) FontWeight.SemiBold else FontWeight.Medium,
+                                fontWeight = if (typeActive) FontWeight.Medium else FontWeight.Normal,
                                 color = if (typeActive) typeAccent else LedgerTextPrimary,
                                 maxLines = 1,
                                 softWrap = false,
@@ -393,7 +393,7 @@ fun TransactionsScreen(
                                 Text(
                                     text = "All Types",
                                     color = if (!typeActive) LedgerCoral else LedgerTextPrimary,
-                                    fontWeight = if (!typeActive) FontWeight.SemiBold else FontWeight.Normal
+                                    fontWeight = if (!typeActive) FontWeight.Medium else FontWeight.Normal
                                 )
                             },
                             trailingIcon = if (!typeActive) {
@@ -438,7 +438,7 @@ fun TransactionsScreen(
                                         Text(
                                             text = label,
                                             color = if (checked) accent else LedgerTextPrimary,
-                                            fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Normal
+                                            fontWeight = if (checked) FontWeight.Medium else FontWeight.Normal
                                         )
                                     }
                                 },
@@ -452,7 +452,7 @@ fun TransactionsScreen(
                                 Text(
                                     text = "Done",
                                     color = LedgerCoral,
-                                    fontWeight = FontWeight.SemiBold,
+                                    fontWeight = FontWeight.Medium,
                                     textAlign = TextAlign.End,
                                     modifier = Modifier.fillMaxWidth()
                                 )
@@ -493,7 +493,7 @@ fun TransactionsScreen(
                         Text(
                             text = if (filter.txDateRangeActive) activeDateRangeLabel else "Date Range",
                             style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp),
-                            fontWeight = if (filter.txDateRangeActive) FontWeight.SemiBold else FontWeight.Medium,
+                            fontWeight = if (filter.txDateRangeActive) FontWeight.Medium else FontWeight.Normal,
                             color = if (filter.txDateRangeActive) LedgerCoral else LedgerTextPrimary,
                             maxLines = 1,
                             softWrap = false,
@@ -554,7 +554,7 @@ fun TransactionsScreen(
                             Text(
                                 text = filter.selectedTagFilter ?: "Taggings",
                                 style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp),
-                                fontWeight = if (tagActive) FontWeight.SemiBold else FontWeight.Medium,
+                                fontWeight = if (tagActive) FontWeight.Medium else FontWeight.Normal,
                                 color = if (tagActive) LedgerCoral else LedgerTextPrimary,
                                 maxLines = 1,
                                 softWrap = false,
@@ -593,7 +593,7 @@ fun TransactionsScreen(
                                 Text(
                                     text = "All Taggings",
                                     color = if (filter.selectedTagFilter == null) LedgerCoral else LedgerTextPrimary,
-                                    fontWeight = if (filter.selectedTagFilter == null) FontWeight.SemiBold else FontWeight.Normal
+                                    fontWeight = if (filter.selectedTagFilter == null) FontWeight.Medium else FontWeight.Normal
                                 )
                             },
                             trailingIcon = if (filter.selectedTagFilter == null) {
@@ -631,7 +631,7 @@ fun TransactionsScreen(
                                         Text(
                                             text = tagging,
                                             color = if (selected) LedgerCoral else LedgerTextPrimary,
-                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                                            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal
                                         )
                                     },
                                     trailingIcon = if (selected) {
@@ -854,7 +854,7 @@ private fun DailyTransactionsList(
                         onClick = onResetFilters,
                         modifier = Modifier.testTag("empty_clear_date_range_button")
                     ) {
-                        Text("Reset Filters", color = LedgerCoral, fontWeight = FontWeight.SemiBold)
+                        Text("Reset Filters", color = LedgerCoral, fontWeight = FontWeight.Medium)
                     }
                 }
             }
@@ -926,8 +926,8 @@ private fun DayGroupHeader(
             Text(
                 text = dayNum,
                 style = MaterialTheme.typography.titleLarge.copy(
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 17.sp
                 ),
                 color = LedgerTextPrimary,
                 maxLines = 1,
@@ -944,7 +944,7 @@ private fun DayGroupHeader(
                     text = weekday,
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                     color = Color.White,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     softWrap = false
                 )
@@ -1089,7 +1089,7 @@ fun TransactionRowItem(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 text = tx.note.trim(),
-                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                style = MaterialTheme.typography.bodyMedium,
                                 color = LedgerTextPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -1114,7 +1114,7 @@ fun TransactionRowItem(
                                 style = if (showNote1) {
                                     MaterialTheme.typography.labelSmall
                                 } else {
-                                    MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
+                                    MaterialTheme.typography.bodyMedium
                                 },
                                 color = if (showNote1) LedgerTextSecondary else LedgerTextPrimary,
                                 maxLines = 1,

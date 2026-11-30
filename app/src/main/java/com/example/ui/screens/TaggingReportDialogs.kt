@@ -201,7 +201,7 @@ internal fun ReportFilterPill(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
-                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                fontWeight = if (active) FontWeight.Medium else FontWeight.Normal,
                 color = if (active) accentColor else LedgerTextPrimary,
                 maxLines = 1,
                 softWrap = false,
@@ -243,7 +243,7 @@ internal fun DateRangeFilterDialog(
             Text(
                 text = "Filter by Date",
                 color = LedgerTextPrimary,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.Medium
             )
         },
         text = {
@@ -276,7 +276,7 @@ internal fun DateRangeFilterDialog(
                                 Text(
                                     text = preset.label,
                                     style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                                    fontWeight = if (active) FontWeight.Medium else FontWeight.Normal,
                                     color = if (active) LedgerCoral else LedgerTextPrimary
                                 )
                             }
@@ -418,7 +418,7 @@ private fun DatePickerFieldRow(
                 Text(
                     text = value,
                     style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Medium,
                     color = LedgerTextPrimary
                 )
                 Icon(
@@ -455,7 +455,7 @@ internal fun TagMultiSelectFilterDialog(
                 Text(
                     text = "Filter by Tag",
                     color = LedgerTextPrimary,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.Medium
                 )
                 if (draftKeys.isNotEmpty()) {
                     TextButton(
@@ -521,7 +521,7 @@ internal fun TagMultiSelectFilterDialog(
                             Text(
                                 text = tag,
                                 style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Normal,
+                                fontWeight = if (checked) FontWeight.Medium else FontWeight.Normal,
                                 color = LedgerTextPrimary,
                                 modifier = Modifier.weight(1f),
                                 maxLines = 1,
@@ -623,7 +623,7 @@ internal fun FieldSelectionDialog(
                 Text(
                     text = "Fields to Show",
                     color = LedgerTextPrimary,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.Medium
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     if (draftFields.size < TransactionDetailField.entries.size) {
@@ -702,7 +702,7 @@ internal fun FieldSelectionDialog(
                             Text(
                                 text = field.label,
                                 style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Normal,
+                                fontWeight = if (checked) FontWeight.Medium else FontWeight.Normal,
                                 color = LedgerTextPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -760,7 +760,7 @@ internal fun MainTransactionFieldsDialog(
                 Text(
                     text = "Fields to View",
                     color = LedgerTextPrimary,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.Medium
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     if (draftFields.size < MainTransactionField.entries.size) {
@@ -839,7 +839,7 @@ internal fun MainTransactionFieldsDialog(
                             Text(
                                 text = field.label,
                                 style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Normal,
+                                fontWeight = if (checked) FontWeight.Medium else FontWeight.Normal,
                                 color = LedgerTextPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis

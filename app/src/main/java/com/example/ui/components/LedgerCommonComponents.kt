@@ -44,7 +44,7 @@ fun ConfirmDestructiveDialog(
             Text(
                 text = title,
                 color = LedgerTextPrimary,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.Medium
             )
         },
         text = {
@@ -63,7 +63,7 @@ fun ConfirmDestructiveDialog(
                 ),
                 modifier = Modifier.testTag(confirmTestTag)
             ) {
-                Text(confirmLabel, fontWeight = FontWeight.SemiBold)
+                Text(confirmLabel, fontWeight = FontWeight.Medium)
             }
         },
         dismissButton = {
