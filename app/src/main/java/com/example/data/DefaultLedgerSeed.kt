@@ -128,10 +128,28 @@ object DefaultLedgerSeed {
     }
 
     /**
-     * Sample/test transaction entries have been removed so new users start with a clean ledger.
+     * Sample transaction entry: Bank -> Cash transfer with Tag H on the From account,
+     * placed within the recent one month (today).
      */
-    @Suppress("UNUSED_PARAMETER")
     fun buildSampleTransactions(
         todayEpochDay: Long = LedgerFormatters.todayEpochDay()
-    ): List<SampleTransactionTemplate> = emptyList()
+    ): List<SampleTransactionTemplate> = listOf(
+        SampleTransactionTemplate(
+            id = "tx_sample_transfer_bank_to_cash_h",
+            type = TransactionType.TRANSFER,
+            amount = 5000.0,
+            feeAmount = 0.0,
+            epochDay = todayEpochDay,
+            timestampMillis = dayMillis(todayEpochDay, 10),
+            accountId = "acc_bank_main",
+            toAccountId = "acc_cash_main",
+            categoryId = null,
+            subcategory = null,
+            note = "Cash Withdrawal",
+            note2 = "Bank to Cash",
+            tagging = "H",
+            toTagging = null,
+            description = "Sample transfer from HDFC Savings to Wallet Cash (Tag H on From account)"
+        )
+    )
 }

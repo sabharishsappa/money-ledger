@@ -81,8 +81,8 @@ internal enum class TransactionDetailField(
     CATEGORY("Category", "Category and subcategory", true),
     TAG("Tag", "Account or category tag", true),
     DESCRIPTION("Description", "Additional description notes", true),
-    VALUE("Value", "Signed transaction amount", false),
-    ACCUMULATED("Accumulated", "Running balance column", false)
+    VALUE("Value", "Full signed transaction amount", false),
+    ACCUMULATED("Accumulated", "Running cumulative balance (in L)", false)
 }
 
 internal val DEFAULT_TRANSACTION_DETAIL_FIELDS: Set<TransactionDetailField> = setOf(

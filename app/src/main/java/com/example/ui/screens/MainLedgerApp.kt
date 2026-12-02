@@ -134,6 +134,8 @@ import com.example.ui.theme.LedgerTextPrimary
 import com.example.ui.theme.LedgerTextSecondary
 import com.example.ui.theme.pressScale
 import com.example.util.AppLockManager
+import com.example.util.IncomeExpenseExcelUtil
+import com.example.util.IncomeExpenseUploadPreview
 import com.example.util.LedgerExcelExporter
 import com.example.util.LedgerExcelImporter
 import com.example.util.LedgerImportPreview
@@ -238,6 +240,13 @@ private fun LocalLedgerShell(
     var pendingLedgerUploadBundle by remember { mutableStateOf<LedgerDataBundle?>(null) }
     var ledgerUploadPreviewState by remember { mutableStateOf<Pair<LedgerDataBundle, LedgerMasterUploadPreview>?>(null) }
     var isUploadingLedgers by remember { mutableStateOf(false) }
+
+    var incomeExpenseUploadDialogBundle by remember { mutableStateOf<LedgerDataBundle?>(null) }
+    var pendingIncomeExpenseTemplateBundle by remember { mutableStateOf<LedgerDataBundle?>(null) }
+    var pendingIncomeExpenseUploadBundle by remember { mutableStateOf<LedgerDataBundle?>(null) }
+    var incomeExpenseUploadPreviewState by remember { mutableStateOf<Pair<LedgerDataBundle, IncomeExpenseUploadPreview>?>(null) }
+    var isUploadingIncomeExpense by remember { mutableStateOf(false) }
+
     var createCategoryLedgerDialogState by remember { mutableStateOf<Pair<CategoryType, String?>?>(null) }
 
     val createExcelLauncher = rememberLauncherForActivityResult(
@@ -347,6 +356,53 @@ private fun LocalLedgerShell(
                 }.onFailure { err ->
                     snackbarHostState.showSnackbar(
                         err.localizedMessage ?: "Could not parse the selected ledgers file"
+                    )
+                }
+            }
+        }
+    }
+
+    val createIncomeExpenseTemplateLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument(LedgerExcelExporter.XLSX_MIME_TYPE)
+    ) { uri ->
+        val targetBundle = pendingIncomeExpenseTemplateBundle
+        pendingIncomeExpenseTemplateBundle = null
+        if (uri != null && targetBundle != null) {
+            scope.launch {
+                val ok = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openOutputStream(uri)?.use { out ->
+                            IncomeExpenseExcelUtil.writeTemplateXlsx(targetBundle, out)
+                        } ?: error("Unable to open output stream")
+                    }.isSuccess
+                }
+                snackbarHostState.showSnackbar(
+                    if (ok) "Income/Expense template (.xlsx) saved" else "Failed to save income/expense template"
+                )
+            }
+        }
+    }
+
+    val openIncomeExpenseUploadLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        val targetBundle = pendingIncomeExpenseUploadBundle
+        pendingIncomeExpenseUploadBundle = null
+        if (uri != null && targetBundle != null) {
+            scope.launch {
+                val displayName = resolveDocumentDisplayName(context, uri)
+                val result = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openInputStream(uri)?.use { stream ->
+                            IncomeExpenseExcelUtil.parseStream(stream, displayName, targetBundle).getOrThrow()
+                        } ?: error("Unable to read the selected file.")
+                    }
+                }
+                result.onSuccess { preview ->
+                    incomeExpenseUploadPreviewState = targetBundle to preview
+                }.onFailure { err ->
+                    snackbarHostState.showSnackbar(
+                        err.localizedMessage ?: "Could not parse the selected income/expense file"
                     )
                 }
             }
@@ -567,6 +623,9 @@ private fun LocalLedgerShell(
                         onMassUploadLedgers = {
                             ledgerUploadDialogBundle = bundle
                         },
+                        onUploadIncomeExpense = {
+                            incomeExpenseUploadDialogBundle = bundle
+                        },
                         onCreateCategoryLedger = { catType, catId ->
                             createCategoryLedgerDialogState = catType to catId
                         },
@@ -642,6 +701,7 @@ private fun LocalLedgerShell(
                                         onExportCsv = { exportDialogBundle = bundle },
                                         onImportExcel = { importDialogBundle = bundle },
                                         onMassUploadLedgers = { ledgerUploadDialogBundle = bundle },
+                                        onUploadIncomeExpense = { incomeExpenseUploadDialogBundle = bundle },
                                         onCreateCategoryLedger = { createCategoryLedgerDialogState = CategoryType.EXPENSE to null },
                                         modifier = Modifier.padding(innerPadding)
                                     )
@@ -672,6 +732,7 @@ private fun LocalLedgerShell(
                                     onExportCsv = { exportDialogBundle = bundle },
                                     onImportExcel = { importDialogBundle = bundle },
                                     onMassUploadLedgers = { ledgerUploadDialogBundle = bundle },
+                                    onUploadIncomeExpense = { incomeExpenseUploadDialogBundle = bundle },
                                     onCreateCategoryLedger = { createCategoryLedgerDialogState = CategoryType.EXPENSE to null },
                                     modifier = Modifier.padding(innerPadding)
                                 )
@@ -1408,6 +1469,42 @@ private fun LocalLedgerShell(
                 )
             }
 
+            incomeExpenseUploadDialogBundle?.let { targetBundle ->
+                UploadIncomeExpenseDialog(
+                    onDismiss = { incomeExpenseUploadDialogBundle = null },
+                    onChooseFile = {
+                        incomeExpenseUploadDialogBundle = null
+                        pendingIncomeExpenseUploadBundle = targetBundle
+                        openIncomeExpenseUploadLauncher.launch(arrayOf("*/*"))
+                    },
+                    onSaveTemplate = {
+                        incomeExpenseUploadDialogBundle = null
+                        pendingIncomeExpenseTemplateBundle = targetBundle
+                        createIncomeExpenseTemplateLauncher.launch(IncomeExpenseExcelUtil.templateFileName())
+                    }
+                )
+            }
+
+            incomeExpenseUploadPreviewState?.let { (targetBundle, preview) ->
+                ConfirmIncomeExpenseUploadDialog(
+                    preview = preview,
+                    isUploading = isUploadingIncomeExpense,
+                    onDismiss = { incomeExpenseUploadPreviewState = null },
+                    onConfirm = {
+                        if (!isUploadingIncomeExpense) {
+                            isUploadingIncomeExpense = true
+                            viewModel.uploadIncomeExpenseCategories(
+                                bundle = targetBundle,
+                                preview = preview
+                            ) {
+                                isUploadingIncomeExpense = false
+                                incomeExpenseUploadPreviewState = null
+                            }
+                        }
+                    }
+                )
+            }
+
             createCategoryLedgerDialogState?.let { (initialType, initialCatId) ->
                 CreateCategoryLedgerDialog(
                     bundle = bundle,
@@ -1448,6 +1545,7 @@ private fun MainTabContent(
     onExportCsv: () -> Unit,
     onImportExcel: () -> Unit,
     onMassUploadLedgers: () -> Unit,
+    onUploadIncomeExpense: () -> Unit,
     onCreateCategoryLedger: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -1498,6 +1596,7 @@ private fun MainTabContent(
                 onExportCsv = onExportCsv,
                 onImportExcel = onImportExcel,
                 onMassUploadLedgers = onMassUploadLedgers,
+                onUploadIncomeExpense = onUploadIncomeExpense,
                 onOpenBudgets = { onOpenConfig(ConfigRoute.BUDGET_SETTING) },
                 modifier = Modifier.fillMaxSize()
             )

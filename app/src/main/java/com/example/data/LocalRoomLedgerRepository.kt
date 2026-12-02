@@ -218,7 +218,12 @@ class LocalRoomLedgerRepository(
                     )
                 }
             )
-            dao.deleteAllSampleTransactions(userId)
+            val sampleTransactions = DefaultLedgerSeed.buildSampleTransactions()
+            if (sampleTransactions.isEmpty()) {
+                dao.deleteAllSampleTransactions(userId)
+            } else {
+                dao.deleteRemovedSampleTransactions(userId, sampleTransactions.map { it.id })
+            }
             if (DefaultLedgerSeed.legacyRemovedAccountIds.isNotEmpty()) {
                 dao.deleteUnusedLegacySeedAccounts(userId, DefaultLedgerSeed.legacyRemovedAccountIds)
             }
@@ -238,6 +243,33 @@ class LocalRoomLedgerRepository(
                     )
                 }
             )
+            // The demo transfer moves money between the default ledgers, so only add it on a brand-new install.
+            if (isFreshInstall && sampleTransactions.isNotEmpty()) {
+                dao.insertTransactionsIfMissing(
+                    sampleTransactions.map { tx ->
+                        LocalTransactionEntity(
+                            id = tx.id,
+                            userId = userId,
+                            type = tx.type.name,
+                            amount = tx.amount,
+                            feeAmount = tx.feeAmount,
+                            epochDay = tx.epochDay,
+                            timestampMillis = tx.timestampMillis,
+                            accountId = tx.accountId,
+                            toAccountId = tx.toAccountId,
+                            categoryId = tx.categoryId,
+                            subcategory = tx.subcategory,
+                            note = tx.note,
+                            note2 = tx.note2,
+                            tagging = tx.tagging,
+                            toTagging = tx.toTagging,
+                            description = tx.description,
+                            favorite = tx.favorite,
+                            repeatFrequency = tx.repeatFrequency
+                        )
+                    }
+                )
+            }
             initializedUsers.add(userId)
             Result.success(Unit)
         } catch (e: CancellationException) {

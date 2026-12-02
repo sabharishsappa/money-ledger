@@ -155,6 +155,7 @@ fun MoreScreen(
     onExportCsv: () -> Unit,
     onImportExcel: () -> Unit,
     onMassUploadLedgers: () -> Unit,
+    onUploadIncomeExpense: () -> Unit = {},
     onOpenBudgets: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -312,6 +313,18 @@ fun MoreScreen(
                         subtitle = "Bulk add accounts & categories via Excel",
                         onClick = onMassUploadLedgers,
                         modifier = Modifier.testTag("more_mass_upload_ledgers_card")
+                    )
+                    HorizontalDivider(
+                        color = LedgerDivider,
+                        modifier = Modifier.padding(start = 66.dp)
+                    )
+                    SettingsListRow(
+                        icon = Icons.Filled.FileUpload,
+                        iconTint = LedgerCoral,
+                        title = "Upload Income / Expense",
+                        subtitle = "Bulk add income & expense categories via Excel",
+                        onClick = onUploadIncomeExpense,
+                        modifier = Modifier.testTag("more_upload_income_expense_tile")
                     )
                     HorizontalDivider(
                         color = LedgerDivider,
@@ -477,6 +490,7 @@ fun ConfigurationHostScreen(
     onExportExcel: () -> Unit = {},
     onNotify: (String) -> Unit = {},
     onMassUploadLedgers: () -> Unit,
+    onUploadIncomeExpense: () -> Unit = {},
     onCreateCategoryLedger: (CategoryType, String?) -> Unit,
     onPostEntryForCategoryLedger: (CategoryType, String, String) -> Unit
 ) {
@@ -508,6 +522,7 @@ fun ConfigurationHostScreen(
                 onBack = onBackToMain,
                 onNavigate = { currentRoute = it },
                 onMassUploadLedgers = onMassUploadLedgers,
+                onUploadIncomeExpense = onUploadIncomeExpense,
                 onCreateCategoryLedger = onCreateCategoryLedger
             )
             ConfigRoute.ACCOUNTS_SETTING -> AccountsSettingScreen(
@@ -525,6 +540,7 @@ fun ConfigurationHostScreen(
                 bundle = bundle,
                 viewModel = viewModel,
                 onBack = { navigateUp() },
+                onUploadIncomeExpense = onUploadIncomeExpense,
                 onCreateCategoryLedger = onCreateCategoryLedger,
                 onPostEntryForCategoryLedger = onPostEntryForCategoryLedger
             )
@@ -533,6 +549,7 @@ fun ConfigurationHostScreen(
                 bundle = bundle,
                 viewModel = viewModel,
                 onBack = { navigateUp() },
+                onUploadIncomeExpense = onUploadIncomeExpense,
                 onCreateCategoryLedger = onCreateCategoryLedger,
                 onPostEntryForCategoryLedger = onPostEntryForCategoryLedger
             )
@@ -582,6 +599,7 @@ private fun ConfigurationMenuScreen(
     onBack: () -> Unit,
     onNavigate: (ConfigRoute) -> Unit,
     onMassUploadLedgers: () -> Unit,
+    onUploadIncomeExpense: () -> Unit,
     onCreateCategoryLedger: (CategoryType, String?) -> Unit
 ) {
     val settings = bundle.settings
@@ -627,6 +645,12 @@ private fun ConfigurationMenuScreen(
                     value = "New Ledger",
                     valueColor = LedgerCoral,
                     onClick = { onCreateCategoryLedger(CategoryType.EXPENSE, null) }
+                )
+                ConfigRow(
+                    title = "Upload Income / Expense",
+                    value = "Excel / CSV",
+                    valueColor = LedgerCoral,
+                    onClick = onUploadIncomeExpense
                 )
                 ConfigRow("Income Category Setting", onClick = { onNavigate(ConfigRoute.INCOME_CATEGORIES) })
                 ConfigRow("Expenses Category Setting", onClick = { onNavigate(ConfigRoute.EXPENSE_CATEGORIES) })
@@ -1349,6 +1373,7 @@ private fun CategorySettingScreen(
     bundle: LedgerDataBundle,
     viewModel: LedgerViewModel,
     onBack: () -> Unit,
+    onUploadIncomeExpense: () -> Unit,
     onCreateCategoryLedger: (CategoryType, String?) -> Unit,
     onPostEntryForCategoryLedger: (CategoryType, String, String) -> Unit
 ) {
@@ -1392,14 +1417,26 @@ private fun CategorySettingScreen(
             title = if (categoryType == CategoryType.INCOME) "Income Categories" else "Expense Categories",
             onBack = onBack,
             trailing = {
-                IconButton(
-                    onClick = {
-                        editingCat = null
-                        showDialog = true
-                    },
-                    modifier = Modifier.testTag("add_category_button")
-                ) {
-                    Icon(Icons.Filled.Add, contentDescription = "Add category", tint = LedgerTextPrimary)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = onUploadIncomeExpense,
+                        modifier = Modifier.testTag("upload_income_expense_top_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.FileUpload,
+                            contentDescription = "Upload Income / Expense",
+                            tint = accentColor
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            editingCat = null
+                            showDialog = true
+                        },
+                        modifier = Modifier.testTag("add_category_button")
+                    ) {
+                        Icon(Icons.Filled.Add, contentDescription = "Add category", tint = LedgerTextPrimary)
+                    }
                 }
             }
         )

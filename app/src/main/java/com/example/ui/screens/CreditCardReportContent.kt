@@ -156,7 +156,7 @@ private fun CreditCardTotalsCard(
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = LedgerFormatters.formatWholeAmount(point.outstanding, symbol),
-                style = TabularAmountStyle.copy(fontSize = 26.sp, fontWeight = FontWeight.Bold),
+                style = TabularAmountStyle.copy(fontSize = 26.sp, fontWeight = FontWeight.SemiBold),
                 color = outstandingColor(point.outstanding)
             )
             Text(
@@ -215,7 +215,7 @@ private fun CreditCardSummaryCard(
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
                         text = LedgerFormatters.formatWholeAmount(summary.outstanding, symbol),
-                        style = TabularAmountStyle.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold),
+                        style = TabularAmountStyle.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium),
                         color = outstandingColor(summary.outstanding)
                     )
                     Text(
@@ -316,7 +316,7 @@ private fun CreditCardPeriodTable(
                     Text(
                         text = pt.shortLabel,
                         style = MaterialTheme.typography.bodySmall.copy(
-                            fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium
+                            fontWeight = if (isSel) FontWeight.Medium else FontWeight.Normal
                         ),
                         color = if (isSel) LedgerAmber else LedgerTextPrimary,
                         modifier = Modifier.weight(0.9f)
@@ -339,7 +339,7 @@ private fun StatColumn(label: String, amount: Double, symbol: String, color: Col
         Text(text = label, style = MaterialTheme.typography.labelSmall, color = LedgerTextMuted)
         Text(
             text = LedgerFormatters.formatWholeAmount(amount, symbol),
-            style = TabularAmountStyle.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
+            style = TabularAmountStyle.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium),
             color = if (amount.roundToLong() > 0L) color else LedgerTextSecondary
         )
     }
@@ -373,7 +373,7 @@ private fun androidx.compose.foundation.layout.RowScope.TableAmount(
         text = LedgerFormatters.formatWholeAmount(amount, symbol, includeSymbol = false),
         style = TabularAmountStyle.copy(
             fontSize = 12.sp,
-            fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal
+            fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal
         ),
         color = color,
         textAlign = TextAlign.End,

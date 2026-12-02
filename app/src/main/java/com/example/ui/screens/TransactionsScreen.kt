@@ -8,7 +8,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -22,6 +21,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -95,6 +95,7 @@ import com.example.viewmodel.FilterState
 import com.example.viewmodel.LedgerDataBundle
 import com.example.viewmodel.LedgerViewModel
 import java.util.Calendar
+import kotlin.math.roundToLong
 
 @Composable
 fun TransactionsScreen(
@@ -172,85 +173,110 @@ fun TransactionsScreen(
 
     Box(modifier = modifier.fillMaxSize().background(LedgerBackground)) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Top Header Bar (Month selector or active Date Range + Favorites & Search)
-            Row(
+            // Top Header Bar (Month selector + Entry count + Fields & Search)
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(LedgerSurface)
-                    .padding(horizontal = 4.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .background(LedgerSurface),
+                contentAlignment = Alignment.Center
             ) {
-                IconButton(
-                    onClick = { viewModel.previousMonth() },
-                    modifier = Modifier.testTag("tx_prev_month_button")
+                Row(
+                    modifier = Modifier
+                        .widthIn(max = 760.dp)
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                        contentDescription = "Previous month",
-                        tint = LedgerTextPrimary
-                    )
-                }
-                val periodHeaderText = LedgerFormatters.formatMonthYear(filter.selectedYear, filter.selectedMonth)
-                val periodSortKey = filter.selectedYear * 12 + filter.selectedMonth
-                AnimatedContent(
-                    targetState = periodSortKey to periodHeaderText,
-                    transitionSpec = {
-                        LedgerMotion.headerStepTransform(
-                            forward = targetState.first >= initialState.first
+                    IconButton(
+                        onClick = { viewModel.previousMonth() },
+                        modifier = Modifier.testTag("tx_prev_month_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                            contentDescription = "Previous month",
+                            tint = LedgerTextPrimary
                         )
-                    },
-                    label = "tx_period_header"
-                ) { (_, labelText) ->
-                    Text(
-                        text = labelText,
-                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp),
-                        color = if (filter.txDateRangeActive) LedgerTextMuted else LedgerTextPrimary,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { showDateRangeDialog = true }
-                            .padding(horizontal = 4.dp, vertical = 6.dp)
-                    )
-                }
-                IconButton(
-                    onClick = { viewModel.nextMonth() },
-                    modifier = Modifier.testTag("tx_next_month_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = "Next month",
-                        tint = LedgerTextPrimary
-                    )
-                }
+                    }
+                    val periodHeaderText = LedgerFormatters.formatMonthYear(filter.selectedYear, filter.selectedMonth)
+                    val periodSortKey = filter.selectedYear * 12 + filter.selectedMonth
+                    AnimatedContent(
+                        targetState = periodSortKey to periodHeaderText,
+                        transitionSpec = {
+                            LedgerMotion.headerStepTransform(
+                                forward = targetState.first >= initialState.first
+                            )
+                        },
+                        label = "tx_period_header"
+                    ) { (_, labelText) ->
+                        Text(
+                            text = labelText,
+                            style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.5.sp),
+                            color = if (filter.txDateRangeActive) LedgerTextMuted else LedgerTextPrimary,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { showDateRangeDialog = true }
+                                .padding(horizontal = 6.dp, vertical = 6.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = { viewModel.nextMonth() },
+                        modifier = Modifier.testTag("tx_next_month_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = "Next month",
+                            tint = LedgerTextPrimary
+                        )
+                    }
 
-                Spacer(modifier = Modifier.weight(1f))
+                    Spacer(modifier = Modifier.weight(1f))
 
-                val customFieldsActive = filter.selectedMainTxFields != MainTransactionField.DEFAULT
-                IconButton(
-                    onClick = { showFieldsDialog = true },
-                    modifier = Modifier.testTag("tx_fields_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Checklist,
-                        contentDescription = "Choose fields to view",
-                        tint = if (customFieldsActive) LedgerGreen else LedgerTextSecondary
-                    )
-                }
-                IconButton(
-                    onClick = {
-                        showSearchBar = !showSearchBar
-                        if (!showSearchBar) viewModel.setSearchQuery("")
-                    },
-                    modifier = Modifier.testTag("tx_search_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Search,
-                        contentDescription = "Search transactions",
-                        tint = if (showSearchBar || filter.searchQuery.isNotEmpty()) LedgerCoral else LedgerTextSecondary
-                    )
+                    if (monthTransactions.isNotEmpty()) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = LedgerSurfaceElevated,
+                            border = BorderStroke(0.75.dp, LedgerBorder.copy(alpha = 0.6f)),
+                            modifier = Modifier.padding(end = 2.dp)
+                        ) {
+                            Text(
+                                text = "${monthTransactions.size} ${if (monthTransactions.size == 1) "entry" else "entries"}",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                                color = LedgerTextMuted,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+
+                    val customFieldsActive = filter.selectedMainTxFields != MainTransactionField.DEFAULT
+                    IconButton(
+                        onClick = { showFieldsDialog = true },
+                        modifier = Modifier.testTag("tx_fields_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Checklist,
+                            contentDescription = "Choose fields to view",
+                            tint = if (customFieldsActive) LedgerGreen else LedgerTextSecondary
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            showSearchBar = !showSearchBar
+                            if (!showSearchBar) viewModel.setSearchQuery("")
+                        },
+                        modifier = Modifier.testTag("tx_search_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Search,
+                            contentDescription = "Search transactions",
+                            tint = if (showSearchBar || filter.searchQuery.isNotEmpty()) LedgerCoral else LedgerTextSecondary
+                        )
+                    }
                 }
             }
 
@@ -260,49 +286,62 @@ fun TransactionsScreen(
                 enter = LedgerMotion.expandEnter(),
                 exit = LedgerMotion.shrinkExit()
             ) {
-                OutlinedTextField(
-                    value = filter.searchQuery,
-                    onValueChange = { viewModel.setSearchQuery(it) },
-                    placeholder = {
-                        Text(
-                            "Search note 1, note 2, category, account, tag...",
-                            color = LedgerTextMuted,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    },
-                    singleLine = true,
-                    trailingIcon = {
-                        if (filter.searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { viewModel.setSearchQuery("") }) {
-                                Icon(Icons.Filled.Close, contentDescription = "Clear search", tint = LedgerTextSecondary)
-                            }
-                        }
-                    },
-                    shape = RoundedCornerShape(14.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = LedgerSurfaceElevated,
-                        unfocusedContainerColor = LedgerSurfaceElevated,
-                        focusedBorderColor = LedgerCoral.copy(alpha = 0.78f),
-                        unfocusedBorderColor = LedgerBorder.copy(alpha = 0.72f),
-                        focusedTextColor = LedgerTextPrimary,
-                        unfocusedTextColor = LedgerTextPrimary
-                    ),
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(LedgerSurface)
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
-                        .testTag("tx_search_input")
-                )
+                        .background(LedgerSurface),
+                    contentAlignment = Alignment.Center
+                ) {
+                    OutlinedTextField(
+                        value = filter.searchQuery,
+                        onValueChange = { viewModel.setSearchQuery(it) },
+                        placeholder = {
+                            Text(
+                                "Search note 1, note 2, category, account, tag...",
+                                color = LedgerTextMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        singleLine = true,
+                        trailingIcon = {
+                            if (filter.searchQuery.isNotEmpty()) {
+                                IconButton(onClick = { viewModel.setSearchQuery("") }) {
+                                    Icon(Icons.Filled.Close, contentDescription = "Clear search", tint = LedgerTextSecondary)
+                                }
+                            }
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = LedgerSurfaceElevated,
+                            unfocusedContainerColor = LedgerSurfaceElevated,
+                            focusedBorderColor = LedgerCoral.copy(alpha = 0.78f),
+                            unfocusedBorderColor = LedgerBorder.copy(alpha = 0.72f),
+                            focusedTextColor = LedgerTextPrimary,
+                            unfocusedTextColor = LedgerTextPrimary
+                        ),
+                        modifier = Modifier
+                            .widthIn(max = 760.dp)
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                            .testTag("tx_search_input")
+                    )
+                }
             }
 
             // Single-Line Filter Row: 1. Transaction Type (multi-select)  2. Date Range  3. Taggings
-            Row(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(LedgerSurface)
+                    .background(LedgerSurface),
+                contentAlignment = Alignment.Center
+            ) {
+            Row(
+                modifier = Modifier
+                    .widthIn(max = 760.dp)
+                    .fillMaxWidth()
                     .padding(horizontal = 12.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // 1. Transaction Type Filter Pill + Multi-Select Checkbox Menu
@@ -327,7 +366,7 @@ fun TransactionsScreen(
                     }
                     Surface(
                         onClick = { showTypeDropdown = true },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(10.dp),
                         color = if (typeActive) typeAccent.copy(alpha = 0.13f) else LedgerSurfaceElevated,
                         border = BorderStroke(
                             1.dp,
@@ -466,14 +505,14 @@ fun TransactionsScreen(
                 // 2. Date Range Filter Pill
                 Surface(
                     onClick = { showDateRangeDialog = true },
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(10.dp),
                     color = if (filter.txDateRangeActive) LedgerCoral.copy(alpha = 0.13f) else LedgerSurfaceElevated,
                     border = BorderStroke(
                         1.dp,
                         if (filter.txDateRangeActive) LedgerCoral.copy(alpha = 0.48f) else LedgerBorder.copy(alpha = 0.72f)
                     ),
                     modifier = Modifier
-                        .weight(1.08f)
+                        .weight(1f)
                         .heightIn(min = 38.dp)
                         .testTag("tx_date_range_button")
                 ) {
@@ -527,7 +566,7 @@ fun TransactionsScreen(
                     val tagActive = filter.selectedTagFilter != null
                     Surface(
                         onClick = { showTagDropdown = true },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(10.dp),
                         color = if (tagActive) LedgerCoral.copy(alpha = 0.13f) else LedgerSurfaceElevated,
                         border = BorderStroke(
                             1.dp,
@@ -549,7 +588,7 @@ fun TransactionsScreen(
                                 imageVector = Icons.Filled.LocalOffer,
                                 contentDescription = "Filter by tagging",
                                 tint = if (tagActive) LedgerCoral else LedgerTextSecondary,
-                                modifier = Modifier.size(14.dp)
+                                modifier = Modifier.size(15.dp)
                             )
                             Text(
                                 text = filter.selectedTagFilter ?: "Taggings",
@@ -654,34 +693,57 @@ fun TransactionsScreen(
                     }
                 }
             }
+            }
 
             HorizontalDivider(color = LedgerDivider.copy(alpha = 0.72f), thickness = 1.dp)
 
-            // 3-Column Income / Expenses / Total Summary Strip
-            Column(modifier = Modifier.fillMaxWidth()) {
+            // 3-Column Income / Expenses / Total Summary Strip (Whole amounts with currency symbol & sign)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(LedgerSurface),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
                 Row(
                     modifier = Modifier
+                        .widthIn(max = 760.dp)
                         .fillMaxWidth()
-                        .background(LedgerSurface)
-                        .padding(vertical = 8.dp, horizontal = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly
+                        .padding(vertical = 10.dp, horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     SummaryMetricColumn(
                         label = "Income",
-                        value = LedgerFormatters.formatAmount(monthIncome, symbol, includeSymbol = false),
+                        value = LedgerFormatters.formatWholeAmount(monthIncome, symbol),
                         valueColor = LedgerBlue,
                         modifier = Modifier.weight(1f)
                     )
+                    Box(
+                        modifier = Modifier
+                            .width(1.dp)
+                            .height(26.dp)
+                            .background(LedgerDivider.copy(alpha = 0.8f))
+                    )
                     SummaryMetricColumn(
                         label = "Expenses",
-                        value = LedgerFormatters.formatAmount(monthExpense, symbol, includeSymbol = false),
+                        value = LedgerFormatters.formatWholeAmount(monthExpense, symbol),
                         valueColor = LedgerCoral,
                         modifier = Modifier.weight(1f)
                     )
+                    Box(
+                        modifier = Modifier
+                            .width(1.dp)
+                            .height(26.dp)
+                            .background(LedgerDivider.copy(alpha = 0.8f))
+                    )
+                    val totalRounded = monthTotal.roundToLong()
                     SummaryMetricColumn(
                         label = "Total",
-                        value = LedgerFormatters.formatAmount(monthTotal, symbol, includeSymbol = false),
-                        valueColor = if (monthTotal < -0.004) LedgerCoral else LedgerTextPrimary,
+                        value = formatSignedLedgerAmount(monthTotal, symbol, showPlus = false),
+                        valueColor = when {
+                            totalRounded < 0L -> LedgerCoral
+                            totalRounded > 0L -> LedgerGreen
+                            else -> LedgerTextPrimary
+                        },
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -785,16 +847,16 @@ fun SummaryMetricColumn(
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = LedgerTextSecondary,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+            color = LedgerTextMuted,
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Ellipsis
         )
-        Spacer(modifier = Modifier.height(2.dp))
+        Spacer(modifier = Modifier.height(3.dp))
         Text(
             text = value,
-            style = TabularAmountStyle.copy(fontSize = 13.5.sp),
+            style = TabularAmountStyle.copy(fontSize = 13.5.sp, fontWeight = FontWeight.Medium),
             color = valueColor,
             maxLines = 1,
             softWrap = false,
@@ -864,13 +926,18 @@ private fun DailyTransactionsList(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 88.dp)
+        contentPadding = PaddingValues(bottom = 88.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
         dayGroups.forEach { group ->
             item(key = "header_${group.epochDay}", contentType = "day_header") {
                 DayGroupHeader(
                     group = group,
-                    modifier = Modifier.animateItem()
+                    symbol = symbol,
+                    modifier = Modifier
+                        .widthIn(max = 760.dp)
+                        .fillMaxWidth()
+                        .animateItem()
                 )
             }
             items(
@@ -878,7 +945,12 @@ private fun DailyTransactionsList(
                 key = { it.id },
                 contentType = { "tx_row" }
             ) { tx ->
-                Column(modifier = Modifier.animateItem()) {
+                Column(
+                    modifier = Modifier
+                        .widthIn(max = 760.dp)
+                        .fillMaxWidth()
+                        .animateItem()
+                ) {
                     TransactionRowItem(
                         tx = tx,
                         bundle = bundle,
@@ -886,12 +958,13 @@ private fun DailyTransactionsList(
                         selectedFields = selectedFields,
                         onClick = { onEditTransaction(tx) }
                     )
-                    HorizontalDivider(color = LedgerDivider.copy(alpha = 0.5f), thickness = 0.5.dp)
+                    HorizontalDivider(color = LedgerDivider.copy(alpha = 0.55f), thickness = 0.5.dp)
                 }
             }
             item(key = "spacer_${group.epochDay}", contentType = "day_spacer") {
                 Box(
                     modifier = Modifier
+                        .widthIn(max = 760.dp)
                         .fillMaxWidth()
                         .height(6.dp)
                         .background(LedgerBackground)
@@ -904,6 +977,7 @@ private fun DailyTransactionsList(
 @Composable
 private fun DayGroupHeader(
     group: DayTransactionGroup,
+    symbol: String,
     modifier: Modifier = Modifier
 ) {
     val dayNum = remember(group.epochDay) { LedgerFormatters.dayOfMonthPadded(group.epochDay) }
@@ -915,19 +989,21 @@ private fun DayGroupHeader(
         Calendar.SUNDAY -> LedgerCoral
         else -> LedgerSurfaceHighlight
     }
+    val hasIncome = group.dayIncome.roundToLong() > 0L
+    val hasExpense = group.dayExpense.roundToLong() > 0L
 
-    Column(modifier = modifier.fillMaxWidth().background(LedgerSurface)) {
+    Column(modifier = modifier.background(LedgerSurfaceElevated.copy(alpha = 0.55f))) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(horizontal = 12.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 text = dayNum,
                 style = MaterialTheme.typography.titleLarge.copy(
                     fontWeight = FontWeight.Medium,
-                    fontSize = 17.sp
+                    fontSize = 16.5.sp
                 ),
                 color = LedgerTextPrimary,
                 maxLines = 1,
@@ -936,9 +1012,9 @@ private fun DayGroupHeader(
             Spacer(modifier = Modifier.width(6.dp))
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(7.dp))
+                    .clip(RoundedCornerShape(4.dp))
                     .background(badgeBg)
-                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                    .padding(horizontal = 5.dp, vertical = 2.dp)
             ) {
                 Text(
                     text = weekday,
@@ -957,8 +1033,36 @@ private fun DayGroupHeader(
                 maxLines = 1,
                 softWrap = false
             )
+
+            Spacer(modifier = Modifier.weight(1f))
+
+            if (hasIncome || hasExpense) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (hasIncome) {
+                        Text(
+                            text = "+${LedgerFormatters.formatWholeAmount(group.dayIncome, symbol)}",
+                            style = TabularAmountStyle.copy(fontSize = 11.5.sp, fontWeight = FontWeight.Medium),
+                            color = LedgerBlue,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                    if (hasExpense) {
+                        Text(
+                            text = "-${LedgerFormatters.formatWholeAmount(group.dayExpense, symbol)}",
+                            style = TabularAmountStyle.copy(fontSize = 11.5.sp, fontWeight = FontWeight.Medium),
+                            color = LedgerCoral,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+            }
         }
-        HorizontalDivider(color = LedgerDivider.copy(alpha = 0.72f), thickness = 1.dp)
+        HorizontalDivider(color = LedgerDivider.copy(alpha = 0.72f), thickness = 0.75.dp)
     }
 }
 
@@ -973,10 +1077,20 @@ fun TransactionRowItem(
 ) {
     val txType = tx.txType()
     val category = bundle.categoryById(tx.categoryId)
-    val leftPrimary = when (txType) {
+    val typeLabel = when (txType) {
         TransactionType.INCOME -> "Income"
         TransactionType.EXPENSE -> "Expense"
         TransactionType.TRANSFER -> "Transfer"
+    }
+    val typeAccent = when (txType) {
+        TransactionType.INCOME -> LedgerBlue
+        TransactionType.EXPENSE -> LedgerCoral
+        TransactionType.TRANSFER -> LedgerTextSecondary
+    }
+    val leftRailColor = when (txType) {
+        TransactionType.INCOME -> LedgerBlue.copy(alpha = 0.75f)
+        TransactionType.EXPENSE -> LedgerCoral.copy(alpha = 0.75f)
+        TransactionType.TRANSFER -> LedgerBorder
     }
 
     val showType = MainTransactionField.TYPE in selectedFields
@@ -988,51 +1102,57 @@ fun TransactionRowItem(
     val showDescription = MainTransactionField.DESCRIPTION in selectedFields && !tx.description.isNullOrBlank()
     val showAmount = MainTransactionField.AMOUNT in selectedFields
 
-    val showMiddleColumn = MainTransactionField.NOTE_1 in selectedFields ||
+    val showDetailsColumn = showType ||
+        MainTransactionField.NOTE_1 in selectedFields ||
         MainTransactionField.NOTE_2 in selectedFields ||
         MainTransactionField.ACCOUNT in selectedFields ||
         MainTransactionField.CATEGORY in selectedFields ||
         MainTransactionField.TAG in selectedFields ||
         MainTransactionField.DESCRIPTION in selectedFields
 
-    val accountRoute = if (showAccount) {
-        when (txType) {
-            TransactionType.TRANSFER -> {
+    val accountRoute = remember(tx.id, txType, tx.accountId, tx.toAccountId, bundle.accounts, showAccount) {
+        if (!showAccount) ""
+        else when (txType) {
+            TransactionType.TRANSFER ->
                 "${bundle.accountName(tx.accountId)} → ${bundle.accountName(tx.toAccountId)}"
-            }
             else -> bundle.accountName(tx.accountId)
         }
-    } else {
-        ""
     }
 
-    val categoryText = if (showCategory) {
-        val catName = category?.name?.trim().orEmpty()
-        val sub = tx.subcategory?.trim().orEmpty()
-        when {
-            catName.isNotEmpty() && sub.isNotEmpty() -> "$catName / $sub"
-            catName.isNotEmpty() -> catName
-            else -> ""
+    val categoryText = remember(category?.name, tx.subcategory, showCategory) {
+        if (!showCategory) ""
+        else {
+            val catName = category?.name?.trim().orEmpty()
+            val sub = tx.subcategory?.trim().orEmpty()
+            when {
+                catName.isNotEmpty() && sub.isNotEmpty() -> "$catName / $sub"
+                catName.isNotEmpty() -> catName
+                else -> ""
+            }
         }
-    } else {
-        ""
     }
 
-    val displayTagging = if (showTag) {
-        val fromTag1 = tx.effectiveTagging()
-        val toTag1 = tx.effectiveToTagging()
-        when {
-            fromTag1 == null && toTag1 == null -> null
-            fromTag1 != null && toTag1 == null -> fromTag1
-            fromTag1 == null && toTag1 != null -> if (txType == TransactionType.TRANSFER) "— → $toTag1" else toTag1
-            fromTag1.equals(toTag1, ignoreCase = true) -> fromTag1
-            else -> "$fromTag1 → $toTag1"
+    val displayTagging = remember(tx.id, txType, tx.tagging, tx.toTagging, showTag) {
+        if (!showTag) null
+        else {
+            val fromTag1 = tx.effectiveTagging()
+            val toTag1 = tx.effectiveToTagging()
+            when {
+                fromTag1 == null && toTag1 == null -> null
+                txType == TransactionType.TRANSFER -> when {
+                    fromTag1 != null && toTag1 == null -> "$fromTag1 → —"
+                    fromTag1 == null && toTag1 != null -> "— → $toTag1"
+                    else -> "$fromTag1 → $toTag1"
+                }
+                fromTag1 != null && toTag1 == null -> fromTag1
+                fromTag1 == null && toTag1 != null -> toTag1
+                fromTag1.equals(toTag1, ignoreCase = true) -> fromTag1
+                else -> "$fromTag1, $toTag1"
+            }
         }
-    } else {
-        null
     }
 
-    val hasAnyMiddleContent = showNote1 || showNote2 || showAccount ||
+    val hasAnyDetailsContent = showType || showNote1 || showNote2 || showAccount ||
         (showCategory && categoryText.isNotEmpty()) ||
         (showTag && displayTagging != null) ||
         showDescription
@@ -1042,195 +1162,238 @@ fun TransactionRowItem(
         TransactionType.EXPENSE -> LedgerCoral
         TransactionType.TRANSFER -> LedgerTextPrimary
     }
+    val formattedAmount = when (txType) {
+        TransactionType.INCOME -> "+${LedgerFormatters.formatWholeAmount(tx.amount, symbol)}"
+        TransactionType.EXPENSE -> "-${LedgerFormatters.formatWholeAmount(tx.amount, symbol)}"
+        TransactionType.TRANSFER -> LedgerFormatters.formatWholeAmount(tx.amount, symbol)
+    }
 
-    BoxWithConstraints(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 52.dp)
             .background(LedgerSurface)
             .clickable(onClick = onClick)
-            .testTag("tx_row_${tx.id}")
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .testTag("tx_row_${tx.id}"),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        val leftColWidth = (maxWidth * 0.21f).coerceIn(66.dp, 88.dp)
-
-        Row(
+        // Subtle vertical direction indicator rail
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 50.dp)
-                .padding(horizontal = 12.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // Left Column: Transaction Type (only if ticked)
-            if (showType) {
-                Box(
-                    modifier = Modifier
-                        .width(leftColWidth)
-                        .padding(end = 8.dp),
-                    contentAlignment = Alignment.CenterStart
-                ) {
+                .width(3.dp)
+                .height(30.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(leftRailColor)
+        )
+        Spacer(modifier = Modifier.width(10.dp))
+
+        // Main Details Column: aligned typography & pill hierarchy matching Reports
+        if (showDetailsColumn) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = if (showAmount) 10.dp else 0.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                if (showNote1) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = tx.note.trim(),
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Normal,
+                                lineHeight = 19.sp
+                            ),
+                            color = LedgerTextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (tx.favorite) {
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Icon(
+                                imageVector = Icons.Filled.Star,
+                                contentDescription = "Favorite",
+                                tint = LedgerAmber,
+                                modifier = Modifier.size(13.dp)
+                            )
+                        }
+                    }
+                }
+
+                if (showNote2) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = tx.note2.trim(),
+                            style = if (showNote1) {
+                                MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp)
+                            } else {
+                                MaterialTheme.typography.bodyMedium.copy(
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Normal,
+                                    lineHeight = 19.sp
+                                )
+                            },
+                            color = if (showNote1) LedgerTextSecondary else LedgerTextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (!showNote1 && tx.favorite) {
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Icon(
+                                imageVector = Icons.Filled.Star,
+                                contentDescription = "Favorite",
+                                tint = LedgerAmber,
+                                modifier = Modifier.size(13.dp)
+                            )
+                        }
+                    }
+                }
+
+                if (showType || (showTag && displayTagging != null) || showAccount || (showCategory && categoryText.isNotEmpty())) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        if (showType) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.CenterVertically)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(
+                                        if (txType == TransactionType.TRANSFER) LedgerSurfaceHighlight
+                                        else typeAccent.copy(alpha = 0.13f)
+                                    )
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = typeLabel,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+                                    fontWeight = FontWeight.Normal,
+                                    color = typeAccent,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+
+                        if (showTag && displayTagging != null) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.CenterVertically)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(LedgerAmber.copy(alpha = 0.15f))
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = displayTagging,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+                                    fontWeight = FontWeight.Medium,
+                                    color = LedgerAmber,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        if (showAccount) {
+                            Text(
+                                text = accountRoute,
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                                color = LedgerTextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.align(Alignment.CenterVertically)
+                            )
+                        }
+
+                        if (showCategory && categoryText.isNotEmpty()) {
+                            Text(
+                                text = if (showAccount) "• $categoryText" else categoryText,
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                                color = LedgerTextMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.align(Alignment.CenterVertically)
+                            )
+                        }
+
+                        if (!showNote1 && !showNote2 && tx.favorite) {
+                            Icon(
+                                imageVector = Icons.Filled.Star,
+                                contentDescription = "Favorite",
+                                tint = LedgerAmber,
+                                modifier = Modifier
+                                    .align(Alignment.CenterVertically)
+                                    .size(13.dp)
+                            )
+                        }
+                    }
+                }
+
+                if (showDescription) {
                     Text(
-                        text = leftPrimary,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = LedgerTextSecondary,
-                        maxLines = 1,
+                        text = tx.description!!.trim(),
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                        color = LedgerTextMuted,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-            }
 
-            // Middle Column: Only ticked fields
-            if (showMiddleColumn) {
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(end = if (showAmount) 8.dp else 0.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    if (showNote1) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = tx.note.trim(),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = LedgerTextPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false)
-                            )
-                            if (tx.favorite) {
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Icon(
-                                    imageVector = Icons.Filled.Star,
-                                    contentDescription = "Favorite",
-                                    tint = LedgerAmber,
-                                    modifier = Modifier.size(13.dp)
-                                )
-                            }
-                        }
-                    }
-
-                    if (showNote2) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = tx.note2.trim(),
-                                style = if (showNote1) {
-                                    MaterialTheme.typography.labelSmall
-                                } else {
-                                    MaterialTheme.typography.bodyMedium
-                                },
-                                color = if (showNote1) LedgerTextSecondary else LedgerTextPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false)
-                            )
-                            if (!showNote1 && tx.favorite) {
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Icon(
-                                    imageVector = Icons.Filled.Star,
-                                    contentDescription = "Favorite",
-                                    tint = LedgerAmber,
-                                    modifier = Modifier.size(13.dp)
-                                )
-                            }
-                        }
-                    }
-
-                    if (showAccount || (showCategory && categoryText.isNotEmpty()) || (showTag && displayTagging != null)) {
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            if (showAccount) {
-                                Text(
-                                    text = accountRoute,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = LedgerTextMuted,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.align(Alignment.CenterVertically)
-                                )
-                            }
-                            if (showCategory && categoryText.isNotEmpty()) {
-                                Text(
-                                    text = if (showAccount) "• $categoryText" else categoryText,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = LedgerTextSecondary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.align(Alignment.CenterVertically)
-                                )
-                            }
-                            if (showTag && displayTagging != null) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.CenterVertically)
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(LedgerSurfaceHighlight)
-                                        .padding(horizontal = 6.dp, vertical = 1.5.dp)
-                                ) {
-                                    Text(
-                                        text = displayTagging,
-                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                                        color = LedgerTextSecondary,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    if (showDescription) {
+                if (!hasAnyDetailsContent) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = tx.description!!.trim(),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = LedgerTextMuted,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
+                            text = "—",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = LedgerTextMuted
                         )
-                    }
-
-                    if (!hasAnyMiddleContent) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = "—",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = LedgerTextMuted
+                        if (tx.favorite) {
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Icon(
+                                imageVector = Icons.Filled.Star,
+                                contentDescription = "Favorite",
+                                tint = LedgerAmber,
+                                modifier = Modifier.size(13.dp)
                             )
-                            if (tx.favorite) {
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Icon(
-                                    imageVector = Icons.Filled.Star,
-                                    contentDescription = "Favorite",
-                                    tint = LedgerAmber,
-                                    modifier = Modifier.size(13.dp)
-                                )
-                            }
                         }
                     }
                 }
-            } else {
-                Spacer(modifier = Modifier.weight(1f))
             }
+        } else {
+            Spacer(modifier = Modifier.weight(1f))
+        }
 
-            // Right Column: Amount (only if ticked)
-            if (showAmount) {
-                Column(horizontalAlignment = Alignment.End) {
+        // Right Column: Consistently right-aligned whole amount
+        if (showAmount) {
+            val amountFontSize = if (formattedAmount.length > 12) 12.sp else 13.5.sp
+            Column(
+                modifier = Modifier.widthIn(min = 84.dp),
+                horizontalAlignment = Alignment.End
+            ) {
+                Text(
+                    text = formattedAmount,
+                    style = TabularAmountStyle.copy(
+                        fontSize = amountFontSize,
+                        fontWeight = FontWeight.Normal
+                    ),
+                    color = amountColor,
+                    textAlign = TextAlign.End,
+                    maxLines = 1,
+                    softWrap = false
+                )
+                if (txType == TransactionType.TRANSFER && tx.feeAmount > 0.0) {
                     Text(
-                        text = LedgerFormatters.formatAmount(tx.amount, symbol),
-                        style = TabularAmountStyle.copy(fontSize = 13.5.sp),
-                        color = amountColor,
+                        text = "Fee ${LedgerFormatters.formatWholeAmount(tx.feeAmount, symbol)}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+                        color = LedgerTextMuted,
+                        textAlign = TextAlign.End,
                         maxLines = 1,
                         softWrap = false
                     )
-                    if (txType == TransactionType.TRANSFER && tx.feeAmount > 0.0) {
-                        Text(
-                            text = "Fee ${LedgerFormatters.formatAmount(tx.feeAmount, symbol)}",
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                            color = LedgerTextMuted,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
                 }
             }
         }

@@ -19,6 +19,7 @@ import com.example.data.ReportPeriodMode
 import com.example.data.StatsPeriodType
 import com.example.data.TransactionType
 import com.example.data.UserSettings
+import com.example.util.IncomeExpenseUploadPreview
 import com.example.util.LedgerExcelExporter
 import com.example.util.LedgerFormatters
 import com.example.util.LedgerImportPreview
@@ -112,6 +113,34 @@ data class DayTransactionGroup(
     val dayIncome: Double,
     val dayExpense: Double
 )
+
+enum class TxGroupLevel(val label: String) {
+    MONTH("Month"),
+    DATE("Date"),
+    NOTE_1("Note 1");
+
+    companion object {
+        val DEFAULT_ORDER: List<TxGroupLevel> = listOf(MONTH, DATE, NOTE_1)
+
+        val ALL_PATTERNS: List<List<TxGroupLevel>> = listOf(
+            listOf(MONTH, DATE, NOTE_1),
+            listOf(MONTH, NOTE_1, DATE),
+            listOf(NOTE_1, MONTH, DATE),
+            listOf(NOTE_1, DATE, MONTH),
+            listOf(DATE, NOTE_1, MONTH),
+            listOf(DATE, MONTH, NOTE_1)
+        )
+
+        fun nextShuffledOrder(current: List<TxGroupLevel>): List<TxGroupLevel> {
+            val idx = ALL_PATTERNS.indexOfFirst { it == current }
+            return if (idx >= 0) {
+                ALL_PATTERNS[(idx + 1) % ALL_PATTERNS.size]
+            } else {
+                ALL_PATTERNS[1]
+            }
+        }
+    }
+}
 
 @Immutable
 data class CategoryStatSlice(
@@ -583,6 +612,7 @@ data class FilterState(
     val selectedTransactionTypes: Set<TransactionType> = emptySet(),
     val selectedTagFilter: String? = null,
     val selectedMainTxFields: Set<MainTransactionField> = MainTransactionField.DEFAULT,
+    val txGroupOrder: List<TxGroupLevel> = TxGroupLevel.DEFAULT_ORDER,
     val txDateRangeActive: Boolean = false,
     val txDateRangePresetKey: String = "CUSTOM",
     val txDateRangeStartEpochDay: Long? = null,
@@ -831,6 +861,17 @@ class LedgerViewModel(
         _filterState.value = _filterState.value.copy(
             txDateRangeActive = false
         )
+    }
+
+    fun setTransactionGroupOrder(order: List<TxGroupLevel>) {
+        val valid = order.distinct()
+        val normalized = if (valid.size == TxGroupLevel.entries.size) valid else TxGroupLevel.DEFAULT_ORDER
+        _filterState.value = _filterState.value.copy(txGroupOrder = normalized)
+    }
+
+    fun shuffleTransactionGroupOrder() {
+        val next = TxGroupLevel.nextShuffledOrder(_filterState.value.txGroupOrder)
+        _filterState.value = _filterState.value.copy(txGroupOrder = next)
     }
 
     // --- Derived Computations ---
@@ -1702,6 +1743,113 @@ class LedgerViewModel(
             } catch (e: Exception) {
                 Log.w(TAG, "Mass ledger upload failed", e)
                 _toastMessage.tryEmit(e.localizedMessage ?: "Failed to upload ledgers")
+                onComplete(false)
+            }
+        }
+    }
+
+    fun uploadIncomeExpenseCategories(
+        bundle: LedgerDataBundle,
+        preview: IncomeExpenseUploadPreview,
+        onComplete: (Boolean) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            try {
+                val palette = com.example.ui.theme.ChartColorHexes
+                var nextCategorySort = (bundle.categories.maxOfOrNull { it.sortOrder } ?: 0L) + 1L
+                var colorIdx = bundle.categories.size
+
+                val existingCategoryById = bundle.categories.associateBy { it.id }.toMutableMap()
+                val updatedExistingCategoryIds = mutableSetOf<String>()
+
+                // Track brand-new categories keyed by (type, lowerName) -> (canonicalName, subcategories)
+                val newCategories = LinkedHashMap<Pair<CategoryType, String>, Pair<String, MutableList<String>>>()
+                var addedLedgersCount = 0
+
+                preview.items.forEach { item ->
+                    val existingId = item.existingCategoryId
+                    if (existingId != null) {
+                        val ledgerName = item.ledgerName ?: return@forEach
+                        val parent = existingCategoryById[existingId] ?: return@forEach
+                        if (parent.subcategories.none { it.equals(ledgerName, ignoreCase = true) }) {
+                            existingCategoryById[existingId] = parent.copy(
+                                subcategories = parent.subcategories + ledgerName
+                            )
+                            updatedExistingCategoryIds.add(existingId)
+                            addedLedgersCount++
+                        }
+                    } else {
+                        val key = item.type to item.categoryName.trim().lowercase(Locale.US)
+                        val entry = newCategories.getOrPut(key) { item.categoryName.trim() to mutableListOf() }
+                        val ledgerName = item.ledgerName
+                        if (ledgerName != null && entry.second.none { it.equals(ledgerName, ignoreCase = true) }) {
+                            entry.second.add(ledgerName)
+                            addedLedgersCount++
+                        }
+                    }
+                }
+
+                // 1. Save all brand-new categories with their grouped subcategories/ledgers
+                var createdCategoriesCount = 0
+                newCategories.forEach { (key, value) ->
+                    val (type, _) = key
+                    val (catName, subs) = value
+                    repository.saveCategory(
+                        userId = currentUserId,
+                        existingId = null,
+                        name = catName,
+                        type = type,
+                        colorHex = palette[(colorIdx++) % palette.size],
+                        subcategories = subs.toList(),
+                        sortOrder = nextCategorySort++
+                    ).getOrThrow()
+                    createdCategoriesCount++
+                }
+
+                // 2. Save existing categories that received new subcategories/ledgers
+                updatedExistingCategoryIds.forEach { catId ->
+                    val updated = existingCategoryById[catId] ?: return@forEach
+                    repository.saveCategory(
+                        userId = currentUserId,
+                        existingId = updated.id,
+                        name = updated.name,
+                        type = updated.categoryType(),
+                        colorHex = updated.colorHex,
+                        subcategories = updated.subcategories,
+                        sortOrder = updated.sortOrder
+                    ).getOrThrow()
+                }
+
+                // 3. Auto-enable subcategory display if any ledgers were uploaded
+                if (addedLedgersCount > 0 && !bundle.settings.subcategoryEnabled) {
+                    val s = bundle.settings
+                    repository.updateSettings(
+                        userId = currentUserId,
+                        mainCurrencyCode = s.mainCurrencyCode,
+                        mainCurrencySymbol = s.mainCurrencySymbol,
+                        subcategoryEnabled = true,
+                        startScreen = s.startScreen,
+                        monthlyStartDate = s.monthlyStartDate,
+                        weeklyStartDay = s.weeklyStartDay
+                    )
+                }
+
+                val summary = buildList {
+                    if (createdCategoriesCount > 0) {
+                        add("$createdCategoriesCount ${if (createdCategoriesCount == 1) "category" else "categories"}")
+                    }
+                    if (addedLedgersCount > 0) {
+                        add("$addedLedgersCount ${if (addedLedgersCount == 1) "ledger" else "ledgers"}")
+                    }
+                }.joinToString(" & ").ifEmpty { "0 items" }
+
+                _toastMessage.tryEmit("Uploaded $summary")
+                onComplete(true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Income/Expense upload failed", e)
+                _toastMessage.tryEmit(e.localizedMessage ?: "Failed to upload income/expense items")
                 onComplete(false)
             }
         }

@@ -179,6 +179,8 @@ class LedgerRepository(
             val uid = requireUserId(userId)
             val snap = userDoc(uid).get().await()
             val alreadySeeded = snap.exists() && (snap.getBoolean("seeded") == true)
+            val sampleTransactions = DefaultLedgerSeed.buildSampleTransactions()
+            val activeSampleIds = sampleTransactions.map { it.id }.toSet()
             if (alreadySeeded) {
                 val sampleDocs = transactionsCol(uid)
                     .whereGreaterThanOrEqualTo(FieldPath.documentId(), "tx_sample_")
@@ -186,10 +188,35 @@ class LedgerRepository(
                     .limit(50)
                     .get()
                     .await()
-                if (!sampleDocs.isEmpty) {
-                    val cleanupBatch = db.batch()
-                    sampleDocs.documents.forEach { doc -> cleanupBatch.delete(doc.reference) }
-                    cleanupBatch.commit().await()
+                val existingSampleIds = sampleDocs.documents.map { it.id }.toSet()
+                val docsToDelete = sampleDocs.documents.filter { it.id !in activeSampleIds }
+                val missingSamples = sampleTransactions.filter { it.id !in existingSampleIds }
+                if (docsToDelete.isNotEmpty() || missingSamples.isNotEmpty()) {
+                    val syncBatch = db.batch()
+                    docsToDelete.forEach { doc -> syncBatch.delete(doc.reference) }
+                    missingSamples.forEach { tx ->
+                        val model = LedgerTransaction(
+                            userId = uid,
+                            type = tx.type.name,
+                            amount = tx.amount,
+                            feeAmount = tx.feeAmount,
+                            epochDay = tx.epochDay,
+                            timestampMillis = tx.timestampMillis,
+                            accountId = tx.accountId,
+                            toAccountId = tx.toAccountId,
+                            categoryId = tx.categoryId,
+                            subcategory = tx.subcategory,
+                            note = tx.note,
+                            note2 = tx.note2,
+                            tagging = tx.tagging,
+                            toTagging = tx.toTagging,
+                            description = tx.description,
+                            favorite = tx.favorite,
+                            repeatFrequency = tx.repeatFrequency
+                        )
+                        syncBatch.set(transactionsCol(uid).document(tx.id), model.toCreateMap(uid))
+                    }
+                    syncBatch.commit().await()
                 }
                 return Result.success(Unit)
             }
@@ -255,6 +282,29 @@ class LedgerRepository(
                     sortOrder = c.sortOrder
                 )
                 batch.set(categoriesCol(uid).document(c.id), model.toCreateMap(uid))
+            }
+
+            sampleTransactions.forEach { tx ->
+                val model = LedgerTransaction(
+                    userId = uid,
+                    type = tx.type.name,
+                    amount = tx.amount,
+                    feeAmount = tx.feeAmount,
+                    epochDay = tx.epochDay,
+                    timestampMillis = tx.timestampMillis,
+                    accountId = tx.accountId,
+                    toAccountId = tx.toAccountId,
+                    categoryId = tx.categoryId,
+                    subcategory = tx.subcategory,
+                    note = tx.note,
+                    note2 = tx.note2,
+                    tagging = tx.tagging,
+                    toTagging = tx.toTagging,
+                    description = tx.description,
+                    favorite = tx.favorite,
+                    repeatFrequency = tx.repeatFrequency
+                )
+                batch.set(transactionsCol(uid).document(tx.id), model.toCreateMap(uid))
             }
 
             batch.commit().await()
