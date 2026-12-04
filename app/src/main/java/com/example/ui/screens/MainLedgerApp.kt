@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.platform.LocalHapticFeedback
+import com.example.ui.components.LedgerHaptics
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -1549,6 +1552,8 @@ private fun MainTabContent(
     onCreateCategoryLedger: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    // Keeps each tab's scroll position and expanded groups when switching between tabs.
+    val tabStateHolder = rememberSaveableStateHolder()
     AnimatedContent(
         targetState = activeTab,
         transitionSpec = {
@@ -1557,6 +1562,7 @@ private fun MainTabContent(
         modifier = modifier,
         label = "main_tab_transition"
     ) { tab ->
+      tabStateHolder.SaveableStateProvider(key = "main_tab_${tab.name}") {
         when (tab) {
             MainTab.TRANSACTIONS -> TransactionsScreen(
                 bundle = bundle,
@@ -1601,6 +1607,7 @@ private fun MainTabContent(
                 modifier = Modifier.fillMaxSize()
             )
         }
+      }
     }
 }
 
@@ -1622,6 +1629,7 @@ private fun LedgerBottomBar(
                 .height(60.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            val haptics = LocalHapticFeedback.current
             MainTab.entries.forEach { tab ->
                 val selected = activeTab == tab
                 val tint by animateColorAsState(
@@ -1649,7 +1657,10 @@ private fun LedgerBottomBar(
                         .clickable(
                             interactionSource = interactionSource,
                             indication = LocalIndication.current
-                        ) { onSelectTab(tab) }
+                        ) {
+                            if (!selected) LedgerHaptics.tick(haptics)
+                            onSelectTab(tab)
+                        }
                         .testTag("bottom_tab_${tab.name.lowercase()}"),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center

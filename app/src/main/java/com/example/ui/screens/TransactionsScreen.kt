@@ -32,7 +32,8 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Checklist
+import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.FilterList
@@ -90,6 +91,13 @@ import com.example.ui.theme.LedgerTextSecondary
 import com.example.ui.theme.TabularAmountStyle
 import com.example.ui.theme.pressScale
 import com.example.util.LedgerFormatters
+import com.example.util.LedgerViewPrefs
+import com.example.util.TxRowDensity
+import com.example.ui.components.LedgerHaptics
+import com.example.ui.components.rememberRollingAmount
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.viewmodel.DayTransactionGroup
 import com.example.viewmodel.FilterState
 import com.example.viewmodel.LedgerDataBundle
@@ -143,6 +151,8 @@ fun TransactionsScreen(
     var showTagDropdown by remember { mutableStateOf(false) }
     var showDateRangeDialog by remember { mutableStateOf(false) }
     var showFieldsDialog by remember { mutableStateOf(false) }
+    val viewPrefs by LedgerViewPrefs.state.collectAsStateWithLifecycle()
+    val haptics = LocalHapticFeedback.current
 
     val activePreset = remember(filter.txDateRangePresetKey) {
         TagReportDatePreset.entries.firstOrNull { it.name == filter.txDateRangePresetKey }
@@ -235,7 +245,7 @@ fun TransactionsScreen(
 
                     Spacer(modifier = Modifier.weight(1f))
 
-                    if (monthTransactions.isNotEmpty()) {
+                    if (monthTransactions.isNotEmpty() && LocalConfiguration.current.screenWidthDp >= 400) {
                         Surface(
                             shape = RoundedCornerShape(8.dp),
                             color = LedgerSurfaceElevated,
@@ -253,16 +263,43 @@ fun TransactionsScreen(
                         }
                     }
 
-                    val customFieldsActive = filter.selectedMainTxFields != MainTransactionField.DEFAULT
-                    IconButton(
-                        onClick = { showFieldsDialog = true },
-                        modifier = Modifier.testTag("tx_fields_button")
+                    val customFieldsActive = filter.selectedMainTxFields != MainTransactionField.DEFAULT ||
+                        viewPrefs.txRowDensity != TxRowDensity.COMFORTABLE
+                    Surface(
+                        onClick = {
+                            LedgerHaptics.tap(haptics)
+                            showFieldsDialog = true
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (customFieldsActive) LedgerGreen.copy(alpha = 0.13f) else LedgerSurfaceElevated,
+                        border = BorderStroke(
+                            0.75.dp,
+                            if (customFieldsActive) LedgerGreen.copy(alpha = 0.5f) else LedgerBorder.copy(alpha = 0.6f)
+                        ),
+                        modifier = Modifier
+                            .padding(start = 4.dp)
+                            .heightIn(min = 32.dp)
+                            .testTag("tx_fields_button")
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.Checklist,
-                            contentDescription = "Choose fields to view",
-                            tint = if (customFieldsActive) LedgerGreen else LedgerTextSecondary
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Tune,
+                                contentDescription = "View fields",
+                                tint = if (customFieldsActive) LedgerGreen else LedgerTextSecondary,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "Fields",
+                                style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp),
+                                color = if (customFieldsActive) LedgerGreen else LedgerTextPrimary,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
                     }
                     IconButton(
                         onClick = {
@@ -711,9 +748,12 @@ fun TransactionsScreen(
                         .padding(vertical = 10.dp, horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    val rollingIncome by rememberRollingAmount(monthIncome)
+                    val rollingExpense by rememberRollingAmount(monthExpense)
+                    val rollingTotal by rememberRollingAmount(monthTotal)
                     SummaryMetricColumn(
                         label = "Income",
-                        value = LedgerFormatters.formatWholeAmount(monthIncome, symbol),
+                        value = LedgerFormatters.formatWholeAmount(rollingIncome, symbol),
                         valueColor = LedgerBlue,
                         modifier = Modifier.weight(1f)
                     )
@@ -725,7 +765,7 @@ fun TransactionsScreen(
                     )
                     SummaryMetricColumn(
                         label = "Expenses",
-                        value = LedgerFormatters.formatWholeAmount(monthExpense, symbol),
+                        value = LedgerFormatters.formatWholeAmount(rollingExpense, symbol),
                         valueColor = LedgerCoral,
                         modifier = Modifier.weight(1f)
                     )
@@ -738,7 +778,7 @@ fun TransactionsScreen(
                     val totalRounded = monthTotal.roundToLong()
                     SummaryMetricColumn(
                         label = "Total",
-                        value = formatSignedLedgerAmount(monthTotal, symbol, showPlus = false),
+                        value = formatSignedLedgerAmount(rollingTotal, symbol, showPlus = false),
                         valueColor = when {
                             totalRounded < 0L -> LedgerCoral
                             totalRounded > 0L -> LedgerGreen
@@ -766,6 +806,7 @@ fun TransactionsScreen(
                     dayGroups = dayGroups,
                     symbol = symbol,
                     selectedFields = filter.selectedMainTxFields,
+                    compact = viewPrefs.txRowDensity == TxRowDensity.COMPACT,
                     hasAnyActiveFilter = hasAnyActiveFilter,
                     isDateRangeActive = filter.txDateRangeActive,
                     onResetFilters = { viewModel.resetTransactionsFilters() },
@@ -777,7 +818,10 @@ fun TransactionsScreen(
         // Coral Floating Action Button (+)
         val fabInteraction = remember { MutableInteractionSource() }
         FloatingActionButton(
-            onClick = onAddTransaction,
+            onClick = {
+                LedgerHaptics.tap(haptics)
+                onAddTransaction()
+            },
             interactionSource = fabInteraction,
             shape = RoundedCornerShape(18.dp),
             containerColor = LedgerCoral,
@@ -823,11 +867,20 @@ fun TransactionsScreen(
     }
 
     if (showFieldsDialog) {
-        MainTransactionFieldsDialog(
+        val sampleTx = remember(monthTransactions) {
+            monthTransactions.firstOrNull { it.note.isNotBlank() && it.txType() != TransactionType.TRANSFER }
+                ?: monthTransactions.firstOrNull()
+        }
+        ViewFieldsSheet(
+            bundle = bundle,
+            symbol = symbol,
+            sampleTransaction = sampleTx,
             selectedFields = filter.selectedMainTxFields,
+            density = viewPrefs.txRowDensity,
             onDismiss = { showFieldsDialog = false },
-            onApply = { chosen ->
+            onApply = { chosen, density ->
                 viewModel.setMainTransactionFields(chosen)
+                LedgerViewPrefs.setTxRowDensity(density)
                 showFieldsDialog = false
             }
         )
@@ -871,6 +924,7 @@ private fun DailyTransactionsList(
     dayGroups: List<DayTransactionGroup>,
     symbol: String,
     selectedFields: Set<MainTransactionField>,
+    compact: Boolean,
     hasAnyActiveFilter: Boolean,
     isDateRangeActive: Boolean,
     onResetFilters: () -> Unit,
@@ -956,6 +1010,7 @@ private fun DailyTransactionsList(
                         bundle = bundle,
                         symbol = symbol,
                         selectedFields = selectedFields,
+                        compact = compact,
                         onClick = { onEditTransaction(tx) }
                     )
                     HorizontalDivider(color = LedgerDivider.copy(alpha = 0.55f), thickness = 0.5.dp)
@@ -1073,6 +1128,7 @@ fun TransactionRowItem(
     bundle: LedgerDataBundle,
     symbol: String,
     selectedFields: Set<MainTransactionField> = MainTransactionField.DEFAULT,
+    compact: Boolean = false,
     onClick: () -> Unit
 ) {
     val txType = tx.txType()
@@ -1101,6 +1157,12 @@ fun TransactionRowItem(
     val showTag = MainTransactionField.TAG in selectedFields
     val showDescription = MainTransactionField.DESCRIPTION in selectedFields && !tx.description.isNullOrBlank()
     val showAmount = MainTransactionField.AMOUNT in selectedFields
+    val showFavorite = MainTransactionField.FAVORITE in selectedFields && tx.favorite
+    val showFee = MainTransactionField.FEE in selectedFields
+    val repeatLabel = remember(tx.repeatFrequency) {
+        if (tx.repeat() == com.example.data.RepeatFrequency.NONE) null else tx.repeatLabel()
+    }
+    val showRepeat = MainTransactionField.REPEAT in selectedFields && !repeatLabel.isNullOrBlank()
 
     val showDetailsColumn = showType ||
         MainTransactionField.NOTE_1 in selectedFields ||
@@ -1108,7 +1170,8 @@ fun TransactionRowItem(
         MainTransactionField.ACCOUNT in selectedFields ||
         MainTransactionField.CATEGORY in selectedFields ||
         MainTransactionField.TAG in selectedFields ||
-        MainTransactionField.DESCRIPTION in selectedFields
+        MainTransactionField.DESCRIPTION in selectedFields ||
+        MainTransactionField.REPEAT in selectedFields
 
     val accountRoute = remember(tx.id, txType, tx.accountId, tx.toAccountId, bundle.accounts, showAccount) {
         if (!showAccount) ""
@@ -1155,7 +1218,7 @@ fun TransactionRowItem(
     val hasAnyDetailsContent = showType || showNote1 || showNote2 || showAccount ||
         (showCategory && categoryText.isNotEmpty()) ||
         (showTag && displayTagging != null) ||
-        showDescription
+        showDescription || showRepeat
 
     val amountColor = when (txType) {
         TransactionType.INCOME -> LedgerBlue
@@ -1171,10 +1234,10 @@ fun TransactionRowItem(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 52.dp)
+            .heightIn(min = if (compact) 42.dp else 52.dp)
             .background(LedgerSurface)
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .padding(horizontal = 12.dp, vertical = if (compact) 6.dp else 10.dp)
             .testTag("tx_row_${tx.id}"),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -1182,7 +1245,7 @@ fun TransactionRowItem(
         Box(
             modifier = Modifier
                 .width(3.dp)
-                .height(30.dp)
+                .height(if (compact) 22.dp else 30.dp)
                 .clip(RoundedCornerShape(2.dp))
                 .background(leftRailColor)
         )
@@ -1194,7 +1257,7 @@ fun TransactionRowItem(
                 modifier = Modifier
                     .weight(1f)
                     .padding(end = if (showAmount) 10.dp else 0.dp),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
+                verticalArrangement = Arrangement.spacedBy(if (compact) 1.dp else 3.dp)
             ) {
                 if (showNote1) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1210,7 +1273,7 @@ fun TransactionRowItem(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
                         )
-                        if (tx.favorite) {
+                        if (showFavorite) {
                             Spacer(modifier = Modifier.width(4.dp))
                             Icon(
                                 imageVector = Icons.Filled.Star,
@@ -1240,7 +1303,7 @@ fun TransactionRowItem(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
                         )
-                        if (!showNote1 && tx.favorite) {
+                        if (!showNote1 && showFavorite) {
                             Spacer(modifier = Modifier.width(4.dp))
                             Icon(
                                 imageVector = Icons.Filled.Star,
@@ -1252,7 +1315,7 @@ fun TransactionRowItem(
                     }
                 }
 
-                if (showType || (showTag && displayTagging != null) || showAccount || (showCategory && categoryText.isNotEmpty())) {
+                if (showType || (showTag && displayTagging != null) || showAccount || showRepeat || (showCategory && categoryText.isNotEmpty())) {
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -1299,6 +1362,33 @@ fun TransactionRowItem(
                             }
                         }
 
+                        if (showRepeat) {
+                            Row(
+                                modifier = Modifier
+                                    .align(Alignment.CenterVertically)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(LedgerGreen.copy(alpha = 0.13f))
+                                    .padding(horizontal = 5.dp, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Repeat,
+                                    contentDescription = "Repeats",
+                                    tint = LedgerGreen,
+                                    modifier = Modifier.size(10.dp)
+                                )
+                                Spacer(modifier = Modifier.width(3.dp))
+                                Text(
+                                    text = repeatLabel.orEmpty(),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+                                    color = LedgerGreen,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
                         if (showAccount) {
                             Text(
                                 text = accountRoute,
@@ -1321,7 +1411,7 @@ fun TransactionRowItem(
                             )
                         }
 
-                        if (!showNote1 && !showNote2 && tx.favorite) {
+                        if (!showNote1 && !showNote2 && showFavorite) {
                             Icon(
                                 imageVector = Icons.Filled.Star,
                                 contentDescription = "Favorite",
@@ -1351,7 +1441,7 @@ fun TransactionRowItem(
                             style = MaterialTheme.typography.bodySmall,
                             color = LedgerTextMuted
                         )
-                        if (tx.favorite) {
+                        if (showFavorite) {
                             Spacer(modifier = Modifier.width(4.dp))
                             Icon(
                                 imageVector = Icons.Filled.Star,
@@ -1385,7 +1475,7 @@ fun TransactionRowItem(
                     maxLines = 1,
                     softWrap = false
                 )
-                if (txType == TransactionType.TRANSFER && tx.feeAmount > 0.0) {
+                if (showFee && txType == TransactionType.TRANSFER && tx.feeAmount > 0.0) {
                     Text(
                         text = "Fee ${LedgerFormatters.formatWholeAmount(tx.feeAmount, symbol)}",
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),

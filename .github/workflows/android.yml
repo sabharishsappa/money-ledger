@@ -23,10 +23,10 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Build debug APK
-        run: ./gradlew --no-configuration-cache assembleDebug assembleDebugAndroidTest
+        run: ./gradlew --no-configuration-cache -Pmoneyledger.fastApk=true assembleDebug assembleDebugAndroidTest
 
       - name: Run unit tests
-        run: ./gradlew --no-configuration-cache testDebugUnitTest
+        run: ./gradlew --no-configuration-cache -Pmoneyledger.fastApk=true testDebugUnitTest
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
