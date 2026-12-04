@@ -50,6 +50,19 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Label
+import androidx.compose.material.icons.filled.LocalOffer
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.core.Animatable
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.components.LedgerHaptics
+import com.example.ui.components.rememberRollingAmount
+import com.example.util.LedgerViewPrefs
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.ShowChart
 import androidx.compose.material.icons.filled.SwapVert
@@ -115,6 +128,11 @@ import java.util.Calendar
 import kotlin.math.abs
 import kotlin.math.roundToLong
 
+private val StringSetSaver = listSaver<Set<String>, String>(
+    save = { it.toList() },
+    restore = { it.toSet() }
+)
+
 private data class AccountsTableWidths(
     val nameColWidth: Dp,
     val tagColWidth: Dp,
@@ -151,11 +169,31 @@ fun AccountsScreen(
 
     // Level 1 (Main Groups) are expanded by default; Level 2 (Sub Groups) are collapsed by default
     // so individual ledgers are hidden until the user taps a group or its expand button.
-    var collapsedMainGroupIds by remember { mutableStateOf(setOf<String>()) }
-    var expandedGroupIds by remember { mutableStateOf(setOf<String>()) }
+    // Saveable so the expanded/collapsed groups survive switching tabs.
+    var collapsedMainGroupIds by rememberSaveable(stateSaver = StringSetSaver) { mutableStateOf(setOf<String>()) }
+    var expandedGroupIds by rememberSaveable(stateSaver = StringSetSaver) { mutableStateOf(setOf<String>()) }
 
+    val viewPrefs by LedgerViewPrefs.state.collectAsStateWithLifecycle()
+    val haptics = LocalHapticFeedback.current
     val taggings = bundle.allTaggings
-    val showTagSplitColumns = taggings.isNotEmpty()
+    val hasTaggings = taggings.isNotEmpty()
+    val tagWiseEnabled = viewPrefs.accountsTagWiseView
+    val showTagSplitColumns = hasTaggings && tagWiseEnabled
+    val setTagWise: (Boolean) -> Unit = { enabled ->
+        LedgerHaptics.toggle(haptics, enabled)
+        LedgerViewPrefs.setAccountsTagWiseView(enabled)
+    }
+
+    // Soft cross-fade of the table whenever the Tag-wise view is switched on or off.
+    val tableAlpha = remember { Animatable(1f) }
+    var lastTagLayout by remember { mutableStateOf(showTagSplitColumns) }
+    LaunchedEffect(showTagSplitColumns) {
+        if (lastTagLayout != showTagSplitColumns) {
+            lastTagLayout = showTagSplitColumns
+            tableAlpha.snapTo(0f)
+            tableAlpha.animateTo(1f, tween(durationMillis = 280, easing = LedgerMotion.SnappyDecelerate))
+        }
+    }
     val includeUntaggedCol = showTagSplitColumns && bundle.hasAnyUntaggedBalance
     val grandTagTotals = bundle.grandTagTotals
     val grandUntaggedTotal = bundle.grandUntaggedTotal
@@ -205,6 +243,12 @@ fun AccountsScreen(
                 color = LedgerTextPrimary,
                 modifier = Modifier.weight(1f)
             )
+            if (hasTaggings) {
+                TagWiseTogglePill(
+                    enabled = tagWiseEnabled,
+                    onToggle = { setTagWise(!tagWiseEnabled) }
+                )
+            }
             IconButton(
                 onClick = { showSummaryBreakdown = !showSummaryBreakdown },
                 modifier = Modifier.testTag("accounts_trend_button")
@@ -262,6 +306,37 @@ fun AccountsScreen(
                             }
                         }
                     )
+                    if (hasTaggings) {
+                        DropdownMenuItem(
+                            text = { Text("Tag-wise view", color = LedgerTextPrimary) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Filled.LocalOffer,
+                                    contentDescription = null,
+                                    tint = if (tagWiseEnabled) LedgerAmber else LedgerTextMuted
+                                )
+                            },
+                            trailingIcon = {
+                                Switch(
+                                    checked = tagWiseEnabled,
+                                    onCheckedChange = { setTagWise(it) },
+                                    colors = SwitchDefaults.colors(
+                                        checkedThumbColor = Color.White,
+                                        checkedTrackColor = LedgerAmber,
+                                        uncheckedThumbColor = LedgerTextSecondary,
+                                        uncheckedTrackColor = LedgerSurfaceHighlight,
+                                        uncheckedBorderColor = LedgerBorder
+                                    ),
+                                    modifier = Modifier.graphicsLayer {
+                                        scaleX = 0.8f
+                                        scaleY = 0.8f
+                                    }
+                                )
+                            },
+                            onClick = { setTagWise(!tagWiseEnabled) },
+                            modifier = Modifier.testTag("accounts_tag_wise_menu_item")
+                        )
+                    }
                     DropdownMenuItem(
                         text = { Text("Account Settings", color = LedgerTextPrimary) },
                         onClick = {
@@ -303,21 +378,24 @@ fun AccountsScreen(
                 .padding(vertical = 8.dp, horizontal = 8.dp),
             horizontalArrangement = Arrangement.SpaceEvenly
         ) {
+            val rollingAssets by rememberRollingAmount(bundle.totalAssets)
+            val rollingLiabilities by rememberRollingAmount(bundle.totalLiabilities)
+            val rollingNet by rememberRollingAmount(bundle.netTotal)
             SummaryMetricColumn(
                 label = "Assets",
-                value = LedgerFormatters.formatWholeAmount(bundle.totalAssets, symbol, includeSymbol = false),
+                value = LedgerFormatters.formatWholeAmount(rollingAssets, symbol, includeSymbol = false),
                 valueColor = if (bundle.totalAssets.roundToLong() < 0L) LedgerCoral else LedgerBlue,
                 modifier = Modifier.weight(1f)
             )
             SummaryMetricColumn(
                 label = "Liabilities",
-                value = LedgerFormatters.formatWholeAmount(bundle.totalLiabilities, symbol, includeSymbol = false),
+                value = LedgerFormatters.formatWholeAmount(rollingLiabilities, symbol, includeSymbol = false),
                 valueColor = LedgerCoral,
                 modifier = Modifier.weight(1f)
             )
             SummaryMetricColumn(
                 label = "Total",
-                value = LedgerFormatters.formatWholeAmount(bundle.netTotal, symbol, includeSymbol = false),
+                value = LedgerFormatters.formatWholeAmount(rollingNet, symbol, includeSymbol = false),
                 valueColor = if (bundle.netTotal.roundToLong() < 0L) LedgerCoral else LedgerTextPrimary,
                 modifier = Modifier.weight(1f)
             )
@@ -407,7 +485,16 @@ fun AccountsScreen(
                 }
             }
         } else {
-            BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            BoxWithConstraints(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .graphicsLayer {
+                        val a = tableAlpha.value
+                        alpha = a
+                        translationY = (1f - a) * 10.dp.toPx()
+                    }
+            ) {
                 val baseNameW = (maxWidth * 0.39f).coerceIn(124.dp, 210.dp)
                 val availRightW = (maxWidth - baseNameW - 1.dp).coerceAtLeast(160.dp)
                 val tagColCount = taggings.size + if (includeUntaggedCol) 1 else 0
@@ -2318,5 +2405,62 @@ fun AccountEditorDialog(
             },
             onDismiss = { showDeleteConfirm = false }
         )
+    }
+}
+
+
+@Composable
+private fun TagWiseTogglePill(
+    enabled: Boolean,
+    onToggle: () -> Unit
+) {
+    val accent = if (enabled) LedgerAmber else LedgerTextMuted
+    Surface(
+        onClick = onToggle,
+        shape = RoundedCornerShape(10.dp),
+        color = if (enabled) LedgerAmber.copy(alpha = 0.12f) else LedgerSurfaceElevated,
+        border = BorderStroke(0.75.dp, if (enabled) LedgerAmber.copy(alpha = 0.5f) else LedgerBorder.copy(alpha = 0.6f)),
+        modifier = Modifier
+            .padding(end = 2.dp)
+            .height(32.dp)
+            .testTag("accounts_tag_wise_toggle")
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 8.dp, end = 2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Filled.LocalOffer,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(13.dp)
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(
+                text = "Tags",
+                style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp),
+                color = if (enabled) LedgerAmber else LedgerTextSecondary,
+                maxLines = 1,
+                softWrap = false
+            )
+            Switch(
+                checked = enabled,
+                onCheckedChange = { onToggle() },
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = Color.White,
+                    checkedTrackColor = LedgerAmber,
+                    uncheckedThumbColor = LedgerTextSecondary,
+                    uncheckedTrackColor = LedgerSurfaceHighlight,
+                    uncheckedBorderColor = LedgerBorder
+                ),
+                modifier = Modifier
+                    .height(24.dp)
+                    .graphicsLayer {
+                        scaleX = 0.62f
+                        scaleY = 0.62f
+                    }
+                    .semantics { contentDescription = if (enabled) "Tag-wise view on" else "Tag-wise view off" }
+            )
+        }
     }
 }

@@ -14,11 +14,13 @@ import com.example.ui.screens.AppNavigation
 import com.example.ui.theme.MoneyLedgerTheme
 import com.example.util.AppThemeMode
 import com.example.util.AppearanceManager
+import com.example.util.LedgerViewPrefs
 
 class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         AppearanceManager.init(applicationContext)
+        LedgerViewPrefs.init(applicationContext)
         setContent {
             val appearance by AppearanceManager.state.collectAsStateWithLifecycle()
             val systemDark = isSystemInDarkTheme()

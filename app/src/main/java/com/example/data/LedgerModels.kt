@@ -209,7 +209,10 @@ enum class MainTransactionField(
     CATEGORY("Category", "Category and subcategory"),
     TAG("Tag", "Account or category tag"),
     DESCRIPTION("Description", "Additional description notes"),
-    AMOUNT("Amount", "Transaction amount");
+    AMOUNT("Amount", "Transaction amount"),
+    FAVORITE("Favourite star", "Star on favourite entries"),
+    FEE("Transfer fee", "Fee charged on transfers"),
+    REPEAT("Repeat", "Recurring schedule badge");
 
     companion object {
         val DEFAULT: Set<MainTransactionField> = setOf(
@@ -218,8 +221,16 @@ enum class MainTransactionField(
             NOTE_2,
             ACCOUNT,
             TAG,
-            AMOUNT
+            AMOUNT,
+            FAVORITE,
+            FEE
         )
+
+        /** Just the essentials: what it was and how much. */
+        val MINIMAL: Set<MainTransactionField> = setOf(NOTE_1, AMOUNT)
+
+        /** Everything that helps reconcile an entry. */
+        val DETAILED: Set<MainTransactionField> = entries.toSet()
     }
 }
 

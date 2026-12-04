@@ -55,6 +55,13 @@ android {
       if (file("${rootDir}/debug.keystore").exists()) {
         signingConfig = signingConfigs.getByName("debugConfig")
       }
+      // The APK published from GitHub Actions is built with -Pmoneyledger.fastApk=true. That keeps the
+      // same debug signing (so it still installs over the existing app and keeps data) but turns off
+      // "debuggable", which lets Android compile the app ahead of time and use Compose's baseline
+      // profiles. Scrolling and animations are noticeably smoother than a debuggable build.
+      if (providers.gradleProperty("moneyledger.fastApk").orNull == "true") {
+        isDebuggable = false
+      }
     }
   }
   compileOptions {

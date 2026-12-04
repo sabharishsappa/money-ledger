@@ -629,7 +629,9 @@ class LedgerViewModel(
     private val currentUserId: String
 ) : ViewModel() {
 
-    private val _filterState = MutableStateFlow(FilterState())
+    private val _filterState = MutableStateFlow(
+        FilterState(selectedMainTxFields = com.example.util.LedgerViewPrefs.state.value.mainTxFields)
+    )
     val filterState: StateFlow<FilterState> = _filterState.asStateFlow()
 
     private val _toastMessage = MutableSharedFlow<String>(extraBufferCapacity = 8)
@@ -800,6 +802,7 @@ class LedgerViewModel(
     fun setMainTransactionFields(fields: Set<MainTransactionField>) {
         val safe = fields.ifEmpty { MainTransactionField.DEFAULT }
         _filterState.value = _filterState.value.copy(selectedMainTxFields = safe)
+        com.example.util.LedgerViewPrefs.setMainTxFields(safe)
     }
 
     fun resetTransactionsFilters() {
