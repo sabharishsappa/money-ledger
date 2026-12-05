@@ -302,6 +302,27 @@ data class LedgerDataBundle(
         )
     }
 
+    /**
+     * Lower-cased text of every searchable field per transaction, built once per data change
+     * (on a background thread, the first time search is used) instead of on every keystroke.
+     */
+    val searchTextById: Map<String, String> by lazy {
+        val map = HashMap<String, String>(transactions.size * 2)
+        transactions.forEach { tx ->
+            val sb = StringBuilder(96)
+            sb.append(tx.note).append('\u0001')
+                .append(tx.note2).append('\u0001')
+            tx.allEffectivePrimaryTaggings().forEach { sb.append(it).append('\u0001') }
+            sb.append(tx.description.orEmpty()).append('\u0001')
+                .append(tx.subcategory.orEmpty()).append('\u0001')
+                .append(categoryById(tx.categoryId)?.name.orEmpty()).append('\u0001')
+                .append(accountName(tx.accountId)).append('\u0001')
+            tx.toAccountId?.let { sb.append(accountName(it)) }
+            map[tx.id] = sb.toString().lowercase()
+        }
+        map
+    }
+
     val allTaggings: List<String> by lazy {
         val seen = linkedSetOf<String>()
         transactions.forEach { tx ->
@@ -909,17 +930,7 @@ class LedgerViewModel(
                     return@filter false
                 }
                 if (hasQuery) {
-                    val catName = bundle.categoryById(tx.categoryId)?.name.orEmpty().lowercase()
-                    val accName = bundle.accountName(tx.accountId).lowercase()
-                    val destName = tx.toAccountId?.let { bundle.accountName(it).lowercase() }.orEmpty()
-                    val match = tx.note.lowercase().contains(query) ||
-                        tx.note2.lowercase().contains(query) ||
-                        txTaggings.any { it.lowercase().contains(query) } ||
-                        tx.description.orEmpty().lowercase().contains(query) ||
-                        tx.subcategory.orEmpty().lowercase().contains(query) ||
-                        catName.contains(query) ||
-                        accName.contains(query) ||
-                        destName.contains(query)
+                    val match = bundle.searchTextById[tx.id]?.contains(query) ?: false
                     if (!match) return@filter false
                 }
             }

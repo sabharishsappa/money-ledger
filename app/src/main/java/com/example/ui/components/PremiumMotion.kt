@@ -13,6 +13,49 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import com.example.ui.theme.LedgerMotion
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.example.ui.theme.LedgerCoral
+import com.example.ui.theme.LedgerCoralDark
+import com.example.ui.theme.LedgerBackground
+import com.example.ui.theme.LedgerSurfaceElevated
+import com.example.ui.theme.LedgerSurfaceHighlight
+import com.example.ui.theme.LedgerTextPrimary
+import com.example.ui.theme.LedgerTextSecondary
 
 /**
  * Smoothly "rolls" a money amount from its previous value to [target] whenever it changes,
@@ -57,5 +100,107 @@ object LedgerHaptics {
 
     fun confirm(haptics: HapticFeedback) {
         runCatching { haptics.performHapticFeedback(HapticFeedbackType.Confirm) }
+    }
+}
+
+
+/**
+ * A rounded placeholder block with a soft light sweep, used while content is being prepared.
+ */
+@Composable
+fun ShimmerBlock(modifier: Modifier = Modifier, cornerRadius: Dp = 20.dp) {
+    val base = LedgerSurfaceElevated
+    val highlight = LedgerSurfaceHighlight
+    val transition = rememberInfiniteTransition(label = "shimmer")
+    val shift by transition.animateFloat(
+        initialValue = -1f,
+        targetValue = 2f,
+        animationSpec = infiniteRepeatable(animation = tween(1300, easing = LinearEasing)),
+        label = "shimmer_shift"
+    )
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(cornerRadius))
+            .drawBehind {
+                val w = size.width
+                drawRect(base)
+                drawRect(
+                    brush = Brush.linearGradient(
+                        colors = listOf(base, highlight, base),
+                        start = Offset(w * shift - w * 0.5f, 0f),
+                        end = Offset(w * shift + w * 0.5f, size.height)
+                    )
+                )
+            }
+    )
+}
+
+/**
+ * Branded launch screen shown while the ledger loads: the app logo breathing gently above
+ * shimmering placeholders shaped like the first screen, instead of a bare spinner.
+ */
+@Composable
+fun LedgerLoadingScreen(modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "launch")
+    val pulse by transition.animateFloat(
+        initialValue = 0.94f,
+        targetValue = 1.04f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(900, easing = LedgerMotion.SnappyDecelerate),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "launch_pulse"
+    )
+    val appear = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { appear.animateTo(1f, tween(420, easing = LedgerMotion.SnappyDecelerate)) }
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(LedgerBackground)
+            .windowInsetsPadding(WindowInsets.statusBars)
+            .padding(16.dp)
+            .graphicsLayer { alpha = appear.value },
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Spacer(modifier = Modifier.height(36.dp))
+        val coral = LedgerCoral
+        Box(
+            modifier = Modifier
+                .size(72.dp)
+                .graphicsLayer {
+                    scaleX = pulse
+                    scaleY = pulse
+                }
+                .clip(RoundedCornerShape(22.dp))
+                .background(Brush.linearGradient(listOf(coral, LedgerCoralDark))),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Filled.AccountBalanceWallet,
+                contentDescription = "Money Ledger",
+                tint = Color.White,
+                modifier = Modifier.size(36.dp)
+            )
+        }
+        Spacer(modifier = Modifier.height(14.dp))
+        Text(
+            text = "Money Ledger",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = LedgerTextPrimary
+        )
+        Text(
+            text = "Preparing your ledger…",
+            style = MaterialTheme.typography.bodySmall,
+            color = LedgerTextSecondary
+        )
+        Spacer(modifier = Modifier.height(28.dp))
+        Column(
+            modifier = Modifier.widthIn(max = 680.dp).fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            ShimmerBlock(Modifier.fillMaxWidth().height(96.dp))
+            repeat(5) { ShimmerBlock(Modifier.fillMaxWidth().height(56.dp), cornerRadius = 14.dp) }
+        }
     }
 }

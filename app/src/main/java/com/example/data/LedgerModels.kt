@@ -13,8 +13,12 @@ enum class TransactionType {
     TRANSFER;
 
     companion object {
-        fun safeValueOf(raw: String?): TransactionType =
-            entries.firstOrNull { it.name == raw } ?: EXPENSE
+        // Called for every transaction in every report loop, so avoid scanning entries.
+        fun safeValueOf(raw: String?): TransactionType = when (raw) {
+            "INCOME" -> INCOME
+            "TRANSFER" -> TRANSFER
+            else -> EXPENSE
+        }
     }
 }
 
