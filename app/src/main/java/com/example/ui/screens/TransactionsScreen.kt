@@ -103,6 +103,10 @@ import com.example.viewmodel.FilterState
 import com.example.viewmodel.LedgerDataBundle
 import com.example.viewmodel.LedgerViewModel
 import java.util.Calendar
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
 import kotlin.math.roundToLong
 
 @Composable
@@ -115,7 +119,15 @@ fun TransactionsScreen(
     modifier: Modifier = Modifier
 ) {
     val symbol = bundle.settings.mainCurrencySymbol
-    val monthTransactions = remember(
+    // Filtering, grouping and totals run off the main thread so typing in search and swiping
+    // months stays smooth even with thousands of entries. The first frame is computed right away
+    // so the list never flashes empty; later changes keep showing the previous list until the
+    // new one is ready (usually within a frame). Search typing is lightly debounced.
+    var listModel by remember {
+        mutableStateOf(buildTxListModel(viewModel, bundle, filter))
+    }
+    val lastQueryRef = remember { arrayOf(filter.searchQuery) }
+    LaunchedEffect(
         bundle.transactions,
         bundle.accounts,
         bundle.categories,
@@ -129,21 +141,15 @@ fun TransactionsScreen(
         filter.txDateRangeStartEpochDay,
         filter.txDateRangeEndEpochDay
     ) {
-        viewModel.transactionsForSelectedMonth(bundle, filter)
+        val queryChanged = lastQueryRef[0] != filter.searchQuery
+        lastQueryRef[0] = filter.searchQuery
+        if (queryChanged && filter.searchQuery.isNotBlank()) delay(110L)
+        listModel = withContext(Dispatchers.Default) { buildTxListModel(viewModel, bundle, filter) }
     }
-    val dayGroups = remember(monthTransactions) { viewModel.groupByDay(monthTransactions) }
-    val (monthIncome, monthExpense) = remember(monthTransactions) {
-        var inc = 0.0
-        var exp = 0.0
-        monthTransactions.forEach { tx ->
-            when (tx.txType()) {
-                TransactionType.INCOME -> inc += tx.amount
-                TransactionType.EXPENSE -> exp += tx.amount
-                TransactionType.TRANSFER -> Unit
-            }
-        }
-        inc to exp
-    }
+    val monthTransactions = listModel.transactions
+    val dayGroups = listModel.dayGroups
+    val monthIncome = listModel.income
+    val monthExpense = listModel.expense
     val monthTotal = monthIncome - monthExpense
 
     var showSearchBar by remember { mutableStateOf(false) }
@@ -1494,4 +1500,29 @@ fun TransactionRowItem(
             }
         }
     }
+}
+
+private class TxListModel(
+    val transactions: List<LedgerTransaction>,
+    val dayGroups: List<DayTransactionGroup>,
+    val income: Double,
+    val expense: Double
+)
+
+private fun buildTxListModel(
+    viewModel: LedgerViewModel,
+    bundle: LedgerDataBundle,
+    filter: FilterState
+): TxListModel {
+    val txs = viewModel.transactionsForSelectedMonth(bundle, filter)
+    var inc = 0.0
+    var exp = 0.0
+    txs.forEach { tx ->
+        when (tx.txType()) {
+            TransactionType.INCOME -> inc += tx.amount
+            TransactionType.EXPENSE -> exp += tx.amount
+            TransactionType.TRANSFER -> Unit
+        }
+    }
+    return TxListModel(txs, viewModel.groupByDay(txs), inc, exp)
 }

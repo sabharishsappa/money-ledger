@@ -309,18 +309,7 @@ private fun LocalLedgerShell(
 
     when (val state = uiState) {
         is UiState.Loading -> {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(LedgerBackground),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    CircularProgressIndicator(color = LedgerCoral)
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text("Loading your ledger...", color = LedgerTextSecondary)
-                }
-            }
+            com.example.ui.components.LedgerLoadingScreen()
         }
 
         is UiState.Error -> {

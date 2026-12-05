@@ -51,6 +51,7 @@ import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.PieChart
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -123,6 +124,7 @@ import kotlin.math.pow
 import kotlin.math.roundToLong
 
 private enum class AvailableReport(val title: String) {
+    INSIGHTS("Monthly Insights"),
     STATS("Stats"),
     NET_WORTH("Net Worth"),
     CREDIT_CARDS("Credit Cards"),
@@ -267,7 +269,8 @@ fun ReportsScreen(
                 )
                 Text(
                     text = when (openedReport) {
-                        null -> "${AvailableReport.entries.size} reports available • Amounts in Lakhs"
+                        null -> "6 reports available • Amounts in Lakhs"
+                        AvailableReport.INSIGHTS -> "Savings, pace, movers & trends • In Lakhs"
                         AvailableReport.STATS -> "Income & expense breakdown • In Lakhs"
                         AvailableReport.NET_WORTH ->
                             series.lastOrNull()?.let { "Net Worth • Till ${it.fullLabel} (in Lakhs)" } ?: "Net Worth Summary (in Lakhs)"
@@ -390,11 +393,33 @@ fun ReportsScreen(
                                     .widthIn(max = 680.dp)
                                     .fillMaxWidth()
                             ) {
+                                MonthlyInsightsPreviewCard(
+                                    bundle = bundle,
+                                    onOpen = { openedReport = AvailableReport.INSIGHTS },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 12.dp)
+                                )
+                                HorizontalDivider(color = LedgerDivider)
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .background(LedgerSurface)
                                 ) {
+                                    ReportListItemRow(
+                                        icon = Icons.Filled.AutoAwesome,
+                                        iconTint = LedgerBlue,
+                                        title = "Monthly Insights",
+                                        subtitle = "Savings rate, spending pace, movers & 12-month trend",
+                                        previewValue = null,
+                                        previewColor = LedgerBlue,
+                                        onClick = { openedReport = AvailableReport.INSIGHTS },
+                                        modifier = Modifier.testTag("reports_list_item_insights")
+                                    )
+                                    HorizontalDivider(
+                                        color = LedgerDivider,
+                                        modifier = Modifier.padding(start = 66.dp)
+                                    )
                                     val statsPreviewAmount = if (filter.statsIsExpenseTab) {
                                         statsPreview.second
                                     } else {
@@ -489,6 +514,16 @@ fun ReportsScreen(
                             }
                         }
                     }
+                }
+
+                AvailableReport.INSIGHTS -> {
+                    MonthlyInsightsContent(
+                        bundle = bundle,
+                        initialYear = filter.selectedYear,
+                        initialMonth = filter.selectedMonth,
+                        onEditTransaction = onEditTransaction,
+                        modifier = Modifier.fillMaxSize()
+                    )
                 }
 
                 AvailableReport.STATS -> {
