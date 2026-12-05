@@ -1,5 +1,10 @@
 package com.example.ui.screens
 
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.draw.rotate
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.listSaver
 import android.graphics.Paint
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
@@ -75,6 +80,7 @@ import com.example.data.StatsPeriodType
 import com.example.ui.theme.LedgerBackground
 import com.example.ui.theme.LedgerBorder
 import com.example.ui.theme.LedgerCoral
+import com.example.ui.theme.LedgerBlue
 import com.example.ui.theme.LedgerDivider
 import com.example.ui.theme.LedgerSurface
 import com.example.ui.theme.LedgerSurfaceElevated
@@ -119,6 +125,11 @@ fun StatsScreen(
     var showPeriodDropdown by remember { mutableStateOf(false) }
     var showCustomPeriodDialog by remember { mutableStateOf(false) }
     var inspectedSlice by remember { mutableStateOf<CategoryStatSlice?>(null) }
+    // Main group (Income / Expenses) -> Sub group (category) -> Ledger (subcategory), each collapsible.
+    var mainGroupExpanded by rememberSaveable { mutableStateOf(true) }
+    var expandedCategoryIds by rememberSaveable(
+        stateSaver = listSaver<Set<String>, String>(save = { it.toList() }, restore = { it.toSet() })
+    ) { mutableStateOf(setOf<String>()) }
 
     Column(
         modifier = modifier
@@ -330,11 +341,73 @@ fun StatsScreen(
                             HorizontalDivider(color = LedgerDivider, thickness = 1.dp)
                         }
 
-                        items(
-                            items = slices,
-                            key = { it.categoryId },
-                            contentType = { "stat_slice_row" }
-                        ) { slice ->
+                        item(key = "stats_main_group", contentType = "stats_main_group") {
+                            val mainTotal = slices.sumOf { it.amount }
+                            val allExpanded = slices.isNotEmpty() && slices.all { it.categoryId in expandedCategoryIds }
+                            val chevron by animateFloatAsState(if (mainGroupExpanded) 0f else -90f, label = "stats_main_chevron")
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .widthIn(max = contentMaxWidth)
+                                    .background(LedgerSurfaceElevated)
+                                    .clickable { mainGroupExpanded = !mainGroupExpanded }
+                                    .padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp)
+                                    .testTag("stats_main_group_row"),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(3.dp)
+                                        .height(22.dp)
+                                        .clip(RoundedCornerShape(2.dp))
+                                        .background(if (isExpense) LedgerCoral else LedgerBlue)
+                                )
+                                Icon(
+                                    imageVector = Icons.Filled.KeyboardArrowDown,
+                                    contentDescription = if (mainGroupExpanded) "Collapse" else "Expand",
+                                    tint = LedgerTextSecondary,
+                                    modifier = Modifier.padding(start = 6.dp).size(20.dp).rotate(chevron)
+                                )
+                                Column(modifier = Modifier.weight(1f).padding(start = 6.dp)) {
+                                    Text(
+                                        text = if (isExpense) "Expenses" else "Income",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = LedgerTextPrimary,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    Text(
+                                        text = "${slices.size} ${if (slices.size == 1) "category" else "categories"}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = LedgerTextMuted
+                                    )
+                                }
+                                TextButton(
+                                    onClick = {
+                                        mainGroupExpanded = true
+                                        expandedCategoryIds = if (allExpanded) emptySet() else slices.map { it.categoryId }.toSet()
+                                    },
+                                    modifier = Modifier.testTag("stats_expand_all")
+                                ) {
+                                    Text(
+                                        text = if (allExpanded) "Collapse all" else "Expand all",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = LedgerTextSecondary
+                                    )
+                                }
+                                Text(
+                                    text = LedgerFormatters.formatLakhs(mainTotal, symbol),
+                                    style = TabularAmountStyle.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium),
+                                    color = if (isExpense) LedgerCoral else LedgerBlue,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(end = 8.dp)
+                                )
+                            }
+                            HorizontalDivider(color = LedgerDivider, thickness = 0.5.dp)
+                        }
+
+                        if (mainGroupExpanded) slices.forEach { slice ->
+                        item(key = slice.categoryId, contentType = "stat_slice_row") {
                             val sliceColor = remember(slice.colorHex) {
                                 LedgerFormatters.parseColorHex(slice.colorHex)
                             }
@@ -350,8 +423,14 @@ fun StatsScreen(
                                         .fillMaxWidth()
                                         .heightIn(min = 50.dp)
                                         .background(LedgerSurface)
-                                        .clickable { inspectedSlice = slice }
-                                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                                        .clickable {
+                                            expandedCategoryIds = if (slice.categoryId in expandedCategoryIds) {
+                                                expandedCategoryIds - slice.categoryId
+                                            } else {
+                                                expandedCategoryIds + slice.categoryId
+                                            }
+                                        }
+                                        .padding(start = 22.dp, end = 12.dp, top = 10.dp, bottom = 10.dp)
                                         .testTag("stats_category_row_${slice.categoryId}"),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
@@ -407,6 +486,73 @@ fun StatsScreen(
                                 }
                                 HorizontalDivider(color = LedgerDivider.copy(alpha = 0.6f), thickness = 0.5.dp)
                             }
+                        }
+                        if (slice.categoryId in expandedCategoryIds) {
+                            val ledgers = slice.transactions
+                                .groupBy { it.subcategory?.trim()?.takeIf { s -> s.isNotEmpty() } ?: "(No ledger)" }
+                                .map { (name, txs) -> Triple(name, txs.sumOf { it.amount }, txs) }
+                                .sortedByDescending { it.second }
+                            items(
+                                items = ledgers,
+                                key = { "${slice.categoryId}__${it.first}" },
+                                contentType = { "stat_ledger_row" }
+                            ) { (ledgerName, ledgerAmount, ledgerTxs) ->
+                                val sliceColor = LedgerFormatters.parseColorHex(slice.colorHex)
+                                Column(
+                                    modifier = Modifier
+                                        .animateItem()
+                                        .fillMaxWidth()
+                                        .widthIn(max = contentMaxWidth)
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 42.dp)
+                                            .background(LedgerBackground)
+                                            .clickable {
+                                                inspectedSlice = slice.copy(
+                                                    categoryName = "${slice.categoryName} › $ledgerName",
+                                                    amount = ledgerAmount,
+                                                    transactions = ledgerTxs
+                                                )
+                                            }
+                                            .padding(start = 44.dp, end = 12.dp, top = 8.dp, bottom = 8.dp)
+                                            .testTag("stats_ledger_row_${slice.categoryId}_$ledgerName"),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(7.dp)
+                                                .clip(RoundedCornerShape(4.dp))
+                                                .background(sliceColor.copy(alpha = 0.7f))
+                                        )
+                                        Spacer(modifier = Modifier.width(10.dp))
+                                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                            Text(
+                                                text = ledgerName,
+                                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+                                                color = LedgerTextPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = "${ledgerTxs.size} ${if (ledgerTxs.size == 1) "entry" else "entries"}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = LedgerTextMuted
+                                            )
+                                        }
+                                        Text(
+                                            text = LedgerFormatters.formatLakhs(ledgerAmount, symbol),
+                                            style = TabularAmountStyle.copy(fontSize = 12.5.sp),
+                                            color = LedgerTextSecondary,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+                                    HorizontalDivider(color = LedgerDivider.copy(alpha = 0.4f), thickness = 0.5.dp)
+                                }
+                            }
+                        }
                         }
                     }
                 }

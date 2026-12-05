@@ -178,14 +178,7 @@ fun ReportsScreen(
     ) {
         if (openedReport == null) viewModel.computeStats(bundle, filter) else Triple(0.0, 0.0, emptyList())
     }
-    val budgetPreview = remember(openedReport, bundle.transactions, bundle.categories, bundle.budgets) {
-        if (openedReport == null) {
-            val (nowYear, nowMonth) = LedgerFormatters.todayYearMonth()
-            computeMonthlyBudgetSummary(bundle, nowYear, nowMonth)
-        } else {
-            null
-        }
-    }
+    // Credit Cards and Monthly Budget are no longer listed in Reports (budgets stay under More).
     val (incomeAnalyticsPreview, expenseAnalyticsPreview) = remember(openedReport, bundle.transactions) {
         if (openedReport != null) {
             0.0 to 0.0
@@ -434,47 +427,6 @@ fun ReportsScreen(
                                         previewColor = latestNetColor,
                                         onClick = { openedReport = AvailableReport.NET_WORTH },
                                         modifier = Modifier.testTag("reports_list_item_net_worth")
-                                    )
-                                    HorizontalDivider(
-                                        color = LedgerDivider,
-                                        modifier = Modifier.padding(start = 66.dp)
-                                    )
-                                    val latestCardsOutstanding = creditCardReport.periods.lastOrNull()?.outstanding
-                                    ReportListItemRow(
-                                        icon = Icons.Filled.CreditCard,
-                                        iconTint = LedgerAmber,
-                                        title = "Credit Cards",
-                                        subtitle = "Spending, payments & outstanding per card",
-                                        previewValue = if (creditCardReport.cards.isNotEmpty() && latestCardsOutstanding != null) {
-                                            LedgerFormatters.formatWholeAmount(latestCardsOutstanding, symbol)
-                                        } else null,
-                                        previewColor = if ((latestCardsOutstanding ?: 0.0).roundToLong() > 0L) LedgerCoral else LedgerGreen,
-                                        onClick = { openedReport = AvailableReport.CREDIT_CARDS },
-                                        modifier = Modifier.testTag("reports_list_item_credit_cards")
-                                    )
-                                    HorizontalDivider(
-                                        color = LedgerDivider,
-                                        modifier = Modifier.padding(start = 66.dp)
-                                    )
-                                    val budgetRatio = budgetPreview?.overallRatio ?: 0f
-                                    val budgetOver = budgetPreview?.isOverBudget ?: false
-                                    val budgetTotal = budgetPreview?.totalBudgeted ?: 0.0
-                                    val budgetPct = budgetPreview?.overallPercentInt ?: 0
-                                    ReportListItemRow(
-                                        icon = Icons.Filled.AccountBalanceWallet,
-                                        iconTint = if (budgetTotal > 0.0) {
-                                            budgetStatusColor(budgetRatio, budgetOver)
-                                        } else LedgerGreen,
-                                        title = "Monthly Budget",
-                                        subtitle = "Category spending limits & progress bars",
-                                        previewValue = if (budgetTotal > 0.0) {
-                                            "$budgetPct% used"
-                                        } else "Set limits",
-                                        previewColor = if (budgetTotal > 0.0) {
-                                            budgetStatusColor(budgetRatio, budgetOver)
-                                        } else LedgerTextSecondary,
-                                        onClick = { openedReport = AvailableReport.MONTHLY_BUDGET },
-                                        modifier = Modifier.testTag("reports_list_item_monthly_budget")
                                     )
                                     HorizontalDivider(
                                         color = LedgerDivider,
