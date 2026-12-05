@@ -1751,6 +1751,462 @@ class LedgerViewModel(
         }
     }
 
+    /**
+     * Applies the "Accounts" sheet of a Mass Import: one 4-level sheet for every category.
+     * Assets / Liabilities rows create main groups, sub groups and ledgers (with opening balances);
+     * Expenses / Income rows create categories (sub groups) under their main group and add ledgers.
+     * Things that already exist (matched by name, ignoring case) are reused, never duplicated.
+     */
+    fun importAccountsSheet(
+        bundle: LedgerDataBundle,
+        rows: List<com.example.util.LedgerWorkbookUtil.AccountsSheetRow>,
+        onComplete: (Boolean) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            try {
+                fun key(v: String) = v.trim().lowercase(Locale.US)
+                fun newId(prefix: String) = "${prefix}_${UUID.randomUUID().toString().replace("-", "").take(12)}"
+
+                val mainGroupIdByKey = mutableMapOf<Pair<AccountNature, String>, String>()
+                bundle.effectiveMainGroups.forEach { mg ->
+                    mainGroupIdByKey.putIfAbsent(mg.accountNature() to key(mg.name), mg.id)
+                }
+                var nextMainSort = (bundle.effectiveMainGroups.maxOfOrNull { it.sortOrder } ?: 0L) + 1L
+                val groupIdByKey = mutableMapOf<Pair<AccountNature, String>, String>()
+                bundle.accountGroups.sortedBy { it.archived }.forEach { grp ->
+                    groupIdByKey.putIfAbsent(grp.nature() to key(grp.name), grp.id)
+                }
+                var nextGroupSort = (bundle.accountGroups.maxOfOrNull { it.sortOrder } ?: 0L) + 1L
+                val existingLedgerKeys = bundle.activeAccounts.map { it.groupId to key(it.name) }.toMutableSet()
+                var nextAccountSort = (bundle.accounts.maxOfOrNull { it.sortOrder } ?: 0L) + 1L
+                var accountsCreated = 0
+
+                val palette = com.example.ui.theme.ChartColorHexes
+                var colorIdx = bundle.categories.size
+                var nextCategorySort = (bundle.categories.maxOfOrNull { it.sortOrder } ?: 0L) + 1L
+                val categoryByKey = LinkedHashMap<Pair<CategoryType, String>, Category>()
+                bundle.categories.forEach { categoryByKey.putIfAbsent(it.categoryType() to key(it.name), it) }
+                val touchedCategoryKeys = LinkedHashSet<Pair<CategoryType, String>>()
+                val newCategoryKeys = mutableSetOf<Pair<CategoryType, String>>()
+                var categoryLedgersAdded = 0
+
+                rows.forEach { row ->
+                    if (row.category.isAccount) {
+                        val nature = if (row.category == com.example.util.LedgerWorkbookUtil.LedgerCategory.LIABILITIES) {
+                            AccountNature.LIABILITY
+                        } else AccountNature.ASSET
+                        val mainName = row.mainGroup.trim().ifEmpty {
+                            if (nature == AccountNature.LIABILITY) "Liabilities" else "Assets"
+                        }
+                        val groupId = groupIdByKey[nature to key(row.subGroup)] ?: run {
+                            val mainId = mainGroupIdByKey[nature to key(mainName)] ?: run {
+                                val id = newId("mg")
+                                repository.saveMainGroup(
+                                    userId = currentUserId,
+                                    existingId = id,
+                                    name = mainName,
+                                    nature = nature,
+                                    sortOrder = nextMainSort++
+                                ).getOrThrow()
+                                mainGroupIdByKey[nature to key(mainName)] = id
+                                id
+                            }
+                            val id = newId("grp")
+                            repository.saveAccountGroup(
+                                userId = currentUserId,
+                                existingId = id,
+                                name = row.subGroup.trim(),
+                                groupType = nature,
+                                sortOrder = nextGroupSort++,
+                                mainGroupId = mainId
+                            ).getOrThrow()
+                            groupIdByKey[nature to key(row.subGroup)] = id
+                            id
+                        }
+                        val ledger = row.ledger.trim()
+                        if (ledger.isNotEmpty() && existingLedgerKeys.add(groupId to key(ledger))) {
+                            repository.saveAccount(
+                                userId = currentUserId,
+                                existingId = null,
+                                groupId = groupId,
+                                name = ledger,
+                                initialBalance = row.openingBalance,
+                                accountType = nature,
+                                note = null,
+                                sortOrder = nextAccountSort++,
+                                includeInNetWorth = row.includeInNetWorth
+                            ).getOrThrow()
+                            accountsCreated++
+                        }
+                    } else {
+                        val type = if (row.category == com.example.util.LedgerWorkbookUtil.LedgerCategory.INCOME) {
+                            CategoryType.INCOME
+                        } else CategoryType.EXPENSE
+                        val catKey = type to key(row.subGroup)
+                        val current = categoryByKey[catKey] ?: Category(
+                            id = "",
+                            name = row.subGroup.trim(),
+                            type = type.name,
+                            colorHex = palette[(colorIdx++) % palette.size],
+                            subcategories = emptyList(),
+                            sortOrder = nextCategorySort++,
+                            mainGroup = row.mainGroup.trim()
+                        ).also { newCategoryKeys += catKey }
+                        var updated = current
+                        if (updated.mainGroup.isBlank() && row.mainGroup.isNotBlank() &&
+                            !row.mainGroup.trim().equals(Category.DEFAULT_MAIN_GROUP, ignoreCase = true)
+                        ) {
+                            updated = updated.copy(mainGroup = row.mainGroup.trim())
+                        }
+                        val ledger = row.ledger.trim()
+                        if (ledger.isNotEmpty() && updated.subcategories.none { it.equals(ledger, ignoreCase = true) }) {
+                            updated = updated.copy(subcategories = updated.subcategories + ledger)
+                            categoryLedgersAdded++
+                        }
+                        if (updated != current || catKey in newCategoryKeys) touchedCategoryKeys += catKey
+                        categoryByKey[catKey] = updated
+                    }
+                }
+
+                touchedCategoryKeys.forEach { catKey ->
+                    val cat = categoryByKey[catKey] ?: return@forEach
+                    repository.saveCategory(
+                        userId = currentUserId,
+                        existingId = cat.id.takeIf { catKey !in newCategoryKeys && it.isNotBlank() },
+                        name = cat.name,
+                        type = cat.categoryType(),
+                        colorHex = cat.colorHex,
+                        subcategories = cat.subcategories,
+                        sortOrder = cat.sortOrder,
+                        mainGroup = cat.mainGroup
+                    ).getOrThrow()
+                }
+
+                if (categoryLedgersAdded > 0 && !bundle.settings.subcategoryEnabled) {
+                    val st = bundle.settings
+                    repository.updateSettings(
+                        userId = currentUserId,
+                        mainCurrencyCode = st.mainCurrencyCode,
+                        mainCurrencySymbol = st.mainCurrencySymbol,
+                        subcategoryEnabled = true,
+                        startScreen = st.startScreen,
+                        monthlyStartDate = st.monthlyStartDate,
+                        weeklyStartDay = st.weeklyStartDay
+                    )
+                }
+                Log.i(TAG, "Accounts sheet: $accountsCreated accounts, ${newCategoryKeys.size} sub groups, $categoryLedgersAdded ledgers")
+                onComplete(true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Accounts sheet import failed", e)
+                _toastMessage.tryEmit(e.localizedMessage ?: "Failed to import the Accounts sheet")
+                onComplete(false)
+            }
+        }
+    }
+
+    /**
+     * Saves a ledger from the unified editor: Category (Assets / Liabilities / Expenses / Income),
+     * Main Group, Sub Group and Ledger name. Missing main groups and sub groups are created.
+     *
+     * A ledger can move between Accounts and Expenses / Income. Its entries are converted so balances
+     * stay right: an Expense ledger that becomes an account turns "paid from A" entries into transfers
+     * from A to the new account (and Income entries into transfers to A), and the reverse when an
+     * account becomes an Expense / Income ledger. Entries that cannot be converted block the move.
+     */
+    fun saveLedgerEdit(
+        bundle: LedgerDataBundle,
+        source: LedgerEditSource?,
+        request: LedgerEditRequest,
+        onComplete: (Boolean) -> Unit = {}
+    ) {
+        val cleanName = request.name.trim().take(60)
+        val cleanSub = request.subGroup.trim().take(60)
+        if (cleanName.isEmpty() || cleanSub.isEmpty()) {
+            _toastMessage.tryEmit("Ledger name and Sub Group are required")
+            onComplete(false)
+            return
+        }
+        viewModelScope.launch {
+            try {
+                fun key(v: String) = v.trim().lowercase(Locale.US)
+                fun newId(prefix: String) = "${prefix}_${UUID.randomUUID().toString().replace("-", "").take(12)}"
+                val toAccount = request.category.isAccount
+
+                // ---- Resolve the target container (sub group / category) ----
+                var targetGroupId: String? = null
+                var targetNature = AccountNature.ASSET
+                var targetCategory: Category? = null
+                if (toAccount) {
+                    targetNature = if (request.category == com.example.util.LedgerWorkbookUtil.LedgerCategory.LIABILITIES) {
+                        AccountNature.LIABILITY
+                    } else AccountNature.ASSET
+                    val mainName = request.mainGroup.trim().take(60).ifEmpty {
+                        if (targetNature == AccountNature.LIABILITY) "Liabilities" else "Assets"
+                    }
+                    val main = bundle.effectiveMainGroups.firstOrNull {
+                        !it.archived && it.accountNature() == targetNature && key(it.name) == key(mainName)
+                    }
+                    val mainId = main?.id ?: newId("mg").also { id ->
+                        repository.saveMainGroup(
+                            userId = currentUserId,
+                            existingId = id,
+                            name = mainName,
+                            nature = targetNature,
+                            sortOrder = (bundle.effectiveMainGroups.maxOfOrNull { it.sortOrder } ?: 0L) + 1L
+                        ).getOrThrow()
+                    }
+                    val group = bundle.activeGroups.firstOrNull { it.resolvedMainGroupId() == mainId && key(it.name) == key(cleanSub) }
+                    targetGroupId = group?.id ?: newId("grp").also { id ->
+                        repository.saveAccountGroup(
+                            userId = currentUserId,
+                            existingId = id,
+                            name = cleanSub,
+                            groupType = targetNature,
+                            sortOrder = (bundle.accountGroups.maxOfOrNull { it.sortOrder } ?: 0L) + 1L,
+                            mainGroupId = mainId
+                        ).getOrThrow()
+                    }
+                } else {
+                    val type = if (request.category == com.example.util.LedgerWorkbookUtil.LedgerCategory.INCOME) {
+                        CategoryType.INCOME
+                    } else CategoryType.EXPENSE
+                    val mainName = request.mainGroup.trim().take(60)
+                    val existingCat = bundle.categories.firstOrNull { it.categoryType() == type && key(it.name) == key(cleanSub) }
+                    targetCategory = if (existingCat != null) {
+                        // A sub group belongs to one main group: typing another main group moves it.
+                        if (mainName.isNotEmpty() && mainName != existingCat.mainGroupName()) {
+                            existingCat.copy(mainGroup = mainName)
+                        } else existingCat
+                    } else {
+                        Category(
+                            id = newId("cat"),
+                            name = cleanSub,
+                            type = type.name,
+                            colorHex = com.example.ui.theme.ChartColorHexes[bundle.categories.size % com.example.ui.theme.ChartColorHexes.size],
+                            subcategories = emptyList(),
+                            sortOrder = (bundle.categories.maxOfOrNull { it.sortOrder } ?: 0L) + 1L,
+                            mainGroup = mainName
+                        )
+                    }
+                }
+
+                suspend fun saveCat(cat: Category) {
+                    repository.saveCategory(
+                        userId = currentUserId,
+                        existingId = cat.id,
+                        name = cat.name,
+                        type = cat.categoryType(),
+                        colorHex = cat.colorHex,
+                        subcategories = cat.subcategories,
+                        sortOrder = cat.sortOrder,
+                        mainGroup = cat.mainGroup
+                    ).getOrThrow()
+                }
+
+                suspend fun ensureSubcategoryDisplay() {
+                    if (!bundle.settings.subcategoryEnabled) {
+                        val st = bundle.settings
+                        repository.updateSettings(
+                            userId = currentUserId,
+                            mainCurrencyCode = st.mainCurrencyCode,
+                            mainCurrencySymbol = st.mainCurrencySymbol,
+                            subcategoryEnabled = true,
+                            startScreen = st.startScreen,
+                            monthlyStartDate = st.monthlyStartDate,
+                            weeklyStartDay = st.weeklyStartDay
+                        )
+                    }
+                }
+
+                var message = "Ledger \"$cleanName\" saved"
+                when (source) {
+                    null -> {
+                        if (toAccount) {
+                            repository.saveAccount(
+                                userId = currentUserId,
+                                existingId = null,
+                                groupId = targetGroupId!!,
+                                name = cleanName,
+                                initialBalance = request.openingBalance,
+                                accountType = targetNature,
+                                note = null,
+                                sortOrder = (bundle.accounts.maxOfOrNull { it.sortOrder } ?: 0L) + 1L,
+                                includeInNetWorth = request.includeInNetWorth
+                            ).getOrThrow()
+                        } else {
+                            val cat = targetCategory!!
+                            if (cat.subcategories.any { it.equals(cleanName, ignoreCase = true) }) {
+                                _toastMessage.tryEmit("\"$cleanName\" already exists under ${cat.name}")
+                                onComplete(false)
+                                return@launch
+                            }
+                            saveCat(cat.copy(subcategories = cat.subcategories + cleanName))
+                            ensureSubcategoryDisplay()
+                        }
+                    }
+
+                    is LedgerEditSource.AccountLedger -> {
+                        val acc = source.account
+                        if (toAccount) {
+                            repository.saveAccount(
+                                userId = currentUserId,
+                                existingId = acc.id,
+                                groupId = targetGroupId!!,
+                                name = cleanName,
+                                initialBalance = request.openingBalance,
+                                accountType = targetNature,
+                                note = acc.note,
+                                sortOrder = acc.sortOrder,
+                                includeInNetWorth = request.includeInNetWorth
+                            ).getOrThrow()
+                        } else {
+                            // Account -> Expense / Income ledger
+                            val cat = targetCategory!!
+                            val isIncome = cat.categoryType() == CategoryType.INCOME
+                            val ledgerName = cat.subcategories.firstOrNull { it.equals(cleanName, ignoreCase = true) } ?: cleanName
+                            val related = bundle.transactions.filter { it.accountId == acc.id || it.toAccountId == acc.id }
+                            val converted = mutableListOf<LedgerTransaction>()
+                            var blocked = 0
+                            related.forEach { tx ->
+                                val isTransfer = tx.txType() == TransactionType.TRANSFER
+                                when {
+                                    // Money moved from X into this ledger = spending from X
+                                    isTransfer && tx.toAccountId == acc.id && tx.accountId != acc.id && !isIncome -> converted += tx.copy(
+                                        type = TransactionType.EXPENSE.name,
+                                        toAccountId = null,
+                                        toTagging = null,
+                                        categoryId = cat.id,
+                                        subcategory = ledgerName
+                                    )
+                                    // Money moved from this ledger into X = income received in X
+                                    isTransfer && tx.accountId == acc.id && !tx.toAccountId.isNullOrBlank() && tx.toAccountId != acc.id && isIncome -> converted += tx.copy(
+                                        type = TransactionType.INCOME.name,
+                                        accountId = tx.toAccountId,
+                                        tagging = tx.toTagging,
+                                        toAccountId = null,
+                                        toTagging = null,
+                                        categoryId = cat.id,
+                                        subcategory = ledgerName
+                                    )
+                                    else -> blocked++
+                                }
+                            }
+                            if (blocked > 0) {
+                                val kind = if (isIncome) "Income" else "Expense"
+                                _toastMessage.tryEmit(
+                                    "Can't move \"${acc.name}\" to $kind: $blocked ${if (blocked == 1) "entry uses" else "entries use"} it as a paying account. Edit or delete those entries first."
+                                )
+                                onComplete(false)
+                                return@launch
+                            }
+                            converted.forEach { repository.saveTransaction(currentUserId, it.id, it).getOrThrow() }
+                            if (cat.subcategories.none { it.equals(ledgerName, ignoreCase = true) }) {
+                                saveCat(cat.copy(subcategories = cat.subcategories + ledgerName))
+                            } else if (cat != bundle.categories.firstOrNull { it.id == cat.id }) {
+                                saveCat(cat)
+                            }
+                            ensureSubcategoryDisplay()
+                            repository.setAccountArchived(currentUserId, acc.id, true).getOrThrow()
+                            message = "Moved \"$cleanName\" to ${if (isIncome) "Income" else "Expenses"} (${converted.size} entries converted)"
+                        }
+                    }
+
+                    is LedgerEditSource.CategoryLedger -> {
+                        val oldCat = bundle.categories.firstOrNull { it.id == source.categoryId }
+                            ?: error("Sub group not found")
+                        val oldName = source.ledgerName
+                        val related = bundle.transactions.filter {
+                            it.categoryId == oldCat.id && it.subcategory?.trim()?.equals(oldName.trim(), ignoreCase = true) == true
+                        }
+                        val oldWithout = oldCat.copy(subcategories = oldCat.subcategories.filterNot { it.equals(oldName, ignoreCase = true) })
+                        if (toAccount) {
+                            // Expense / Income ledger -> Account
+                            val newAccId = newId("acc")
+                            repository.saveAccount(
+                                userId = currentUserId,
+                                existingId = newAccId,
+                                groupId = targetGroupId!!,
+                                name = cleanName,
+                                initialBalance = request.openingBalance,
+                                accountType = targetNature,
+                                note = null,
+                                sortOrder = (bundle.accounts.maxOfOrNull { it.sortOrder } ?: 0L) + 1L,
+                                includeInNetWorth = request.includeInNetWorth
+                            ).getOrThrow()
+                            related.forEach { tx ->
+                                val updated = if (tx.txType() == TransactionType.INCOME) {
+                                    tx.copy(
+                                        type = TransactionType.TRANSFER.name,
+                                        accountId = newAccId,
+                                        tagging = null,
+                                        toAccountId = tx.accountId,
+                                        toTagging = tx.tagging,
+                                        categoryId = null,
+                                        subcategory = null
+                                    )
+                                } else {
+                                    tx.copy(
+                                        type = TransactionType.TRANSFER.name,
+                                        toAccountId = newAccId,
+                                        toTagging = null,
+                                        categoryId = null,
+                                        subcategory = null
+                                    )
+                                }
+                                repository.saveTransaction(currentUserId, tx.id, updated).getOrThrow()
+                            }
+                            saveCat(oldWithout)
+                            message = "Moved \"$cleanName\" to Accounts (${related.size} entries converted to transfers)"
+                        } else {
+                            val target = targetCategory!!
+                            if (target.id == oldCat.id) {
+                                // Same sub group: rename in place (and maybe a new main group)
+                                if (!oldName.equals(cleanName, ignoreCase = true) &&
+                                    target.subcategories.any { it.equals(cleanName, ignoreCase = true) }
+                                ) {
+                                    _toastMessage.tryEmit("\"$cleanName\" already exists under ${target.name}")
+                                    onComplete(false)
+                                    return@launch
+                                }
+                                saveCat(target.copy(subcategories = target.subcategories.map { if (it.equals(oldName, ignoreCase = true)) cleanName else it }))
+                            } else {
+                                val ledgerName = target.subcategories.firstOrNull { it.equals(cleanName, ignoreCase = true) } ?: cleanName
+                                saveCat(oldWithout)
+                                saveCat(
+                                    if (target.subcategories.any { it.equals(ledgerName, ignoreCase = true) }) target
+                                    else target.copy(subcategories = target.subcategories + ledgerName)
+                                )
+                            }
+                            val newType = target.categoryType()
+                            related.forEach { tx ->
+                                val flipped = when {
+                                    newType == oldCat.categoryType() -> tx.txType()
+                                    newType == CategoryType.INCOME -> TransactionType.INCOME
+                                    else -> TransactionType.EXPENSE
+                                }
+                                repository.saveTransaction(
+                                    currentUserId,
+                                    tx.id,
+                                    tx.copy(type = flipped.name, categoryId = target.id, subcategory = cleanName)
+                                ).getOrThrow()
+                            }
+                        }
+                    }
+                }
+                _toastMessage.tryEmit(message)
+                onComplete(true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Ledger save failed", e)
+                _toastMessage.tryEmit(e.localizedMessage ?: "Failed to save ledger")
+                onComplete(false)
+            }
+        }
+    }
+
     fun uploadIncomeExpenseCategories(
         bundle: LedgerDataBundle,
         preview: IncomeExpenseUploadPreview,
@@ -2002,10 +2458,11 @@ class LedgerViewModel(
         type: CategoryType,
         colorHex: String,
         subcategories: List<String>,
-        sortOrder: Long
+        sortOrder: Long,
+        mainGroup: String? = null
     ) {
         viewModelScope.launch {
-            repository.saveCategory(currentUserId, existingId, name, type, colorHex, subcategories, sortOrder)
+            repository.saveCategory(currentUserId, existingId, name, type, colorHex, subcategories, sortOrder, mainGroup)
                 .onSuccess { _toastMessage.tryEmit("Category saved") }
                 .onFailure { _toastMessage.tryEmit(it.localizedMessage ?: "Failed to save category") }
         }

@@ -74,11 +74,8 @@ object DefaultLedgerSeed {
     )
 
     // 3 sample ledgers covering Cash, Bank, and Credit Card
-    val defaultAccounts = listOf(
-        AccountTemplate("acc_cash_main", "grp_cash", "Wallet Cash", AccountNature.ASSET, 0, 5000.0, "Daily spending cash"),
-        AccountTemplate("acc_bank_main", "grp_bank", "HDFC Savings", AccountNature.ASSET, 1, 145000.0, "Primary household account"),
-        AccountTemplate("acc_card_main", "grp_cards", "HDFC Regalia Card", AccountNature.LIABILITY, 2, -14200.0, "Primary rewards card")
-    )
+    // Fresh installs start with no ledgers, no opening balances and no sample entries.
+    val defaultAccounts: List<AccountTemplate> = emptyList()
 
     // Previously seeded sample account IDs removed when trimming test data to 3 ledgers
     val legacyRemovedAccountIds = listOf(
@@ -131,25 +128,8 @@ object DefaultLedgerSeed {
      * Sample transaction entry: Bank -> Cash transfer with Tag H on the From account,
      * placed within the recent one month (today).
      */
+    @Suppress("UNUSED_PARAMETER")
     fun buildSampleTransactions(
         todayEpochDay: Long = LedgerFormatters.todayEpochDay()
-    ): List<SampleTransactionTemplate> = listOf(
-        SampleTransactionTemplate(
-            id = "tx_sample_transfer_bank_to_cash_h",
-            type = TransactionType.TRANSFER,
-            amount = 5000.0,
-            feeAmount = 0.0,
-            epochDay = todayEpochDay,
-            timestampMillis = dayMillis(todayEpochDay, 10),
-            accountId = "acc_bank_main",
-            toAccountId = "acc_cash_main",
-            categoryId = null,
-            subcategory = null,
-            note = "Cash Withdrawal",
-            note2 = "Bank to Cash",
-            tagging = "H",
-            toTagging = null,
-            description = "Sample transfer from HDFC Savings to Wallet Cash (Tag H on From account)"
-        )
-    )
+    ): List<SampleTransactionTemplate> = emptyList()
 }

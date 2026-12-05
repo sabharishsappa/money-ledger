@@ -18,17 +18,47 @@ import kotlin.math.abs
 /**
  * One-file backup in Excel format ("mass export / import").
  *
- * The workbook has three sheets that use the same columns as the app's individual upload templates,
- * so each sheet can also be edited and uploaded on its own:
- *  1. "Transactions"     – same columns as the transactions export / import
- *  2. "Ledgers"          – Ledger Name, Main Group, Sub Group, Opening Balance, Include in Net Worth
- *  3. "Income & Expense" – Type, Category, Ledger / Subcategory
+ * The workbook has two sheets:
+ *  1. "Entries"  – every transaction (same columns as the old transactions export)
+ *  2. "Accounts" – the whole 4-level chart in one sheet, for every category:
+ *       Category (Assets / Liabilities / Expenses / Income) → Main Group → Sub Group → Ledger,
+ *       plus Opening Balance and Include in Net Worth for Assets / Liabilities ledgers.
+ *
+ * Older 3-sheet files ("Transactions", "Ledgers", "Income & Expense") can still be imported.
  */
 object LedgerWorkbookUtil {
 
-    const val SHEET_TRANSACTIONS = "Transactions"
-    const val SHEET_LEDGERS = "Ledgers"
-    const val SHEET_INCOME_EXPENSE = "Income & Expense"
+    const val SHEET_ENTRIES = "Entries"
+    const val SHEET_ACCOUNTS = "Accounts"
+
+    val ACCOUNTS_HEADERS = listOf("Category", "Main Group", "Sub Group", "Ledger", "Opening Balance", "Include in Net Worth")
+
+    /** Level 1 of the hierarchy, as written in the Category column of the Accounts sheet. */
+    enum class LedgerCategory(val label: String) {
+        ASSETS("Assets"), LIABILITIES("Liabilities"), EXPENSES("Expenses"), INCOME("Income");
+
+        val isAccount: Boolean get() = this == ASSETS || this == LIABILITIES
+
+        companion object {
+            fun parse(raw: String): LedgerCategory? = when (raw.trim().lowercase(Locale.US).replace(Regex("[^a-z]"), "")) {
+                "asset", "assets" -> ASSETS
+                "liability", "liabilities" -> LIABILITIES
+                "expense", "expenses" -> EXPENSES
+                "income", "incomes" -> INCOME
+                else -> null
+            }
+        }
+    }
+
+    /** One row of the Accounts sheet. [ledger] is blank for a sub group that has no ledgers yet. */
+    data class AccountsSheetRow(
+        val category: LedgerCategory,
+        val mainGroup: String,
+        val subGroup: String,
+        val ledger: String,
+        val openingBalance: Double,
+        val includeInNetWorth: Boolean
+    )
 
     fun defaultFileName(): String {
         val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
@@ -40,7 +70,7 @@ object LedgerWorkbookUtil {
     private data class Sheet(val name: String, val headers: List<String>, val widths: List<Int>, val rows: List<List<Cell>>)
 
     fun writeWorkbook(bundle: LedgerDataBundle, outputStream: OutputStream) {
-        val sheets = listOf(transactionsSheet(bundle), ledgersSheet(bundle), incomeExpenseSheet(bundle))
+        val sheets = listOf(entriesSheet(bundle), accountsSheet(bundle))
         ZipOutputStream(outputStream).use { zip ->
             zip.entry("[Content_Types].xml", contentTypes(sheets.size))
             zip.entry("_rels/.rels", ROOT_RELS)
@@ -55,7 +85,7 @@ object LedgerWorkbookUtil {
     // Sheets
     // ---------------------------------------------------------------------------------------------
 
-    private fun transactionsSheet(bundle: LedgerDataBundle): Sheet {
+    private fun entriesSheet(bundle: LedgerDataBundle): Sheet {
         val rows = LedgerExcelExporter.buildExportRows(bundle).map { r ->
             listOf(
                 Cell(r.dateOfTransaction),
@@ -80,54 +110,116 @@ object LedgerWorkbookUtil {
             )
         }
         return Sheet(
-            name = SHEET_TRANSACTIONS,
+            name = SHEET_ENTRIES,
             headers = LedgerExcelExporter.EXPORT_HEADERS,
             widths = listOf(18, 11, 26, 12, 26, 12, 26, 22, 28, 14, 10, 18, 10),
             rows = rows
         )
     }
 
-    private fun ledgersSheet(bundle: LedgerDataBundle): Sheet {
-        val groupsById = bundle.accountGroups.associateBy { it.id }
-        val rows = bundle.activeAccounts
-            .sortedWith(compareBy({ groupsById[it.groupId]?.sortOrder ?: Long.MAX_VALUE }, { it.sortOrder }, { it.name.lowercase() }))
-            .mapNotNull { acc ->
-                val grp = groupsById[acc.groupId] ?: return@mapNotNull null
-                listOf(
-                    Cell(acc.name),
-                    Cell(bundle.mainGroupNameFor(grp)),
-                    Cell(grp.name),
-                    Cell(plain(acc.initialBalance), acc.initialBalance),
-                    Cell(if (acc.includeInNetWorth) "Yes" else "No")
-                )
+    private fun accountsSheet(bundle: LedgerDataBundle): Sheet {
+        val rows = mutableListOf<List<Cell>>()
+        val accountsByGroup = bundle.activeAccounts.groupBy { it.groupId }
+        val mainGroupOrder = bundle.effectiveMainGroups.associate { it.id to it.sortOrder }
+        // Assets first, then Liabilities; inside each: main group → sub group → ledger, in app order.
+        val groups = bundle.activeGroups.sortedWith(
+            compareBy(
+                { if (it.nature() == com.example.data.AccountNature.LIABILITY) 1 else 0 },
+                { mainGroupOrder[it.resolvedMainGroupId()] ?: Long.MAX_VALUE },
+                { it.sortOrder },
+                { it.name.lowercase(Locale.US) }
+            )
+        )
+        groups.forEach { grp ->
+            val categoryLabel = if (grp.nature() == com.example.data.AccountNature.LIABILITY) {
+                LedgerCategory.LIABILITIES.label
+            } else LedgerCategory.ASSETS.label
+            val mainName = bundle.mainGroupNameFor(grp)
+            val ledgers = accountsByGroup[grp.id].orEmpty().sortedWith(compareBy({ it.sortOrder }, { it.name.lowercase(Locale.US) }))
+            if (ledgers.isEmpty()) {
+                rows += listOf(Cell(categoryLabel), Cell(mainName), Cell(grp.name), Cell(""), Cell(""), Cell(""))
+            } else {
+                ledgers.forEach { acc ->
+                    rows += listOf(
+                        Cell(categoryLabel),
+                        Cell(mainName),
+                        Cell(grp.name),
+                        Cell(acc.name),
+                        Cell(plain(acc.initialBalance), acc.initialBalance),
+                        Cell(if (acc.includeInNetWorth) "Yes" else "No")
+                    )
+                }
             }
+        }
+        listOf(CategoryType.EXPENSE to LedgerCategory.EXPENSES.label, CategoryType.INCOME to LedgerCategory.INCOME.label).forEach { (type, label) ->
+            bundle.categories
+                .filter { it.categoryType() == type }
+                .sortedWith(compareBy({ it.mainGroupName().lowercase(Locale.US) }, { it.sortOrder }))
+                .forEach { cat ->
+                    if (cat.subcategories.isEmpty()) {
+                        rows += listOf(Cell(label), Cell(cat.mainGroupName()), Cell(cat.name), Cell(""), Cell(""), Cell(""))
+                    } else {
+                        cat.subcategories.forEach { sub ->
+                            rows += listOf(Cell(label), Cell(cat.mainGroupName()), Cell(cat.name), Cell(sub), Cell(""), Cell(""))
+                        }
+                    }
+                }
+        }
         return Sheet(
-            name = SHEET_LEDGERS,
-            headers = listOf("Ledger Name", "Main Group", "Sub Group", "Opening Balance", "Include in Net Worth"),
-            widths = listOf(30, 18, 24, 16, 20),
+            name = SHEET_ACCOUNTS,
+            headers = ACCOUNTS_HEADERS,
+            widths = listOf(14, 22, 26, 30, 16, 20),
             rows = rows
         )
     }
 
-    private fun incomeExpenseSheet(bundle: LedgerDataBundle): Sheet {
-        val rows = buildList {
-            listOf(CategoryType.EXPENSE to "Expense", CategoryType.INCOME to "Income").forEach { (type, label) ->
-                bundle.categories.filter { it.categoryType() == type }.sortedBy { it.sortOrder }.forEach { cat ->
-                    if (cat.subcategories.isEmpty()) {
-                        add(listOf(Cell(label), Cell(cat.name), Cell("")))
-                    } else {
-                        cat.subcategories.forEach { sub -> add(listOf(Cell(label), Cell(cat.name), Cell(sub))) }
-                    }
-                }
-            }
+    /**
+     * Reads an Accounts sheet (as a single-sheet .xlsx or CSV). Rows with an unknown Category or no
+     * Sub Group are skipped and counted in the second value.
+     */
+    fun parseAccountsSheet(bytes: ByteArray): Pair<List<AccountsSheetRow>, Int> {
+        val grid = LedgerExcelImporter.readSpreadsheetGrid(bytes)
+        if (grid.isEmpty()) return emptyList<AccountsSheetRow>() to 0
+        val headerRowIdx = grid.indexOfFirst { (_, cells) ->
+            cells.values.any { normHeader(it) == "category" || normHeader(it) == "type" } &&
+                cells.values.any { normHeader(it) == "subgroup" }
         }
-        return Sheet(
-            name = SHEET_INCOME_EXPENSE,
-            headers = listOf("Type", "Category", "Ledger / Subcategory"),
-            widths = listOf(12, 26, 30),
-            rows = rows
-        )
+        if (headerRowIdx < 0) error("The Accounts sheet needs the columns: ${ACCOUNTS_HEADERS.joinToString()}")
+        val header = grid[headerRowIdx].second
+        fun col(vararg names: String): Int? = header.entries.firstOrNull { (_, v) -> normHeader(v) in names }?.key
+        val cCategory = col("category", "type") ?: error("Missing the Category column in the Accounts sheet.")
+        val cMain = col("maingroup")
+        val cSub = col("subgroup") ?: error("Missing the Sub Group column in the Accounts sheet.")
+        val cLedger = col("ledger", "ledgername")
+        val cOpening = col("openingbalance", "opening")
+        val cNetWorth = col("includeinnetworth", "networth")
+
+        val rows = mutableListOf<AccountsSheetRow>()
+        var skipped = 0
+        grid.drop(headerRowIdx + 1).forEach { (_, cells) ->
+            fun cell(c: Int?): String = c?.let { cells[it] }?.trim().orEmpty()
+            if (cells.values.all { it.isBlank() }) return@forEach
+            val category = LedgerCategory.parse(cell(cCategory))
+            val sub = cell(cSub).take(60)
+            if (category == null || sub.isEmpty()) {
+                skipped++
+                return@forEach
+            }
+            val opening = cell(cOpening).replace(",", "").replace(Regex("[^0-9.\\-]"), "").toDoubleOrNull() ?: 0.0
+            val netWorthRaw = cell(cNetWorth).lowercase(Locale.US)
+            rows += AccountsSheetRow(
+                category = category,
+                mainGroup = cell(cMain).take(60),
+                subGroup = sub,
+                ledger = cell(cLedger).take(60),
+                openingBalance = if (category.isAccount) opening else 0.0,
+                includeInNetWorth = netWorthRaw !in setOf("no", "n", "false", "0")
+            )
+        }
+        return rows to skipped
     }
+
+    private fun normHeader(v: String): String = v.trim().lowercase(Locale.US).replace(Regex("[^a-z]"), "")
 
     private fun plain(v: Double): String =
         if (v == v.toLong().toDouble()) v.toLong().toString() else String.format(Locale.US, "%.2f", v)
@@ -138,14 +230,17 @@ object LedgerWorkbookUtil {
 
     data class SplitWorkbook(
         val transactions: ByteArray?,
-        val ledgers: ByteArray?,
-        val incomeExpense: ByteArray?
+        val accounts: ByteArray?,
+        /** Older 3-sheet exports only. */
+        val ledgers: ByteArray? = null,
+        /** Older 3-sheet exports only. */
+        val incomeExpense: ByteArray? = null
     ) {
-        val isEmpty: Boolean get() = transactions == null && ledgers == null && incomeExpense == null
+        val isEmpty: Boolean get() = transactions == null && accounts == null && ledgers == null && incomeExpense == null
     }
 
     /**
-     * Finds the Transactions, Ledgers and Income & Expense sheets by name and returns each one as its
+     * Finds the Entries and Accounts sheets (or the older Transactions, Ledgers and Income & Expense sheets) by name and returns each one as its
      * own .xlsx (the chosen sheet becomes the first sheet; shared strings are kept).
      */
     fun splitWorkbook(bytes: ByteArray): SplitWorkbook {
@@ -195,8 +290,9 @@ object LedgerWorkbookUtil {
         }
 
         return SplitWorkbook(
-            transactions = pick("transactions", "transaction"),
-            ledgers = pick("ledgers", "ledger", "accounts"),
+            transactions = pick("entries", "entry", "transactions", "transaction"),
+            accounts = pick("accounts", "account"),
+            ledgers = pick("ledgers", "ledger"),
             incomeExpense = pick("income & expense", "income & expenses", "income and expense", "income/expense", "categories")
         )
     }

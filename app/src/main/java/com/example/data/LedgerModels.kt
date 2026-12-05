@@ -388,10 +388,19 @@ data class Category(
     val colorHex: String = "#F06458",
     val subcategories: List<String> = emptyList(),
     val sortOrder: Long = 0L,
+    /** Main Group of this Sub Group for Expenses & Income (level 2 of 4). Blank = "General". */
+    val mainGroup: String = "",
     val createdAt: Timestamp? = null,
     val updatedAt: Timestamp? = null
 ) {
     fun categoryType(): CategoryType = CategoryType.safeValueOf(type)
+
+    /** Main group name to show; defaults to "General" when not set. */
+    fun mainGroupName(): String = mainGroup.trim().ifEmpty { DEFAULT_MAIN_GROUP }
+
+    companion object {
+        const val DEFAULT_MAIN_GROUP = "General"
+    }
 
     fun toCreateMap(uid: String): Map<String, Any> = mapOf(
         "userId" to uid,

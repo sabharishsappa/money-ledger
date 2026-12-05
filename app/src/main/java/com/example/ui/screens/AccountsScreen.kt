@@ -130,6 +130,7 @@ import com.example.util.IndianNumberVisualTransformation
 import com.example.util.LedgerFormatters
 import com.example.viewmodel.AccountWithBalance
 import com.example.viewmodel.LedgerDataBundle
+import com.example.viewmodel.LedgerEditSource
 import com.example.viewmodel.LedgerViewModel
 import java.util.Calendar
 import kotlin.math.abs
@@ -162,7 +163,6 @@ fun AccountsScreen(
     viewModel: LedgerViewModel,
     onSelectAccount: (Account) -> Unit,
     onOpenAccountsSetting: () -> Unit,
-    onMassUploadLedgers: () -> Unit,
     onCreateCategoryLedger: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -358,14 +358,6 @@ fun AccountsScreen(
                             onCreateCategoryLedger()
                         },
                         modifier = Modifier.testTag("accounts_create_category_ledger_item")
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Mass Upload Ledgers", color = LedgerBlue, fontWeight = FontWeight.Medium) },
-                        onClick = {
-                            showOverflowMenu = false
-                            onMassUploadLedgers()
-                        },
-                        modifier = Modifier.testTag("accounts_mass_upload_menu_item")
                     )
                 }
             }
@@ -906,21 +898,12 @@ fun AccountsScreen(
     }
 
     if (showAddLedgerDialog) {
-        AccountEditorDialog(
+        LedgerEditorDialog(
             bundle = bundle,
-            existing = null,
+            source = null,
             onDismiss = { showAddLedgerDialog = false },
-            onSave = { groupId, name, initialBalance, nature, includeInNetWorth ->
-                viewModel.saveAccount(
-                    existingId = null,
-                    groupId = groupId,
-                    name = name,
-                    initialBalance = initialBalance,
-                    accountType = nature,
-                    note = null,
-                    sortOrder = bundle.accounts.size.toLong(),
-                    includeInNetWorth = includeInNetWorth
-                )
+            onSave = { request ->
+                viewModel.saveLedgerEdit(bundle, null, request)
                 showAddLedgerDialog = false
             }
         )
@@ -1989,23 +1972,16 @@ fun AccountDetailScreen(
     }
 
     if (showEditDialog) {
-        AccountEditorDialog(
+        LedgerEditorDialog(
             bundle = bundle,
-            existing = account,
+            source = LedgerEditSource.AccountLedger(account),
             onDismiss = { showEditDialog = false },
-            onSave = { groupId, name, initialBalance, nature, includeInNetWorth ->
-                viewModel.saveAccount(
-                    existingId = account.id,
-                    groupId = groupId,
-                    name = name,
-                    initialBalance = initialBalance,
-                    accountType = nature,
-                    // The editor no longer shows notes; keep any note the ledger already has.
-                    note = account.note,
-                    sortOrder = account.sortOrder,
-                    includeInNetWorth = includeInNetWorth
-                )
+            onSave = { request ->
                 showEditDialog = false
+                viewModel.saveLedgerEdit(bundle, LedgerEditSource.AccountLedger(account), request) { ok ->
+                    // A ledger moved to Expenses / Income is no longer an account: leave its statement.
+                    if (ok && !request.category.isAccount) onBack()
+                }
             },
             onDelete = {
                 viewModel.setAccountArchived(account.id, true)
@@ -2302,259 +2278,5 @@ private fun StatementFieldsDialog(
     )
 }
 
-@Composable
-fun AccountEditorDialog(
-    bundle: LedgerDataBundle,
-    existing: Account?,
-    onDismiss: () -> Unit,
-    onSave: (
-        groupId: String,
-        name: String,
-        initialBalance: Double,
-        nature: AccountNature,
-        includeInNetWorth: Boolean
-    ) -> Unit,
-    onDelete: (() -> Unit)? = null
-) {
-    val activeGroups = bundle.activeGroups
-    var selectedGroupId by remember(existing, activeGroups) {
-        mutableStateOf(existing?.groupId ?: activeGroups.firstOrNull()?.id.orEmpty())
-    }
-    var name by remember(existing) { mutableStateOf(existing?.name.orEmpty()) }
-    var balanceText by remember(existing) {
-        mutableStateOf(if (existing != null) existing.initialBalance.roundToLong().toString() else "0")
-    }
-    var includeInNetWorth by remember(existing) { mutableStateOf(existing?.includeInNetWorth ?: true) }
-    var groupMenuExpanded by remember { mutableStateOf(false) }
-    var showDeleteConfirm by remember { mutableStateOf(false) }
-
-    val selectedGroup = activeGroups.firstOrNull { it.id == selectedGroupId } ?: activeGroups.firstOrNull()
-    val selectedGroupName = selectedGroup?.name ?: "Select Sub Group"
-    val selectedMainGroupName = selectedGroup?.let { bundle.mainGroupNameFor(it) }
-    val nature = selectedGroup?.let { bundle.groupNatureById[it.id] ?: it.nature() }
-        ?: existing?.nature()
-        ?: AccountNature.ASSET
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = LedgerSurface,
-        title = {
-            Text(
-                text = if (existing == null) "New Ledger" else "Edit Ledger",
-                color = LedgerTextPrimary,
-                fontWeight = FontWeight.Medium
-            )
-        },
-        text = {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.verticalScroll(rememberScrollState())
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = "Sub Group",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = LedgerTextSecondary
-                    )
-                    Box {
-                        OutlinedButton(
-                            onClick = { groupMenuExpanded = true },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .testTag("ledger_sub_group_selector"),
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, LedgerBorder.copy(alpha = 0.72f))
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = selectedGroupName,
-                                        color = LedgerTextPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    if (!selectedMainGroupName.isNullOrBlank()) {
-                                        Text(
-                                            text = "Main Group: $selectedMainGroupName",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = LedgerTextMuted,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-                                Icon(
-                                    imageVector = Icons.Filled.ArrowDropDown,
-                                    contentDescription = "Choose Sub Group",
-                                    tint = LedgerTextSecondary
-                                )
-                            }
-                        }
-                        DropdownMenu(
-                            expanded = groupMenuExpanded,
-                            onDismissRequest = { groupMenuExpanded = false },
-                            containerColor = LedgerSurfaceElevated
-                        ) {
-                            activeGroups.forEach { grp ->
-                                val parentName = bundle.mainGroupNameFor(grp)
-                                val isChosen = grp.id == selectedGroup?.id
-                                DropdownMenuItem(
-                                    text = {
-                                        Column {
-                                            Text(
-                                                text = grp.name,
-                                                color = if (isChosen) LedgerCoral else LedgerTextPrimary,
-                                                fontWeight = if (isChosen) FontWeight.Medium else FontWeight.Normal
-                                            )
-                                            Text(
-                                                text = parentName,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = LedgerTextMuted
-                                            )
-                                        }
-                                    },
-                                    onClick = {
-                                        selectedGroupId = grp.id
-                                        groupMenuExpanded = false
-                                    }
-                                )
-                            }
-                        }
-                    }
-                }
-
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it.take(80) },
-                    label = { Text("Ledger Name") },
-                    placeholder = { Text("e.g. HDFC Savings, Wallet, Credit Card") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().testTag("account_name_input")
-                )
-
-                OutlinedTextField(
-                    value = balanceText,
-                    onValueChange = { raw ->
-                        val filtered = raw.filter { it.isDigit() || it == '.' || it == '-' }
-                        balanceText = filtered.take(15)
-                    },
-                    label = { Text("Opening Balance (negative for liabilities)") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    visualTransformation = IndianNumberVisualTransformation,
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().testTag("account_opening_balance_input")
-                )
-
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = LedgerSurfaceElevated,
-                    border = BorderStroke(1.dp, LedgerDivider.copy(alpha = 0.72f)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { includeInNetWorth = !includeInNetWorth }
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
-                            Text(
-                                text = "Include in Net Worth",
-                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                                color = LedgerTextPrimary
-                            )
-                            Text(
-                                text = "Count balance in Net Worth report",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = LedgerTextMuted
-                            )
-                        }
-                        Switch(
-                            checked = includeInNetWorth,
-                            onCheckedChange = { includeInNetWorth = it },
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = Color.White,
-                                checkedTrackColor = LedgerBlue,
-                                uncheckedThumbColor = LedgerTextSecondary,
-                                uncheckedTrackColor = LedgerBackground
-                            ),
-                            modifier = Modifier.testTag("account_include_net_worth_switch")
-                        )
-                    }
-                }
-
-                if (existing != null && onDelete != null) {
-                    Spacer(modifier = Modifier.height(2.dp))
-                    OutlinedButton(
-                        onClick = { showDeleteConfirm = true },
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, LedgerCoral.copy(alpha = 0.52f)),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = LedgerCoral),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 44.dp)
-                            .testTag("account_edit_delete_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.DeleteOutline,
-                            contentDescription = null,
-                            modifier = Modifier.size(17.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Delete Account", fontWeight = FontWeight.Medium)
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    val bal = balanceText.trim().toDoubleOrNull() ?: 0.0
-                    if (name.isNotBlank() && selectedGroupId.isNotBlank()) {
-                        onSave(
-                            selectedGroupId,
-                            name,
-                            bal,
-                            nature,
-                            includeInNetWorth
-                        )
-                    }
-                },
-                enabled = name.isNotBlank() && selectedGroupId.isNotBlank(),
-                colors = ButtonDefaults.buttonColors(containerColor = LedgerCoral),
-                modifier = Modifier.testTag("account_dialog_save_button")
-            ) {
-                Text("Save")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel", color = LedgerTextSecondary)
-            }
-        }
-    )
-
-    if (showDeleteConfirm && existing != null && onDelete != null) {
-        ConfirmDestructiveDialog(
-            title = "Delete Account?",
-            message = "Archive \"${existing.name}\"? Its past transactions will remain intact and you can restore it anytime from Deleted Accounts.",
-            confirmLabel = "Delete",
-            confirmTestTag = "confirm_delete_account_button",
-            onConfirm = {
-                showDeleteConfirm = false
-                onDelete()
-            },
-            onDismiss = { showDeleteConfirm = false }
-        )
-    }
-}
 
 

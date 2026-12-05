@@ -236,188 +236,9 @@ private fun LocalLedgerShell(
 
     var activeTab by remember { mutableStateOf(MainTab.TRANSACTIONS) }
     var overlay by remember { mutableStateOf<ActiveOverlay>(ActiveOverlay.None) }
-    var exportDialogBundle by remember { mutableStateOf<LedgerDataBundle?>(null) }
-    var pendingSaveBundle by remember { mutableStateOf<LedgerDataBundle?>(null) }
-    var importDialogBundle by remember { mutableStateOf<LedgerDataBundle?>(null) }
-    var pendingImportBundle by remember { mutableStateOf<LedgerDataBundle?>(null) }
-    var importPreviewState by remember { mutableStateOf<Pair<LedgerDataBundle, LedgerImportPreview>?>(null) }
-    var isImporting by remember { mutableStateOf(false) }
-
-    var ledgerUploadDialogBundle by remember { mutableStateOf<LedgerDataBundle?>(null) }
-    var pendingLedgerTemplateBundle by remember { mutableStateOf<LedgerDataBundle?>(null) }
-    var pendingLedgerUploadBundle by remember { mutableStateOf<LedgerDataBundle?>(null) }
-    var ledgerUploadPreviewState by remember { mutableStateOf<Pair<LedgerDataBundle, LedgerMasterUploadPreview>?>(null) }
-    var isUploadingLedgers by remember { mutableStateOf(false) }
-
-    var incomeExpenseUploadDialogBundle by remember { mutableStateOf<LedgerDataBundle?>(null) }
-    var pendingIncomeExpenseTemplateBundle by remember { mutableStateOf<LedgerDataBundle?>(null) }
-    var pendingIncomeExpenseUploadBundle by remember { mutableStateOf<LedgerDataBundle?>(null) }
-    var incomeExpenseUploadPreviewState by remember { mutableStateOf<Pair<LedgerDataBundle, IncomeExpenseUploadPreview>?>(null) }
-    var isUploadingIncomeExpense by remember { mutableStateOf(false) }
-
     var createCategoryLedgerDialogState by remember { mutableStateOf<Pair<CategoryType, String?>?>(null) }
 
-    val createExcelLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument(LedgerExcelExporter.XLSX_MIME_TYPE)
-    ) { uri ->
-        val targetBundle = pendingSaveBundle
-        pendingSaveBundle = null
-        if (uri != null && targetBundle != null) {
-            scope.launch {
-                val ok = withContext(Dispatchers.IO) {
-                    runCatching {
-                        context.contentResolver.openOutputStream(uri)?.use { out ->
-                            LedgerExcelExporter.writeXlsx(targetBundle, out)
-                        } ?: error("Unable to open output stream")
-                    }.isSuccess
-                }
-                snackbarHostState.showSnackbar(
-                    if (ok) "Excel report (.xlsx) saved" else "Failed to save Excel file"
-                )
-            }
-        }
-    }
-
-    val createTemplateLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument(LedgerExcelExporter.XLSX_MIME_TYPE)
-    ) { uri ->
-        if (uri != null) {
-            scope.launch {
-                val ok = withContext(Dispatchers.IO) {
-                    runCatching {
-                        context.contentResolver.openOutputStream(uri)?.use { out ->
-                            LedgerExcelExporter.writeBlankTemplateXlsx(out)
-                        } ?: error("Unable to open output stream")
-                    }.isSuccess
-                }
-                snackbarHostState.showSnackbar(
-                    if (ok) "Blank Excel template (.xlsx) saved" else "Failed to save template file"
-                )
-            }
-        }
-    }
-
-    val createLedgerTemplateLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument(LedgerExcelExporter.XLSX_MIME_TYPE)
-    ) { uri ->
-        val targetBundle = pendingLedgerTemplateBundle
-        pendingLedgerTemplateBundle = null
-        if (uri != null && targetBundle != null) {
-            scope.launch {
-                val ok = withContext(Dispatchers.IO) {
-                    runCatching {
-                        context.contentResolver.openOutputStream(uri)?.use { out ->
-                            LedgerMasterExcelUtil.writeLedgerTemplateXlsx(targetBundle, out)
-                        } ?: error("Unable to open output stream")
-                    }.isSuccess
-                }
-                snackbarHostState.showSnackbar(
-                    if (ok) "Ledgers template (.xlsx) saved" else "Failed to save ledgers template"
-                )
-            }
-        }
-    }
-
-    val openImportFileLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        val targetBundle = pendingImportBundle
-        pendingImportBundle = null
-        if (uri != null && targetBundle != null) {
-            scope.launch {
-                val displayName = resolveDocumentDisplayName(context, uri)
-                val result = withContext(Dispatchers.IO) {
-                    runCatching {
-                        context.contentResolver.openInputStream(uri)?.use { stream ->
-                            LedgerExcelImporter.parseStream(stream, displayName, targetBundle).getOrThrow()
-                        } ?: error("Unable to read the selected file.")
-                    }
-                }
-                result.onSuccess { preview ->
-                    importPreviewState = targetBundle to preview
-                }.onFailure { err ->
-                    snackbarHostState.showSnackbar(
-                        err.localizedMessage ?: "Could not parse the selected Excel file"
-                    )
-                }
-            }
-        }
-    }
-
-    val openLedgerUploadLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        val targetBundle = pendingLedgerUploadBundle
-        pendingLedgerUploadBundle = null
-        if (uri != null && targetBundle != null) {
-            scope.launch {
-                val displayName = resolveDocumentDisplayName(context, uri)
-                val result = withContext(Dispatchers.IO) {
-                    runCatching {
-                        context.contentResolver.openInputStream(uri)?.use { stream ->
-                            LedgerMasterExcelUtil.parseStream(stream, displayName, targetBundle).getOrThrow()
-                        } ?: error("Unable to read the selected file.")
-                    }
-                }
-                result.onSuccess { preview ->
-                    ledgerUploadPreviewState = targetBundle to preview
-                }.onFailure { err ->
-                    snackbarHostState.showSnackbar(
-                        err.localizedMessage ?: "Could not parse the selected ledgers file"
-                    )
-                }
-            }
-        }
-    }
-
-    val createIncomeExpenseTemplateLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument(LedgerExcelExporter.XLSX_MIME_TYPE)
-    ) { uri ->
-        val targetBundle = pendingIncomeExpenseTemplateBundle
-        pendingIncomeExpenseTemplateBundle = null
-        if (uri != null && targetBundle != null) {
-            scope.launch {
-                val ok = withContext(Dispatchers.IO) {
-                    runCatching {
-                        context.contentResolver.openOutputStream(uri)?.use { out ->
-                            IncomeExpenseExcelUtil.writeTemplateXlsx(targetBundle, out)
-                        } ?: error("Unable to open output stream")
-                    }.isSuccess
-                }
-                snackbarHostState.showSnackbar(
-                    if (ok) "Income/Expense template (.xlsx) saved" else "Failed to save income/expense template"
-                )
-            }
-        }
-    }
-
-    val openIncomeExpenseUploadLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        val targetBundle = pendingIncomeExpenseUploadBundle
-        pendingIncomeExpenseUploadBundle = null
-        if (uri != null && targetBundle != null) {
-            scope.launch {
-                val displayName = resolveDocumentDisplayName(context, uri)
-                val result = withContext(Dispatchers.IO) {
-                    runCatching {
-                        context.contentResolver.openInputStream(uri)?.use { stream ->
-                            IncomeExpenseExcelUtil.parseStream(stream, displayName, targetBundle).getOrThrow()
-                        } ?: error("Unable to read the selected file.")
-                    }
-                }
-                result.onSuccess { preview ->
-                    incomeExpenseUploadPreviewState = targetBundle to preview
-                }.onFailure { err ->
-                    snackbarHostState.showSnackbar(
-                        err.localizedMessage ?: "Could not parse the selected income/expense file"
-                    )
-                }
-            }
-        }
-    }
-
-    // ----- Mass export / import (one Excel file with Transactions, Ledgers, Income & Expense sheets) -----
+    // ----- Mass export / import (one Excel file with Entries and Accounts sheets) -----
     var pendingMassExportBundle by remember { mutableStateOf<LedgerDataBundle?>(null) }
     var massImportPlan by remember { mutableStateOf<MassImportPlan?>(null) }
     var isMassImporting by remember { mutableStateOf(false) }
@@ -437,7 +258,7 @@ private fun LocalLedgerShell(
                     }.isSuccess
                 }
                 snackbarHostState.showSnackbar(
-                    if (ok) "Full export saved (Transactions, Ledgers, Income & Expense)" else "Failed to save the export file"
+                    if (ok) "Full export saved (Entries and Accounts sheets)" else "Failed to save the export file"
                 )
             }
         }
@@ -456,7 +277,7 @@ private fun LocalLedgerShell(
                             ?: error("Unable to read the selected file.")
                         val split = LedgerWorkbookUtil.splitWorkbook(bytes)
                         if (split.isEmpty) {
-                            error("No Transactions, Ledgers or Income & Expense sheet found in this file.")
+                            error("No Entries or Accounts sheet found in this file.")
                         }
                         buildMassImportPlan(displayName, split, currentBundle)
                     }
@@ -474,46 +295,6 @@ private fun LocalLedgerShell(
             snackbarHostState.currentSnackbarData?.dismiss()
             snackbarHostState.showSnackbar(msg, duration = SnackbarDuration.Short)
         }
-    }
-
-    fun shareExcel(bundle: LedgerDataBundle) {
-        scope.launch {
-            val uri = withContext(Dispatchers.IO) {
-                runCatching {
-                    val dir = File(context.cacheDir, "exports").apply { mkdirs() }
-                    val file = File(dir, LedgerExcelExporter.defaultFileName())
-                    file.outputStream().use { out ->
-                        LedgerExcelExporter.writeXlsx(bundle, out)
-                    }
-                    FileProvider.getUriForFile(
-                        context,
-                        "${context.packageName}.fileprovider",
-                        file
-                    )
-                }.getOrNull()
-            }
-            if (uri != null) {
-                val intent = Intent(Intent.ACTION_SEND).apply {
-                    type = LedgerExcelExporter.XLSX_MIME_TYPE
-                    putExtra(Intent.EXTRA_SUBJECT, "Money Ledger Excel Report")
-                    putExtra(Intent.EXTRA_STREAM, uri)
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }
-                context.startActivity(Intent.createChooser(intent, "Share Excel Report (.xlsx)"))
-            } else {
-                snackbarHostState.showSnackbar("Failed to generate Excel file")
-            }
-        }
-    }
-
-    fun shareCsv(bundle: LedgerDataBundle) {
-        val csv = viewModel.buildCsvExport(bundle)
-        val intent = Intent(Intent.ACTION_SEND).apply {
-            type = "text/csv"
-            putExtra(Intent.EXTRA_SUBJECT, "Money Ledger Export")
-            putExtra(Intent.EXTRA_TEXT, csv)
-        }
-        context.startActivity(Intent.createChooser(intent, "Share Ledger CSV"))
     }
 
     if (appLockEnabled && isAppLocked) {
@@ -681,19 +462,14 @@ private fun LocalLedgerShell(
                             )
                         },
                         onExportExcel = {
-                            exportDialogBundle = bundle
+                            pendingMassExportBundle = bundle
+                            massExportLauncher.launch(LedgerWorkbookUtil.defaultFileName())
                         },
                         onNotify = { msg ->
                             scope.launch {
                                 snackbarHostState.currentSnackbarData?.dismiss()
                                 snackbarHostState.showSnackbar(msg, duration = SnackbarDuration.Short)
                             }
-                        },
-                        onMassUploadLedgers = {
-                            ledgerUploadDialogBundle = bundle
-                        },
-                        onUploadIncomeExpense = {
-                            incomeExpenseUploadDialogBundle = bundle
                         },
                         onCreateCategoryLedger = { catType, catId ->
                             createCategoryLedgerDialogState = catType to catId
@@ -767,10 +543,6 @@ private fun LocalLedgerShell(
                                         onEditTransaction = { tx -> overlay = ActiveOverlay.AddEditTx(tx) },
                                         onSelectAccount = { acc -> overlay = ActiveOverlay.AccountDetail(acc.id) },
                                         onOpenConfig = { route -> overlay = ActiveOverlay.Configuration(route) },
-                                        onExportCsv = { exportDialogBundle = bundle },
-                                        onImportExcel = { importDialogBundle = bundle },
-                                        onMassUploadLedgers = { ledgerUploadDialogBundle = bundle },
-                                        onUploadIncomeExpense = { incomeExpenseUploadDialogBundle = bundle },
                                         onCreateCategoryLedger = { createCategoryLedgerDialogState = CategoryType.EXPENSE to null },
                                         onMassExport = {
                                             pendingMassExportBundle = bundle
@@ -805,10 +577,6 @@ private fun LocalLedgerShell(
                                     onEditTransaction = { tx -> overlay = ActiveOverlay.AddEditTx(tx) },
                                     onSelectAccount = { acc -> overlay = ActiveOverlay.AccountDetail(acc.id) },
                                     onOpenConfig = { route -> overlay = ActiveOverlay.Configuration(route) },
-                                    onExportCsv = { exportDialogBundle = bundle },
-                                    onImportExcel = { importDialogBundle = bundle },
-                                    onMassUploadLedgers = { ledgerUploadDialogBundle = bundle },
-                                    onUploadIncomeExpense = { incomeExpenseUploadDialogBundle = bundle },
                                     onCreateCategoryLedger = { createCategoryLedgerDialogState = CategoryType.EXPENSE to null },
                                     onMassExport = {
                                         pendingMassExportBundle = bundle
@@ -826,768 +594,6 @@ private fun LocalLedgerShell(
             }
             }
 
-            exportDialogBundle?.let { targetBundle ->
-                val rowCount = remember(targetBundle.transactions) {
-                    LedgerExcelExporter.buildExportRows(targetBundle).size
-                }
-                AlertDialog(
-                    onDismissRequest = { exportDialogBundle = null },
-                    containerColor = LedgerSurface,
-                    title = {
-                        Text(
-                            text = "Export to Excel (.xlsx)",
-                            color = LedgerTextPrimary,
-                            fontWeight = FontWeight.Medium
-                        )
-                    },
-                    text = {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(
-                                text = "${targetBundle.transactions.size} entries ($rowCount rows) will be exported (From Account = Credit, To Account = Debit).",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = LedgerTextSecondary
-                            )
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = LedgerSurfaceElevated,
-                                border = BorderStroke(1.dp, LedgerBorder),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Text(
-                                        text = "Columns: Date of Transaction • Type • From Account • From Tag • To Account • To Tag • Note 1 • Note 2 • Description • Amount • Fee • Repeat • Favorite",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = LedgerTextPrimary
-                                    )
-                                    Text(
-                                        text = "• Expense: From Account (From Tag) → To Account = Expense Ledger (To Tag)",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = LedgerTextMuted
-                                    )
-                                    Text(
-                                        text = "• Income: From Account = Income Ledger (From Tag) → To Account (To Tag)",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = LedgerTextMuted
-                                    )
-                                    Text(
-                                        text = "• Transfer: From Account (From Tag) → To Account (To Tag) + Fee",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = LedgerTextMuted
-                                    )
-                                }
-                            }
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Button(
-                                onClick = {
-                                    exportDialogBundle = null
-                                    pendingSaveBundle = targetBundle
-                                    createExcelLauncher.launch(LedgerExcelExporter.defaultFileName())
-                                },
-                                shape = RoundedCornerShape(10.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = LedgerCoral,
-                                    contentColor = Color.White
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(46.dp)
-                                    .testTag("export_save_excel_button")
-                            ) {
-                                Icon(Icons.Filled.FileDownload, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("Save Excel File (.xlsx)", fontWeight = FontWeight.Medium)
-                            }
-                            OutlinedButton(
-                                onClick = {
-                                    exportDialogBundle = null
-                                    shareExcel(targetBundle)
-                                },
-                                shape = RoundedCornerShape(10.dp),
-                                border = BorderStroke(1.dp, LedgerBlue.copy(alpha = 0.7f)),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = LedgerBlue),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(46.dp)
-                                    .testTag("export_share_excel_button")
-                            ) {
-                                Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("Share Excel File (.xlsx)", fontWeight = FontWeight.Medium)
-                            }
-                        }
-                    },
-                    confirmButton = {
-                        TextButton(
-                            onClick = {
-                                exportDialogBundle = null
-                                shareCsv(targetBundle)
-                            },
-                            modifier = Modifier.testTag("export_share_csv_button")
-                        ) {
-                            Text("Share CSV", color = LedgerTextSecondary)
-                        }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { exportDialogBundle = null }) {
-                            Text("Cancel", color = LedgerTextMuted)
-                        }
-                    }
-                )
-            }
-
-            importDialogBundle?.let { targetBundle ->
-                AlertDialog(
-                    onDismissRequest = { importDialogBundle = null },
-                    containerColor = LedgerSurface,
-                    title = {
-                        Text(
-                            text = "Import from Excel (.xlsx)",
-                            color = LedgerTextPrimary,
-                            fontWeight = FontWeight.Medium
-                        )
-                    },
-                    text = {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(
-                                text = "Select an Excel (.xlsx) or CSV file in the export format (1 row per transaction: From Account = Credit, To Account = Debit).",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = LedgerTextSecondary
-                            )
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = LedgerSurfaceElevated,
-                                border = BorderStroke(1.dp, LedgerBorder),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Text(
-                                        text = "Columns: Date of Transaction • Type • From Account • From Tag • To Account • To Tag • Note 1 • Note 2 • Description • Amount • Fee • Repeat • Favorite",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = LedgerTextPrimary
-                                    )
-                                    Text(
-                                        text = "• Blank template also includes a Field Guide sheet with examples",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = LedgerTextMuted
-                                    )
-                                    Text(
-                                        text = "• Supports Type, From/To Tags, Note 1 & 2, Fee, Repeat rules, and Favorite",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = LedgerTextMuted
-                                    )
-                                    Text(
-                                        text = "• Older 7-column and 9-column files remain fully compatible",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = LedgerTextMuted
-                                    )
-                                }
-                            }
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Button(
-                                onClick = {
-                                    importDialogBundle = null
-                                    pendingImportBundle = targetBundle
-                                    openImportFileLauncher.launch(arrayOf("*/*"))
-                                },
-                                shape = RoundedCornerShape(10.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = LedgerCoral,
-                                    contentColor = Color.White
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(46.dp)
-                                    .testTag("import_choose_excel_button")
-                            ) {
-                                Icon(Icons.Filled.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("Choose Excel / CSV File", fontWeight = FontWeight.Medium)
-                            }
-                            OutlinedButton(
-                                onClick = {
-                                    importDialogBundle = null
-                                    createTemplateLauncher.launch(LedgerExcelExporter.templateFileName())
-                                },
-                                shape = RoundedCornerShape(10.dp),
-                                border = BorderStroke(1.dp, LedgerBlue.copy(alpha = 0.7f)),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = LedgerBlue),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(46.dp)
-                                    .testTag("import_save_template_button")
-                            ) {
-                                Icon(Icons.Filled.FileDownload, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("Save Blank Template (.xlsx)", fontWeight = FontWeight.Medium)
-                            }
-                        }
-                    },
-                    confirmButton = {},
-                    dismissButton = {
-                        TextButton(onClick = { importDialogBundle = null }) {
-                            Text("Cancel", color = LedgerTextMuted)
-                        }
-                    }
-                )
-            }
-
-            importPreviewState?.let { (targetBundle, preview) ->
-                AlertDialog(
-                    onDismissRequest = { if (!isImporting) importPreviewState = null },
-                    containerColor = LedgerSurface,
-                    title = {
-                        Text(
-                            text = "Confirm Excel Import",
-                            color = LedgerTextPrimary,
-                            fontWeight = FontWeight.Medium
-                        )
-                    },
-                    text = {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 360.dp)
-                                .verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Text(
-                                text = "File: ${preview.fileName}",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = LedgerTextMuted
-                            )
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = LedgerSurfaceElevated,
-                                border = BorderStroke(1.dp, LedgerBorder),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Text(
-                                        text = "${preview.transactions.size} entries ready to import",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = LedgerGreen,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                    Text(
-                                        text = "${preview.expenseCount} Expenses • ${preview.incomeCount} Income • ${preview.transferCount} Transfers",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = LedgerTextSecondary
-                                    )
-                                }
-                            }
-
-                            if (preview.newAccountNames.isNotEmpty() ||
-                                preview.newExpenseCategoryNames.isNotEmpty() ||
-                                preview.newIncomeCategoryNames.isNotEmpty()
-                            ) {
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = LedgerSurfaceElevated,
-                                    border = BorderStroke(1.dp, LedgerBlue.copy(alpha = 0.45f)),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Column(
-                                        modifier = Modifier.padding(12.dp),
-                                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Text(
-                                            text = "Will auto-create missing ledgers:",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = LedgerBlue,
-                                            fontWeight = FontWeight.Medium
-                                        )
-                                        if (preview.newAccountNames.isNotEmpty()) {
-                                            Text(
-                                                text = "Accounts: ${preview.newAccountNames.joinToString(", ")}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = LedgerTextSecondary
-                                            )
-                                        }
-                                        if (preview.newExpenseCategoryNames.isNotEmpty()) {
-                                            Text(
-                                                text = "Expense Categories: ${preview.newExpenseCategoryNames.joinToString(", ")}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = LedgerTextSecondary
-                                            )
-                                        }
-                                        if (preview.newIncomeCategoryNames.isNotEmpty()) {
-                                            Text(
-                                                text = "Income Categories: ${preview.newIncomeCategoryNames.joinToString(", ")}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = LedgerTextSecondary
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
-                            if (preview.warnings.isNotEmpty()) {
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = LedgerSurfaceElevated,
-                                    border = BorderStroke(1.dp, LedgerAmber.copy(alpha = 0.5f)),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Column(
-                                        modifier = Modifier.padding(12.dp),
-                                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Text(
-                                            text = "${preview.warnings.size} row warning(s) skipped:",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = LedgerAmber,
-                                            fontWeight = FontWeight.Medium
-                                        )
-                                        preview.warnings.take(8).forEach { w ->
-                                            Text(
-                                                text = "• $w",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = LedgerTextMuted
-                                            )
-                                        }
-                                        if (preview.warnings.size > 8) {
-                                            Text(
-                                                text = "+ ${preview.warnings.size - 8} more warning(s)",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = LedgerTextMuted
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    },
-                    confirmButton = {
-                        Button(
-                            onClick = {
-                                if (!isImporting) {
-                                    isImporting = true
-                                    viewModel.importExcelTransactions(targetBundle, preview) {
-                                        isImporting = false
-                                        importPreviewState = null
-                                    }
-                                }
-                            },
-                            enabled = !isImporting,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = LedgerCoral,
-                                contentColor = Color.White
-                            ),
-                            modifier = Modifier.testTag("import_confirm_button")
-                        ) {
-                            if (isImporting) {
-                                CircularProgressIndicator(
-                                    color = Color.White,
-                                    strokeWidth = 2.dp,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("Importing...")
-                            } else {
-                                Text("Import ${preview.transactions.size} Entries")
-                            }
-                        }
-                    },
-                    dismissButton = {
-                        TextButton(
-                            onClick = { if (!isImporting) importPreviewState = null },
-                            enabled = !isImporting
-                        ) {
-                            Text("Cancel", color = LedgerTextMuted)
-                        }
-                    }
-                )
-            }
-
-            ledgerUploadDialogBundle?.let { targetBundle ->
-                AlertDialog(
-                    onDismissRequest = { ledgerUploadDialogBundle = null },
-                    containerColor = LedgerSurface,
-                    title = {
-                        Text(
-                            text = "Mass Upload Ledgers",
-                            color = LedgerTextPrimary,
-                            fontWeight = FontWeight.Medium
-                        )
-                    },
-                    text = {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(
-                                text = "Upload an Excel (.xlsx) or CSV file to bulk-create ledgers with their groups and opening balances.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = LedgerTextSecondary
-                            )
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = LedgerSurfaceElevated,
-                                border = BorderStroke(1.dp, LedgerBorder),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Text(
-                                        text = "Columns: Ledger Name • Main Group • Sub Group • Opening Balance • Include in Net Worth",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = LedgerTextPrimary,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                    Text(
-                                        text = "• Main Group (e.g. Assets, Liabilities, Expenses, Income) is optional",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = LedgerTextMuted
-                                    )
-                                    Text(
-                                        text = "• Sub Group (e.g. Bank Accounts, Cash, Credit Cards, Loans, or new) → creates Account ledger",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = LedgerTextMuted
-                                    )
-                                    Text(
-                                        text = "• Existing Expense / Income Category in Sub Group → creates Expense/Income Ledger under it",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = LedgerTextMuted
-                                    )
-                                    Text(
-                                        text = "• Opening Balance & Include in Net Worth are optional",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = LedgerTextMuted
-                                    )
-                                }
-                            }
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Button(
-                                onClick = {
-                                    ledgerUploadDialogBundle = null
-                                    pendingLedgerUploadBundle = targetBundle
-                                    openLedgerUploadLauncher.launch(arrayOf("*/*"))
-                                },
-                                shape = RoundedCornerShape(10.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = LedgerCoral,
-                                    contentColor = Color.White
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(46.dp)
-                                    .testTag("mass_upload_choose_file_button")
-                            ) {
-                                Icon(Icons.Filled.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("Choose Excel / CSV File", fontWeight = FontWeight.Medium)
-                            }
-                            OutlinedButton(
-                                onClick = {
-                                    ledgerUploadDialogBundle = null
-                                    pendingLedgerTemplateBundle = targetBundle
-                                    createLedgerTemplateLauncher.launch(LedgerMasterExcelUtil.templateFileName())
-                                },
-                                shape = RoundedCornerShape(10.dp),
-                                border = BorderStroke(1.dp, LedgerBlue.copy(alpha = 0.7f)),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = LedgerBlue),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(46.dp)
-                                    .testTag("mass_upload_save_template_button")
-                            ) {
-                                Icon(Icons.Filled.FileDownload, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("Save Blank Template (.xlsx)", fontWeight = FontWeight.Medium)
-                            }
-                        }
-                    },
-                    confirmButton = {},
-                    dismissButton = {
-                        TextButton(onClick = { ledgerUploadDialogBundle = null }) {
-                            Text("Cancel", color = LedgerTextMuted)
-                        }
-                    }
-                )
-            }
-
-            ledgerUploadPreviewState?.let { (targetBundle, preview) ->
-                var groupNatureOverrides by remember(preview) {
-                    mutableStateOf(preview.newGroups.associate { it.name to it.inferredNature })
-                }
-
-                AlertDialog(
-                    onDismissRequest = { if (!isUploadingLedgers) ledgerUploadPreviewState = null },
-                    containerColor = LedgerSurface,
-                    title = {
-                        Text(
-                            text = "Confirm Mass Upload",
-                            color = LedgerTextPrimary,
-                            fontWeight = FontWeight.Medium
-                        )
-                    },
-                    text = {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 380.dp)
-                                .verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Text(
-                                text = "File: ${preview.fileName}",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = LedgerTextMuted
-                            )
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = LedgerSurfaceElevated,
-                                border = BorderStroke(1.dp, LedgerBorder),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Text(
-                                        text = "${preview.items.size} ledger(s) ready to upload",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = LedgerGreen,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                    Text(
-                                        text = "${preview.accountCount} Accounts • ${preview.expenseCategoryCount} Expense Cat. • ${preview.incomeCategoryCount} Income Cat.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = LedgerTextSecondary
-                                    )
-                                }
-                            }
-
-                            // New groups with Asset / Liability toggle
-                            if (preview.newGroups.isNotEmpty()) {
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = LedgerSurfaceElevated,
-                                    border = BorderStroke(1.dp, LedgerBlue.copy(alpha = 0.45f)),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Column(
-                                        modifier = Modifier.padding(12.dp),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        Text(
-                                            text = "New groups to create (tap to set Asset / Liability):",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = LedgerBlue,
-                                            fontWeight = FontWeight.Medium
-                                        )
-                                        preview.newGroups.forEach { proposal ->
-                                            val selectedNature = groupNatureOverrides[proposal.name] ?: proposal.inferredNature
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Text(
-                                                    text = proposal.name,
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = LedgerTextPrimary,
-                                                    modifier = Modifier.weight(1f).padding(end = 8.dp)
-                                                )
-                                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                    AccountNature.entries.forEach { opt ->
-                                                        val active = selectedNature == opt
-                                                        val tint = if (opt == AccountNature.ASSET) LedgerBlue else LedgerCoral
-                                                        Surface(
-                                                            shape = RoundedCornerShape(6.dp),
-                                                            color = if (active) tint.copy(alpha = 0.22f) else LedgerSurface,
-                                                            border = BorderStroke(1.dp, if (active) tint else LedgerBorder),
-                                                            modifier = Modifier.clickable {
-                                                                groupNatureOverrides = groupNatureOverrides + (proposal.name to opt)
-                                                            }
-                                                        ) {
-                                                            Text(
-                                                                text = if (opt == AccountNature.ASSET) "Asset" else "Liab.",
-                                                                style = MaterialTheme.typography.labelSmall,
-                                                                color = if (active) tint else LedgerTextMuted,
-                                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                                            )
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Sample preview of ledgers to be uploaded
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = LedgerSurfaceElevated,
-                                border = BorderStroke(1.dp, LedgerBorder),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Text(
-                                        text = "Preview:",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = LedgerTextSecondary,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                    preview.items.take(8).forEach { row ->
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween
-                                        ) {
-                                            Text(
-                                                text = row.ledgerName,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = LedgerTextPrimary,
-                                                modifier = Modifier.weight(1f).padding(end = 8.dp)
-                                            )
-                                            Text(
-                                                text = row.groupName,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = LedgerTextMuted
-                                            )
-                                        }
-                                    }
-                                    if (preview.items.size > 8) {
-                                        Text(
-                                            text = "+ ${preview.items.size - 8} more ledger(s)",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = LedgerTextMuted
-                                        )
-                                    }
-                                }
-                            }
-
-                            if (preview.duplicateNames.isNotEmpty()) {
-                                Text(
-                                    text = "${preview.duplicateNames.size} existing ledger(s) skipped (already in your ledger).",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = LedgerTextMuted
-                                )
-                            }
-
-                            if (preview.warnings.isNotEmpty()) {
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = LedgerSurfaceElevated,
-                                    border = BorderStroke(1.dp, LedgerAmber.copy(alpha = 0.5f)),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Column(
-                                        modifier = Modifier.padding(12.dp),
-                                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Text(
-                                            text = "${preview.warnings.size} row warning(s) skipped:",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = LedgerAmber,
-                                            fontWeight = FontWeight.Medium
-                                        )
-                                        preview.warnings.take(6).forEach { w ->
-                                            Text(
-                                                text = "• $w",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = LedgerTextMuted
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    },
-                    confirmButton = {
-                        Button(
-                            onClick = {
-                                if (!isUploadingLedgers) {
-                                    isUploadingLedgers = true
-                                    viewModel.massUploadLedgers(
-                                        bundle = targetBundle,
-                                        preview = preview,
-                                        groupNatureOverrides = groupNatureOverrides
-                                    ) {
-                                        isUploadingLedgers = false
-                                        ledgerUploadPreviewState = null
-                                    }
-                                }
-                            },
-                            enabled = !isUploadingLedgers,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = LedgerCoral,
-                                contentColor = Color.White
-                            ),
-                            modifier = Modifier.testTag("mass_upload_confirm_button")
-                        ) {
-                            if (isUploadingLedgers) {
-                                CircularProgressIndicator(
-                                    color = Color.White,
-                                    strokeWidth = 2.dp,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("Uploading...")
-                            } else {
-                                Text("Upload ${preview.items.size} Ledgers")
-                            }
-                        }
-                    },
-                    dismissButton = {
-                        TextButton(
-                            onClick = { if (!isUploadingLedgers) ledgerUploadPreviewState = null },
-                            enabled = !isUploadingLedgers
-                        ) {
-                            Text("Cancel", color = LedgerTextMuted)
-                        }
-                    }
-                )
-            }
-
-            incomeExpenseUploadDialogBundle?.let { targetBundle ->
-                UploadIncomeExpenseDialog(
-                    onDismiss = { incomeExpenseUploadDialogBundle = null },
-                    onChooseFile = {
-                        incomeExpenseUploadDialogBundle = null
-                        pendingIncomeExpenseUploadBundle = targetBundle
-                        openIncomeExpenseUploadLauncher.launch(arrayOf("*/*"))
-                    },
-                    onSaveTemplate = {
-                        incomeExpenseUploadDialogBundle = null
-                        pendingIncomeExpenseTemplateBundle = targetBundle
-                        createIncomeExpenseTemplateLauncher.launch(IncomeExpenseExcelUtil.templateFileName())
-                    }
-                )
-            }
-
-            incomeExpenseUploadPreviewState?.let { (targetBundle, preview) ->
-                ConfirmIncomeExpenseUploadDialog(
-                    preview = preview,
-                    isUploading = isUploadingIncomeExpense,
-                    onDismiss = { incomeExpenseUploadPreviewState = null },
-                    onConfirm = {
-                        if (!isUploadingIncomeExpense) {
-                            isUploadingIncomeExpense = true
-                            viewModel.uploadIncomeExpenseCategories(
-                                bundle = targetBundle,
-                                preview = preview
-                            ) {
-                                isUploadingIncomeExpense = false
-                                incomeExpenseUploadPreviewState = null
-                            }
-                        }
-                    }
-                )
-            }
-
             massImportPlan?.let { plan ->
                 AlertDialog(
                     onDismissRequest = { if (!isMassImporting) massImportPlan = null },
@@ -1597,9 +603,23 @@ private fun LocalLedgerShell(
                         Column {
                             Text(plan.fileName, style = MaterialTheme.typography.labelSmall, color = LedgerTextMuted)
                             Spacer(modifier = Modifier.height(10.dp))
-                            Text("Ledgers sheet: ${plan.ledgerCount} new ledgers", color = LedgerTextPrimary)
-                            Text("Income & Expense sheet: ${plan.incomeExpenseCount} new categories / ledgers", color = LedgerTextPrimary)
-                            Text("Transactions sheet: ${plan.transactionCount} entries", color = LedgerTextPrimary)
+                            if (plan.split.accounts != null) {
+                                Text("Accounts sheet: ${plan.accountRows.size} rows (Assets, Liabilities, Expenses, Income)", color = LedgerTextPrimary)
+                                if (plan.accountRowsSkipped > 0) {
+                                    Text(
+                                        "${plan.accountRowsSkipped} rows without a valid Category or Sub Group will be skipped.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = LedgerTextSecondary
+                                    )
+                                }
+                            }
+                            if (plan.split.ledgers != null) {
+                                Text("Ledgers sheet: ${plan.ledgerCount} new ledgers", color = LedgerTextPrimary)
+                            }
+                            if (plan.split.incomeExpense != null) {
+                                Text("Income & Expense sheet: ${plan.incomeExpenseCount} new categories / ledgers", color = LedgerTextPrimary)
+                            }
+                            Text("Entries sheet: ${plan.transactionCount} entries", color = LedgerTextPrimary)
                             if (plan.duplicateCount > 0) {
                                 Text(
                                     "${plan.duplicateCount} entries already in the app will be skipped.",
@@ -1609,7 +629,7 @@ private fun LocalLedgerShell(
                             }
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
-                                "Ledgers and categories are added first, then transactions. Existing items are kept.",
+                                "Accounts are added first, then entries. Anything already in the app is kept, not duplicated.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = LedgerTextMuted
                             )
@@ -1677,10 +697,6 @@ private fun MainTabContent(
     onEditTransaction: (LedgerTransaction) -> Unit,
     onSelectAccount: (com.example.data.Account) -> Unit,
     onOpenConfig: (ConfigRoute) -> Unit,
-    onExportCsv: () -> Unit,
-    onImportExcel: () -> Unit,
-    onMassUploadLedgers: () -> Unit,
-    onUploadIncomeExpense: () -> Unit,
     onCreateCategoryLedger: () -> Unit,
     onMassExport: () -> Unit = {},
     onMassImport: () -> Unit = {},
@@ -1712,7 +728,6 @@ private fun MainTabContent(
                 viewModel = viewModel,
                 onSelectAccount = onSelectAccount,
                 onOpenAccountsSetting = { onOpenConfig(ConfigRoute.ACCOUNTS_SETTING) },
-                onMassUploadLedgers = onMassUploadLedgers,
                 onCreateCategoryLedger = onCreateCategoryLedger,
                 modifier = Modifier.fillMaxSize()
             )
@@ -1733,10 +748,6 @@ private fun MainTabContent(
                 onOpenAppLock = { onOpenConfig(ConfigRoute.APP_LOCK) },
                 onOpenAppearance = { onOpenConfig(ConfigRoute.APPEARANCE) },
                 onOpenBackupRestore = { onOpenConfig(ConfigRoute.BACKUP_RESTORE) },
-                onExportCsv = onExportCsv,
-                onImportExcel = onImportExcel,
-                onMassUploadLedgers = onMassUploadLedgers,
-                onUploadIncomeExpense = onUploadIncomeExpense,
                 onOpenBudgets = { onOpenConfig(ConfigRoute.BUDGET_SETTING) },
                 onMassExport = onMassExport,
                 onMassImport = onMassImport,
@@ -1853,6 +864,8 @@ private fun tabIcon(tab: MainTab, selected: Boolean) = when (tab) {
 private data class MassImportPlan(
     val fileName: String,
     val split: LedgerWorkbookUtil.SplitWorkbook,
+    val accountRows: List<LedgerWorkbookUtil.AccountsSheetRow>,
+    val accountRowsSkipped: Int,
     val ledgerCount: Int,
     val incomeExpenseCount: Int,
     val transactionCount: Int,
@@ -1880,6 +893,8 @@ private fun buildMassImportPlan(
     split: LedgerWorkbookUtil.SplitWorkbook,
     bundle: LedgerDataBundle
 ): MassImportPlan {
+    val (accountRows, accountRowsSkipped) = split.accounts?.let { LedgerWorkbookUtil.parseAccountsSheet(it) }
+        ?: (emptyList<LedgerWorkbookUtil.AccountsSheetRow>() to 0)
     val ledgers = split.ledgers?.let {
         LedgerMasterExcelUtil.parseStream(java.io.ByteArrayInputStream(it), fileName, bundle).getOrNull()
     }
@@ -1893,6 +908,8 @@ private fun buildMassImportPlan(
     return MassImportPlan(
         fileName = fileName,
         split = split,
+        accountRows = accountRows,
+        accountRowsSkipped = accountRowsSkipped,
         ledgerCount = ledgers?.items?.size ?: 0,
         incomeExpenseCount = incomeExpense?.totalActionCount ?: 0,
         transactionCount = tx?.transactions?.size ?: 0,
@@ -1915,13 +932,24 @@ private suspend fun runMassImport(viewModel: LedgerViewModel, plan: MassImportPl
             block { ok -> if (cont.isActive) cont.resumeWith(Result.success(ok)) }
         }
 
+    var accountRowsApplied = 0
     var ledgersAdded = 0
     var categoriesAdded = 0
     var txAdded = 0
     var txSkipped = 0
     var failed = false
 
-    // 1. Ledgers
+    // 1. Accounts sheet (all four categories in one sheet)
+    if (plan.accountRows.isNotEmpty()) {
+        val b = latest() ?: return "Data is still loading. Please try again."
+        val ok = awaitResult { cb -> viewModel.importAccountsSheet(b, plan.accountRows, onComplete = cb) }
+        if (ok) {
+            accountRowsApplied = plan.accountRows.size
+            settle(b)
+        } else failed = true
+    }
+
+    // 1b. Older exports: Ledgers sheet
     plan.split.ledgers?.let { bytes ->
         val b = latest() ?: return "Data is still loading. Please try again."
         val preview = withContext(Dispatchers.IO) {
@@ -1967,7 +995,12 @@ private suspend fun runMassImport(viewModel: LedgerViewModel, plan: MassImportPl
         }
     }
 
-    val summary = "Imported $ledgersAdded ledgers, $categoriesAdded categories/ledgers, $txAdded transactions" +
+    val summary = buildList {
+        if (accountRowsApplied > 0) add("$accountRowsApplied account rows")
+        if (ledgersAdded > 0) add("$ledgersAdded ledgers")
+        if (categoriesAdded > 0) add("$categoriesAdded categories/ledgers")
+        add("$txAdded entries")
+    }.joinToString(prefix = "Imported ") +
         if (txSkipped > 0) " ($txSkipped duplicates skipped)" else ""
     return if (failed) "Import finished with errors. $summary" else summary
 }
