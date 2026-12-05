@@ -54,6 +54,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -627,6 +628,11 @@ fun IncomeExpenseAnalyticsContent(
                                 expandedCategoryIds + catId
                             }
                         },
+                        onSetAllExpanded = { expand ->
+                            expandedCategoryIds = if (expand) {
+                                categoryRows.filter { it.subcategories.isNotEmpty() }.map { it.categoryId }.toSet()
+                            } else emptySet()
+                        },
                         modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp)
                     )
                 }
@@ -1087,9 +1093,16 @@ private fun CategoryMonthlyMatrixCard(
     symbol: String,
     onSelectMonth: (String) -> Unit,
     onToggleCategory: (String) -> Unit,
+    onSetAllExpanded: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val sharedHScroll = rememberScrollState()
+    // Main group (Total) -> Sub group (category) -> Ledger (subcategory); every level collapsible.
+    var mainCollapsed by remember { mutableStateOf(false) }
+    val expandableIds = remember(categoryRows) {
+        categoryRows.filter { it.subcategories.isNotEmpty() }.map { it.categoryId }.toSet()
+    }
+    val allExpanded = !mainCollapsed && expandableIds.isNotEmpty() && expandedCategoryIds.containsAll(expandableIds)
     val totalMonthValues = remember(buckets) {
         buckets.associate { it.key to it.totalAmount }
     }
@@ -1115,16 +1128,33 @@ private fun CategoryMonthlyMatrixCard(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "Monthly Columns by Category",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = LedgerTextPrimary
-                    )
-                    Text(
-                        text = "Swipe columns ↔",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = LedgerTextMuted
-                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Group → Category → Ledger",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = LedgerTextPrimary
+                        )
+                        Text(
+                            text = "Swipe columns ↔",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = LedgerTextMuted
+                        )
+                    }
+                    if (expandableIds.isNotEmpty()) {
+                        TextButton(
+                            onClick = {
+                                mainCollapsed = false
+                                onSetAllExpanded(!allExpanded)
+                            },
+                            modifier = Modifier.testTag("analytics_expand_all")
+                        ) {
+                            Text(
+                                text = if (allExpanded) "Collapse all" else "Expand all",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = LedgerTextSecondary
+                            )
+                        }
+                    }
                 }
 
                 HorizontalDivider(color = LedgerDivider.copy(alpha = 0.7f))
@@ -1148,8 +1178,8 @@ private fun CategoryMonthlyMatrixCard(
                     label = "Total $metricNoun",
                     subtitle = "${categoryRows.size} categories",
                     dotColor = accentColor,
-                    hasSubcategories = false,
-                    isExpanded = false,
+                    hasSubcategories = categoryRows.isNotEmpty(),
+                    isExpanded = !mainCollapsed,
                     isHeaderRow = true,
                     isSubRow = false,
                     labelColWidth = labelColWidth,
@@ -1163,13 +1193,15 @@ private fun CategoryMonthlyMatrixCard(
                     accentColor = accentColor,
                     symbol = symbol,
                     scrollState = sharedHScroll,
-                    onLabelClick = null
+                    onLabelClick = if (categoryRows.isNotEmpty()) {
+                        { mainCollapsed = !mainCollapsed }
+                    } else null
                 )
 
                 HorizontalDivider(color = LedgerBorder.copy(alpha = 0.75f), thickness = 1.dp)
 
                 // Category Rows & Optional Expanded Subcategory Rows
-                categoryRows.forEachIndexed { idx, cat ->
+                if (!mainCollapsed) categoryRows.forEachIndexed { idx, cat ->
                     val hasSubs = cat.subcategories.isNotEmpty()
                     val isExpanded = cat.categoryId in expandedCategoryIds
                     val catColor = LedgerFormatters.parseColorHex(cat.colorHex, accentColor)
