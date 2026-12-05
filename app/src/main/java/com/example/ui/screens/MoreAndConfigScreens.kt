@@ -126,6 +126,7 @@ import com.example.ui.theme.TabularAmountStyle
 import com.example.util.LedgerBackupManager
 import com.example.util.LedgerFormatters
 import com.example.viewmodel.LedgerDataBundle
+import com.example.viewmodel.LedgerEditSource
 import com.example.viewmodel.LedgerViewModel
 import java.util.Locale
 import kotlin.math.roundToLong
@@ -1197,21 +1198,12 @@ private fun AccountsSettingScreen(
 
     // Create / Edit Ledger Dialog (Asks Sub Group + Ledger Name & Details)
     if (showLedgerDialog) {
-        AccountEditorDialog(
+        LedgerEditorDialog(
             bundle = bundle,
-            existing = editingAccount,
+            source = editingAccount?.let { LedgerEditSource.AccountLedger(it) },
             onDismiss = { showLedgerDialog = false },
-            onSave = { groupId, name, initialBalance, nature, includeInNetWorth ->
-                viewModel.saveAccount(
-                    existingId = editingAccount?.id,
-                    groupId = groupId,
-                    name = name,
-                    initialBalance = initialBalance,
-                    accountType = nature,
-                    note = null,
-                    sortOrder = editingAccount?.sortOrder ?: bundle.accounts.size.toLong(),
-                    includeInNetWorth = includeInNetWorth
-                )
+            onSave = { request ->
+                viewModel.saveLedgerEdit(bundle, editingAccount?.let { LedgerEditSource.AccountLedger(it) }, request)
                 showLedgerDialog = false
             }
         )
@@ -1362,6 +1354,7 @@ private fun CategorySettingScreen(
     var showDialog by remember { mutableStateOf(false) }
     var pendingDeleteCategory by remember { mutableStateOf<Category?>(null) }
     var pendingRemoveLedger by remember { mutableStateOf<Pair<Category, String>?>(null) }
+    var editingLedger by remember { mutableStateOf<LedgerEditSource.CategoryLedger?>(null) }
 
     Column(
         modifier = Modifier
@@ -1639,6 +1632,19 @@ private fun CategorySettingScreen(
                                     }
                                     Spacer(modifier = Modifier.width(2.dp))
                                     IconButton(
+                                        onClick = { editingLedger = LedgerEditSource.CategoryLedger(cat.id, ledger) },
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .testTag("edit_ledger_${cat.id}_$ledger")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Edit,
+                                            contentDescription = "Edit $ledger",
+                                            tint = LedgerTextSecondary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                    IconButton(
                                         onClick = { pendingRemoveLedger = cat to ledger },
                                         modifier = Modifier
                                             .size(34.dp)
@@ -1702,6 +1708,18 @@ private fun CategorySettingScreen(
                 pendingDeleteCategory = null
             },
             onDismiss = { pendingDeleteCategory = null }
+        )
+    }
+
+    editingLedger?.let { src ->
+        LedgerEditorDialog(
+            bundle = bundle,
+            source = src,
+            onDismiss = { editingLedger = null },
+            onSave = { request ->
+                editingLedger = null
+                viewModel.saveLedgerEdit(bundle, src, request)
+            }
         )
     }
 
