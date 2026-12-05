@@ -132,7 +132,8 @@ private data class AnalyticsCategoryRow(
     val monthlyTotals: Map<String, Double>,
     val totalAmount: Double,
     val txCount: Int,
-    val subcategories: List<AnalyticsLedgerRow>
+    val subcategories: List<AnalyticsLedgerRow>,
+    val mainGroup: String = com.example.data.Category.DEFAULT_MAIN_GROUP
 )
 
 private val SHORT_MONTH_NAMES = arrayOf(
@@ -351,7 +352,8 @@ fun IncomeExpenseAnalyticsContent(
                     monthlyTotals = catMonthMap,
                     totalAmount = catTotal,
                     txCount = catTxs.size,
-                    subcategories = subRows
+                    subcategories = subRows,
+                    mainGroup = catObj?.mainGroupName() ?: com.example.data.Category.DEFAULT_MAIN_GROUP
                 )
             }
             .sortedByDescending { it.totalAmount }
@@ -1099,6 +1101,17 @@ private fun CategoryMonthlyMatrixCard(
     val sharedHScroll = rememberScrollState()
     // Main group (Total) -> Sub group (category) -> Ledger (subcategory); every level collapsible.
     var mainCollapsed by remember { mutableStateOf(false) }
+    var collapsedMainGroups by remember { mutableStateOf(setOf<String>()) }
+    // Level 2: Main Group rows between the total and the categories (sub groups).
+    val mainGroupRows = remember(categoryRows) {
+        categoryRows.groupBy { it.mainGroup }
+            .map { (mg, rows) ->
+                val months = HashMap<String, Double>()
+                rows.forEach { r -> r.monthlyTotals.forEach { (k, v) -> months[k] = (months[k] ?: 0.0) + v } }
+                Triple(mg, rows, months as Map<String, Double>)
+            }
+            .sortedByDescending { (_, rows, _) -> rows.sumOf { it.totalAmount } }
+    }
     val expandableIds = remember(categoryRows) {
         categoryRows.filter { it.subcategories.isNotEmpty() }.map { it.categoryId }.toSet()
     }
@@ -1130,7 +1143,7 @@ private fun CategoryMonthlyMatrixCard(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Group → Category → Ledger",
+                            text = "Main Group → Sub Group → Ledger",
                             style = MaterialTheme.typography.titleSmall,
                             color = LedgerTextPrimary
                         )
@@ -1144,6 +1157,7 @@ private fun CategoryMonthlyMatrixCard(
                         TextButton(
                             onClick = {
                                 mainCollapsed = false
+                                collapsedMainGroups = emptySet()
                                 onSetAllExpanded(!allExpanded)
                             },
                             modifier = Modifier.testTag("analytics_expand_all")
@@ -1176,7 +1190,7 @@ private fun CategoryMonthlyMatrixCard(
                 // Grand Total Summary Row across all Monthly Columns
                 MatrixDataRow(
                     label = "Total $metricNoun",
-                    subtitle = "${categoryRows.size} categories",
+                    subtitle = "${mainGroupRows.size} main groups • ${categoryRows.size} sub groups",
                     dotColor = accentColor,
                     hasSubcategories = categoryRows.isNotEmpty(),
                     isExpanded = !mainCollapsed,
@@ -1201,7 +1215,34 @@ private fun CategoryMonthlyMatrixCard(
                 HorizontalDivider(color = LedgerBorder.copy(alpha = 0.75f), thickness = 1.dp)
 
                 // Category Rows & Optional Expanded Subcategory Rows
-                if (!mainCollapsed) categoryRows.forEachIndexed { idx, cat ->
+                if (!mainCollapsed) mainGroupRows.forEach { (mgName, mgRows, mgMonths) ->
+                    val mgCollapsed = mgName in collapsedMainGroups
+                    val mgTotal = mgRows.sumOf { it.totalAmount }
+                    MatrixDataRow(
+                        label = mgName,
+                        subtitle = "${mgRows.size} sub ${if (mgRows.size == 1) "group" else "groups"}",
+                        dotColor = accentColor.copy(alpha = 0.8f),
+                        hasSubcategories = true,
+                        isExpanded = !mgCollapsed,
+                        isHeaderRow = true,
+                        isSubRow = false,
+                        labelColWidth = labelColWidth,
+                        monthColWidth = monthColWidth,
+                        totalColWidth = totalColWidth,
+                        buckets = buckets,
+                        monthValues = mgMonths,
+                        avgValue = mgTotal / buckets.size.coerceAtLeast(1),
+                        rowTotal = mgTotal,
+                        selectedMonthKey = selectedMonthKey,
+                        accentColor = accentColor,
+                        symbol = symbol,
+                        scrollState = sharedHScroll,
+                        onLabelClick = {
+                            collapsedMainGroups = if (mgCollapsed) collapsedMainGroups - mgName else collapsedMainGroups + mgName
+                        }
+                    )
+                    HorizontalDivider(color = LedgerDivider, thickness = 0.5.dp)
+                if (!mgCollapsed) mgRows.forEachIndexed { idx, cat ->
                     val hasSubs = cat.subcategories.isNotEmpty()
                     val isExpanded = cat.categoryId in expandedCategoryIds
                     val catColor = LedgerFormatters.parseColorHex(cat.colorHex, accentColor)
@@ -1265,9 +1306,11 @@ private fun CategoryMonthlyMatrixCard(
                         }
                     }
 
-                    if (idx < categoryRows.lastIndex) {
+                    if (idx < mgRows.lastIndex) {
                         HorizontalDivider(color = LedgerDivider, thickness = 0.5.dp)
                     }
+                }
+                    HorizontalDivider(color = LedgerBorder.copy(alpha = 0.6f), thickness = 1.dp)
                 }
             }
         }
