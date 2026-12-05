@@ -61,6 +61,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.components.LedgerHaptics
 import com.example.ui.components.rememberRollingAmount
 import com.example.util.LedgerViewPrefs
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import com.example.ui.theme.pressScale
+import androidx.compose.material.icons.filled.Tune
+import com.example.ui.theme.LedgerGreen
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.material.icons.filled.MoreVert
@@ -243,12 +250,6 @@ fun AccountsScreen(
                 color = LedgerTextPrimary,
                 modifier = Modifier.weight(1f)
             )
-            if (hasTaggings) {
-                TagWiseTogglePill(
-                    enabled = tagWiseEnabled,
-                    onToggle = { setTagWise(!tagWiseEnabled) }
-                )
-            }
             IconButton(
                 onClick = { showSummaryBreakdown = !showSummaryBreakdown },
                 modifier = Modifier.testTag("accounts_trend_button")
@@ -555,6 +556,7 @@ fun AccountsScreen(
                         natureSections.forEach { natureSection ->
                             val isNatureExpanded = natureSection.id !in collapsedMainGroupIds
                             val accentColor = if (natureSection.nature == AccountNature.ASSET) assetAccentBlue else liabAccentCoral
+                            val guideColor = accentColor.copy(alpha = 0.28f)
                             val toggleNature = {
                                 collapsedMainGroupIds = if (isNatureExpanded) {
                                     collapsedMainGroupIds + natureSection.id
@@ -695,7 +697,12 @@ fun AccountsScreen(
                                                         .heightIn(min = 48.dp)
                                                         .background(LedgerSurface)
                                                         .clickable(onClick = toggleGroup)
-                                                        .padding(start = 12.dp, end = 14.dp, top = 10.dp, bottom = 10.dp)
+                                                        .drawBehind {
+                                                            // Tree guide continuing from the main group
+                                                            val x = 22.dp.toPx()
+                                                            drawLine(guideColor, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1.dp.toPx())
+                                                        }
+                                                        .padding(start = 30.dp, end = 14.dp, top = 9.dp, bottom = 9.dp)
                                                         .testTag("account_group_header_${section.group.id}"),
                                                     horizontalArrangement = Arrangement.SpaceBetween,
                                                     verticalAlignment = Alignment.CenterVertically
@@ -704,33 +711,24 @@ fun AccountsScreen(
                                                         verticalAlignment = Alignment.CenterVertically,
                                                         modifier = Modifier.weight(1f).padding(end = 10.dp)
                                                     ) {
-                                                        Surface(
-                                                            onClick = toggleGroup,
-                                                            shape = RoundedCornerShape(9.dp),
-                                                            color = if (isGroupExpanded) LedgerSurfaceHighlight else LedgerSurfaceElevated,
-                                                            border = BorderStroke(0.5.dp, LedgerBorder.copy(alpha = 0.65f)),
+                                                        Icon(
+                                                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                                            contentDescription = if (isGroupExpanded) {
+                                                                "Collapse ${section.group.name}"
+                                                            } else {
+                                                                "Expand ${section.group.name}"
+                                                            },
+                                                            tint = if (isGroupExpanded) accentColor else LedgerTextSecondary,
                                                             modifier = Modifier
-                                                                .size(28.dp)
+                                                                .size(18.dp)
+                                                                .rotate(groupChevronRot)
                                                                 .testTag("account_group_expand_${section.group.id}")
-                                                        ) {
-                                                            Box(contentAlignment = Alignment.Center) {
-                                                                Icon(
-                                                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                                                    contentDescription = if (isGroupExpanded) {
-                                                                        "Collapse ${section.group.name}"
-                                                                    } else {
-                                                                        "Expand ${section.group.name}"
-                                                                    },
-                                                                    tint = if (isGroupExpanded) LedgerTextPrimary else LedgerTextSecondary,
-                                                                    modifier = Modifier.size(18.dp).rotate(groupChevronRot)
-                                                                )
-                                                            }
-                                                        }
-                                                        Spacer(modifier = Modifier.width(10.dp))
+                                                        )
+                                                        Spacer(modifier = Modifier.width(8.dp))
                                                         Column {
                                                             Text(
                                                                 text = section.group.name,
-                                                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                                                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                                                                 color = LedgerTextPrimary,
                                                                 maxLines = 1,
                                                                 overflow = TextOverflow.Ellipsis
@@ -744,7 +742,7 @@ fun AccountsScreen(
                                                     }
                                                     Text(
                                                         text = LedgerFormatters.formatSignedWhole(section.subtotal, symbol),
-                                                        style = TabularAmountStyle.copy(fontSize = 14.sp, fontWeight = FontWeight.Normal),
+                                                        style = TabularAmountStyle.copy(fontSize = 13.5.sp, fontWeight = FontWeight.Medium),
                                                         color = if (section.subtotal.roundToLong() < 0L) LedgerCoral else LedgerBlue,
                                                         maxLines = 1,
                                                         softWrap = false
@@ -793,7 +791,15 @@ fun AccountsScreen(
                                                             .heightIn(min = 48.dp)
                                                             .background(LedgerBackground)
                                                             .clickable { onSelectAccount(item.account) }
-                                                            .padding(start = 38.dp, end = 14.dp, top = 10.dp, bottom = 10.dp)
+                                                            .drawBehind {
+                                                                val stroke = 1.dp.toPx()
+                                                                val x1 = 22.dp.toPx()
+                                                                val x2 = 39.dp.toPx()
+                                                                drawLine(guideColor, Offset(x1, 0f), Offset(x1, size.height), strokeWidth = stroke)
+                                                                drawLine(guideColor, Offset(x2, 0f), Offset(x2, size.height), strokeWidth = stroke)
+                                                                drawLine(guideColor, Offset(x2, size.height / 2f), Offset(x2 + 9.dp.toPx(), size.height / 2f), strokeWidth = stroke)
+                                                            }
+                                                            .padding(start = 54.dp, end = 14.dp, top = 9.dp, bottom = 9.dp)
                                                             .testTag("account_row_${item.account.id}"),
                                                         horizontalArrangement = Arrangement.SpaceBetween,
                                                         verticalAlignment = Alignment.CenterVertically
@@ -802,17 +808,10 @@ fun AccountsScreen(
                                                             verticalAlignment = Alignment.CenterVertically,
                                                             modifier = Modifier.weight(1f).padding(end = 10.dp)
                                                         ) {
-                                                            Box(
-                                                                modifier = Modifier
-                                                                    .width(2.dp)
-                                                                    .height(16.dp)
-                                                                    .background(LedgerDivider)
-                                                            )
-                                                            Spacer(modifier = Modifier.width(10.dp))
                                                             Column {
                                                                 Text(
                                                                     text = item.account.name,
-                                                                    style = MaterialTheme.typography.bodyMedium,
+                                                                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp),
                                                                     color = LedgerTextSecondary,
                                                                     maxLines = 1,
                                                                     overflow = TextOverflow.Ellipsis
@@ -830,14 +829,18 @@ fun AccountsScreen(
                                                         }
                                                         Text(
                                                             text = LedgerFormatters.formatSignedWhole(item.balance, symbol),
-                                                            style = TabularAmountStyle.copy(fontSize = 13.5.sp),
+                                                            style = TabularAmountStyle.copy(fontSize = 13.sp),
                                                             color = if (item.balance.roundToLong() < 0L) LedgerCoral else LedgerBlue,
                                                             maxLines = 1,
                                                             softWrap = false
                                                         )
                                                     }
                                                 }
-                                                HorizontalDivider(color = LedgerDivider.copy(alpha = 0.55f), thickness = 0.5.dp)
+                                                HorizontalDivider(
+                                                    color = LedgerDivider.copy(alpha = 0.45f),
+                                                    thickness = 0.5.dp,
+                                                    modifier = Modifier.padding(start = if (showTagSplitColumns) 0.dp else 54.dp)
+                                                )
                                             }
                                         }
                                     }
@@ -1047,8 +1050,8 @@ private fun TagSplitDataRow(
     }
     val startPad = when (rowTier) {
         AccountRowTier.NATURE_HEADER -> 8.dp
-        AccountRowTier.ACCOUNT_GROUP -> 10.dp
-        AccountRowTier.LEDGER_ITEM -> 22.dp
+        AccountRowTier.ACCOUNT_GROUP -> 18.dp
+        AccountRowTier.LEDGER_ITEM -> 36.dp
         AccountRowTier.GRAND_TOTAL -> 12.dp
     }
     val isBoldAmounts = rowTier == AccountRowTier.NATURE_HEADER || rowTier == AccountRowTier.GRAND_TOTAL
@@ -1091,32 +1094,21 @@ private fun TagSplitDataRow(
                     Spacer(modifier = Modifier.width(4.dp))
                 }
                 AccountRowTier.ACCOUNT_GROUP -> {
-                    Surface(
-                        onClick = { onClick?.invoke() },
-                        shape = RoundedCornerShape(7.dp),
-                        color = if (isExpanded) LedgerSurfaceHighlight else LedgerSurfaceElevated,
-                        border = BorderStroke(0.5.dp, LedgerBorder.copy(alpha = 0.65f)),
-                        modifier = Modifier.size(22.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                contentDescription = if (isExpanded) "Collapse $label" else "Expand $label",
-                                tint = if (isExpanded) LedgerTextPrimary else LedgerTextSecondary,
-                                modifier = Modifier.size(15.dp).rotate(chevronRot)
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = if (isExpanded) "Collapse $label" else "Expand $label",
+                        tint = if (isExpanded) LedgerTextPrimary else LedgerTextSecondary,
+                        modifier = Modifier.size(16.dp).rotate(chevronRot)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
                 }
                 AccountRowTier.LEDGER_ITEM -> {
                     Box(
                         modifier = Modifier
-                            .width(2.dp)
-                            .height(15.dp)
-                            .background(LedgerDivider)
+                            .size(5.dp)
+                            .background(LedgerTextMuted.copy(alpha = 0.6f), RoundedCornerShape(3.dp))
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(7.dp))
                 }
                 AccountRowTier.GRAND_TOTAL -> Unit
             }
@@ -1127,8 +1119,8 @@ private fun TagSplitDataRow(
                     style = when (rowTier) {
                         AccountRowTier.GRAND_TOTAL -> MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
                         AccountRowTier.NATURE_HEADER -> MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium)
-                        AccountRowTier.ACCOUNT_GROUP -> MaterialTheme.typography.bodyMedium
-                        AccountRowTier.LEDGER_ITEM -> MaterialTheme.typography.bodySmall
+                        AccountRowTier.ACCOUNT_GROUP -> MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium)
+                        AccountRowTier.LEDGER_ITEM -> MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp)
                     },
                     color = when (rowTier) {
                         AccountRowTier.LEDGER_ITEM -> LedgerTextSecondary
@@ -1255,7 +1247,8 @@ private data class AccountStatementEntry(
     val sideTag: String?,
     val typeLabel: String,
     val primaryTitle: String,
-    val secondarySubtitle: String?
+    val secondarySubtitle: String?,
+    val counterpart: String? = null
 )
 
 private data class AccountStatementDateGroup(
@@ -1270,9 +1263,16 @@ fun AccountDetailScreen(
     bundle: LedgerDataBundle,
     viewModel: LedgerViewModel,
     onBack: () -> Unit,
-    onEditTransaction: (LedgerTransaction) -> Unit
+    onEditTransaction: (LedgerTransaction) -> Unit,
+    onAddTransaction: () -> Unit = {}
 ) {
     BackHandler { onBack() }
+    val viewPrefs by LedgerViewPrefs.state.collectAsStateWithLifecycle()
+    val statementFields = viewPrefs.statementFields
+    val showValueCol = com.example.util.StatementField.AMOUNT in statementFields
+    val showBalanceCol = com.example.util.StatementField.BALANCE in statementFields
+    var showStatementFieldsDialog by remember { mutableStateOf(false) }
+    val haptics = LocalHapticFeedback.current
 
     val account = bundle.accounts.firstOrNull { it.id == accountId }
     if (account == null) {
@@ -1453,7 +1453,8 @@ fun AccountDetailScreen(
                 sideTag = sideTag,
                 typeLabel = typeLabel,
                 primaryTitle = primaryTitle,
-                secondarySubtitle = secondarySubtitle
+                secondarySubtitle = secondarySubtitle,
+                counterpart = counterpartText
             )
         }
 
@@ -1499,6 +1500,7 @@ fun AccountDetailScreen(
         }
     }
 
+    Box(modifier = Modifier.fillMaxSize()) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -1539,6 +1541,19 @@ fun AccountDetailScreen(
                     color = LedgerTextSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
+                )
+            }
+            IconButton(
+                onClick = {
+                    LedgerHaptics.tap(haptics)
+                    showStatementFieldsDialog = true
+                },
+                modifier = Modifier.testTag("account_detail_fields")
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Tune,
+                    contentDescription = "Choose fields to show",
+                    tint = if (statementFields != com.example.util.StatementField.DEFAULT) LedgerGreen else LedgerTextPrimary
                 )
             }
             IconButton(
@@ -1614,14 +1629,14 @@ fun AccountDetailScreen(
                     )
                     AccountMetricMini(
                         label = "Inflow",
-                        value = "+${LedgerFormatters.formatWholeAmount(statementResult.periodInflow, symbol)}",
+                        value = LedgerFormatters.formatWholeAmount(statementResult.periodInflow, symbol),
                         valueColor = LedgerBlue,
                         alignment = Alignment.CenterHorizontally,
                         modifier = Modifier.weight(1f)
                     )
                     AccountMetricMini(
                         label = "Outflow",
-                        value = "-${LedgerFormatters.formatWholeAmount(statementResult.periodOutflow, symbol)}",
+                        value = LedgerFormatters.formatWholeAmount(statementResult.periodOutflow, symbol),
                         valueColor = LedgerCoral,
                         alignment = Alignment.End,
                         modifier = Modifier.weight(1f)
@@ -1827,23 +1842,27 @@ fun AccountDetailScreen(
                 color = LedgerTextSecondary,
                 modifier = Modifier.weight(1f)
             )
-            Text(
-                text = "Value",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Medium,
-                color = LedgerTextSecondary,
-                textAlign = TextAlign.End,
-                modifier = Modifier.width(88.dp)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = "Cumulative",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Medium,
-                color = LedgerTextSecondary,
-                textAlign = TextAlign.End,
-                modifier = Modifier.width(94.dp)
-            )
+            if (showValueCol) {
+                Text(
+                    text = "Value",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = LedgerTextSecondary,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.width(88.dp)
+                )
+            }
+            if (showValueCol && showBalanceCol) Spacer(modifier = Modifier.width(8.dp))
+            if (showBalanceCol) {
+                Text(
+                    text = "Cumulative",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = LedgerTextSecondary,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.width(94.dp)
+                )
+            }
         }
         HorizontalDivider(color = LedgerDivider)
 
@@ -1880,7 +1899,7 @@ fun AccountDetailScreen(
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 24.dp)
+                contentPadding = PaddingValues(bottom = 96.dp)
             ) {
                 statementResult.groups.forEach { group ->
                     item(key = "acc_date_${group.epochDay}", contentType = "acc_date_hdr") {
@@ -1897,6 +1916,7 @@ fun AccountDetailScreen(
                         AccountStatementTransactionRow(
                             entry = entry,
                             symbol = symbol,
+                            fields = statementFields,
                             onClick = { onEditTransaction(entry.tx) }
                         )
                         HorizontalDivider(color = LedgerDivider.copy(alpha = 0.65f), thickness = 0.5.dp)
@@ -1904,6 +1924,39 @@ fun AccountDetailScreen(
                 }
             }
         }
+    }
+
+    val addFabInteraction = remember { MutableInteractionSource() }
+    FloatingActionButton(
+        onClick = {
+            LedgerHaptics.tap(haptics)
+            onAddTransaction()
+        },
+        interactionSource = addFabInteraction,
+        shape = RoundedCornerShape(18.dp),
+        containerColor = LedgerCoral,
+        contentColor = Color.White,
+        modifier = Modifier
+            .align(Alignment.BottomEnd)
+            .navigationBarsPadding()
+            .padding(end = 18.dp, bottom = 18.dp)
+            .size(56.dp)
+            .pressScale(addFabInteraction, pressedScale = 0.94f)
+            .testTag("account_detail_add_fab")
+    ) {
+        Icon(Icons.Filled.Add, contentDescription = "Add transaction to ${account.name}", modifier = Modifier.size(26.dp))
+    }
+    }
+
+    if (showStatementFieldsDialog) {
+        StatementFieldsDialog(
+            selected = statementFields,
+            onDismiss = { showStatementFieldsDialog = false },
+            onApply = { chosen ->
+                LedgerViewPrefs.setStatementFields(chosen)
+                showStatementFieldsDialog = false
+            }
+        )
     }
 
     if (showDateDialog) {
@@ -2057,8 +2110,24 @@ private fun AccountStatementDateHeader(
 private fun AccountStatementTransactionRow(
     entry: AccountStatementEntry,
     symbol: String,
+    fields: Set<com.example.util.StatementField> = com.example.util.StatementField.DEFAULT,
     onClick: () -> Unit
 ) {
+    val showTag = com.example.util.StatementField.TAG in fields
+    val showValue = com.example.util.StatementField.AMOUNT in fields
+    val showBalance = com.example.util.StatementField.BALANCE in fields
+    val subtitle = remember(entry, fields) {
+        val parts = buildList {
+            if (com.example.util.StatementField.TYPE in fields) add(entry.typeLabel)
+            val cp = entry.counterpart
+            if (com.example.util.StatementField.DETAILS in fields && !cp.isNullOrBlank() &&
+                !cp.equals(entry.primaryTitle, ignoreCase = true)
+            ) add(cp)
+            val n2 = entry.tx.note2.trim()
+            if (com.example.util.StatementField.NOTE_2 in fields && n2.isNotEmpty()) add(n2)
+        }
+        parts.joinToString(" • ").takeIf { it.isNotBlank() }
+    }
     val valueRounded = entry.signedDelta.roundToLong()
     val valueColor = when {
         valueRounded > 0L -> LedgerBlue
@@ -2091,7 +2160,7 @@ private fun AccountStatementTransactionRow(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)
                 )
-                if (!entry.sideTag.isNullOrBlank()) {
+                if (showTag && !entry.sideTag.isNullOrBlank()) {
                     Surface(
                         shape = RoundedCornerShape(6.dp),
                         color = LedgerSurfaceHighlight
@@ -2107,10 +2176,10 @@ private fun AccountStatementTransactionRow(
                     }
                 }
             }
-            if (!entry.secondarySubtitle.isNullOrBlank()) {
+            if (!subtitle.isNullOrBlank()) {
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = entry.secondarySubtitle,
+                    text = subtitle,
                     style = MaterialTheme.typography.labelSmall,
                     color = LedgerTextMuted,
                     maxLines = 1,
@@ -2120,37 +2189,117 @@ private fun AccountStatementTransactionRow(
         }
 
         // Value column
-        Text(
-            text = formatSignedLedgerAmount(entry.signedDelta, symbol, showPlus = true),
-            style = TabularAmountStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.Normal),
-            color = valueColor,
-            maxLines = 1,
-            softWrap = false,
-            textAlign = TextAlign.End,
-            modifier = Modifier.width(88.dp)
-        )
-
-        Spacer(modifier = Modifier.width(8.dp))
-
-        // Cumulative balance column
-        Surface(
-            shape = RoundedCornerShape(9.dp),
-            color = LedgerSurfaceElevated,
-            modifier = Modifier.width(94.dp)
-        ) {
+        if (showValue) {
             Text(
-                text = LedgerFormatters.formatSignedWhole(entry.cumulativeBalance, symbol),
-                style = TabularAmountStyle.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Medium),
-                color = cumColor,
+                text = formatSignedLedgerAmount(entry.signedDelta, symbol, showPlus = true),
+                style = TabularAmountStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.Normal),
+                color = valueColor,
                 maxLines = 1,
                 softWrap = false,
                 textAlign = TextAlign.End,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                modifier = Modifier.width(88.dp)
             )
         }
+
+        if (showValue && showBalance) Spacer(modifier = Modifier.width(8.dp))
+
+        // Cumulative balance column
+        if (showBalance) {
+            Surface(
+                shape = RoundedCornerShape(9.dp),
+                color = LedgerSurfaceElevated,
+                modifier = Modifier.width(94.dp)
+            ) {
+                Text(
+                    text = LedgerFormatters.formatSignedWhole(entry.cumulativeBalance, symbol),
+                    style = TabularAmountStyle.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Medium),
+                    color = cumColor,
+                    maxLines = 1,
+                    softWrap = false,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 6.dp, vertical = 4.dp)
+                )
+            }
+        }
     }
+}
+
+@Composable
+private fun StatementFieldsDialog(
+    selected: Set<com.example.util.StatementField>,
+    onDismiss: () -> Unit,
+    onApply: (Set<com.example.util.StatementField>) -> Unit
+) {
+    var draft by remember(selected) { mutableStateOf(selected) }
+    val haptics = LocalHapticFeedback.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = LedgerSurface,
+        title = {
+            Column {
+                Text("Fields to show", color = LedgerTextPrimary, fontWeight = FontWeight.Medium)
+                Text(
+                    "Choose what each statement row shows. Saved for all accounts.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = LedgerTextMuted
+                )
+            }
+        },
+        text = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                com.example.util.StatementField.entries.forEach { field ->
+                    val checked = field in draft
+                    val isLast = checked && draft.size == 1
+                    val toggle = {
+                        if (!isLast) {
+                            LedgerHaptics.toggle(haptics, !checked)
+                            draft = if (checked) draft - field else draft + field
+                        }
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 50.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(enabled = !isLast, onClick = toggle)
+                            .padding(horizontal = 4.dp)
+                            .testTag("statement_field_${field.name.lowercase()}"),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(field.label, style = MaterialTheme.typography.bodyMedium, color = LedgerTextPrimary)
+                            Text(field.description, style = MaterialTheme.typography.labelSmall, color = LedgerTextMuted)
+                        }
+                        Switch(
+                            checked = checked,
+                            enabled = !isLast,
+                            onCheckedChange = { toggle() },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = LedgerGreen,
+                                uncheckedThumbColor = LedgerTextSecondary,
+                                uncheckedTrackColor = LedgerSurfaceHighlight,
+                                uncheckedBorderColor = LedgerBorder
+                            )
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onApply(draft) },
+                colors = ButtonDefaults.buttonColors(containerColor = LedgerGreen)
+            ) { Text("Apply", color = Color.White) }
+        },
+        dismissButton = {
+            TextButton(onClick = { draft = com.example.util.StatementField.DEFAULT }) {
+                Text("Show all", color = LedgerTextSecondary)
+            }
+        }
+    )
 }
 
 @Composable
@@ -2409,58 +2558,3 @@ fun AccountEditorDialog(
 }
 
 
-@Composable
-private fun TagWiseTogglePill(
-    enabled: Boolean,
-    onToggle: () -> Unit
-) {
-    val accent = if (enabled) LedgerAmber else LedgerTextMuted
-    Surface(
-        onClick = onToggle,
-        shape = RoundedCornerShape(10.dp),
-        color = if (enabled) LedgerAmber.copy(alpha = 0.12f) else LedgerSurfaceElevated,
-        border = BorderStroke(0.75.dp, if (enabled) LedgerAmber.copy(alpha = 0.5f) else LedgerBorder.copy(alpha = 0.6f)),
-        modifier = Modifier
-            .padding(end = 2.dp)
-            .height(32.dp)
-            .testTag("accounts_tag_wise_toggle")
-    ) {
-        Row(
-            modifier = Modifier.padding(start = 8.dp, end = 2.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = Icons.Filled.LocalOffer,
-                contentDescription = null,
-                tint = accent,
-                modifier = Modifier.size(13.dp)
-            )
-            Spacer(modifier = Modifier.width(4.dp))
-            Text(
-                text = "Tags",
-                style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp),
-                color = if (enabled) LedgerAmber else LedgerTextSecondary,
-                maxLines = 1,
-                softWrap = false
-            )
-            Switch(
-                checked = enabled,
-                onCheckedChange = { onToggle() },
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = Color.White,
-                    checkedTrackColor = LedgerAmber,
-                    uncheckedThumbColor = LedgerTextSecondary,
-                    uncheckedTrackColor = LedgerSurfaceHighlight,
-                    uncheckedBorderColor = LedgerBorder
-                ),
-                modifier = Modifier
-                    .height(24.dp)
-                    .graphicsLayer {
-                        scaleX = 0.62f
-                        scaleY = 0.62f
-                    }
-                    .semantics { contentDescription = if (enabled) "Tag-wise view on" else "Tag-wise view off" }
-            )
-        }
-    }
-}

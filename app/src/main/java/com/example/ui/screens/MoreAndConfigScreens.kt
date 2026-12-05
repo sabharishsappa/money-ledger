@@ -157,6 +157,8 @@ fun MoreScreen(
     onMassUploadLedgers: () -> Unit,
     onUploadIncomeExpense: () -> Unit = {},
     onOpenBudgets: () -> Unit,
+    onMassExport: () -> Unit = {},
+    onMassImport: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -277,6 +279,30 @@ fun MoreScreen(
                         },
                         onClick = onOpenBackupRestore,
                         modifier = Modifier.testTag("more_backup_restore_tile")
+                    )
+                    HorizontalDivider(
+                        color = LedgerDivider,
+                        modifier = Modifier.padding(start = 66.dp)
+                    )
+                    SettingsListRow(
+                        icon = Icons.Filled.FileDownload,
+                        iconTint = LedgerAmber,
+                        title = "Mass Export (all data)",
+                        subtitle = "One Excel file: Transactions, Ledgers, Income & Expense sheets",
+                        onClick = onMassExport,
+                        modifier = Modifier.testTag("more_mass_export_tile")
+                    )
+                    HorizontalDivider(
+                        color = LedgerDivider,
+                        modifier = Modifier.padding(start = 66.dp)
+                    )
+                    SettingsListRow(
+                        icon = Icons.Filled.FileUpload,
+                        iconTint = LedgerAmber,
+                        title = "Mass Import (all data)",
+                        subtitle = "Import a Mass Export file: ledgers, categories, then transactions",
+                        onClick = onMassImport,
+                        modifier = Modifier.testTag("more_mass_import_tile")
                     )
                     HorizontalDivider(
                         color = LedgerDivider,

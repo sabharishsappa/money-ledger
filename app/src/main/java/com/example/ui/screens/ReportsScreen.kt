@@ -178,14 +178,7 @@ fun ReportsScreen(
     ) {
         if (openedReport == null) viewModel.computeStats(bundle, filter) else Triple(0.0, 0.0, emptyList())
     }
-    val budgetPreview = remember(openedReport, bundle.transactions, bundle.categories, bundle.budgets) {
-        if (openedReport == null) {
-            val (nowYear, nowMonth) = LedgerFormatters.todayYearMonth()
-            computeMonthlyBudgetSummary(bundle, nowYear, nowMonth)
-        } else {
-            null
-        }
-    }
+    // Credit Cards and Monthly Budget are no longer listed in Reports (budgets stay under More).
     val (incomeAnalyticsPreview, expenseAnalyticsPreview) = remember(openedReport, bundle.transactions) {
         if (openedReport != null) {
             0.0 to 0.0
@@ -439,47 +432,6 @@ fun ReportsScreen(
                                         color = LedgerDivider,
                                         modifier = Modifier.padding(start = 66.dp)
                                     )
-                                    val latestCardsOutstanding = creditCardReport.periods.lastOrNull()?.outstanding
-                                    ReportListItemRow(
-                                        icon = Icons.Filled.CreditCard,
-                                        iconTint = LedgerAmber,
-                                        title = "Credit Cards",
-                                        subtitle = "Spending, payments & outstanding per card",
-                                        previewValue = if (creditCardReport.cards.isNotEmpty() && latestCardsOutstanding != null) {
-                                            LedgerFormatters.formatWholeAmount(latestCardsOutstanding, symbol)
-                                        } else null,
-                                        previewColor = if ((latestCardsOutstanding ?: 0.0).roundToLong() > 0L) LedgerCoral else LedgerGreen,
-                                        onClick = { openedReport = AvailableReport.CREDIT_CARDS },
-                                        modifier = Modifier.testTag("reports_list_item_credit_cards")
-                                    )
-                                    HorizontalDivider(
-                                        color = LedgerDivider,
-                                        modifier = Modifier.padding(start = 66.dp)
-                                    )
-                                    val budgetRatio = budgetPreview?.overallRatio ?: 0f
-                                    val budgetOver = budgetPreview?.isOverBudget ?: false
-                                    val budgetTotal = budgetPreview?.totalBudgeted ?: 0.0
-                                    val budgetPct = budgetPreview?.overallPercentInt ?: 0
-                                    ReportListItemRow(
-                                        icon = Icons.Filled.AccountBalanceWallet,
-                                        iconTint = if (budgetTotal > 0.0) {
-                                            budgetStatusColor(budgetRatio, budgetOver)
-                                        } else LedgerGreen,
-                                        title = "Monthly Budget",
-                                        subtitle = "Category spending limits & progress bars",
-                                        previewValue = if (budgetTotal > 0.0) {
-                                            "$budgetPct% used"
-                                        } else "Set limits",
-                                        previewColor = if (budgetTotal > 0.0) {
-                                            budgetStatusColor(budgetRatio, budgetOver)
-                                        } else LedgerTextSecondary,
-                                        onClick = { openedReport = AvailableReport.MONTHLY_BUDGET },
-                                        modifier = Modifier.testTag("reports_list_item_monthly_budget")
-                                    )
-                                    HorizontalDivider(
-                                        color = LedgerDivider,
-                                        modifier = Modifier.padding(start = 66.dp)
-                                    )
                                     ReportListItemRow(
                                         icon = Icons.AutoMirrored.Filled.TrendingUp,
                                         iconTint = LedgerBlue,
@@ -667,6 +619,63 @@ fun ReportsScreen(
                                     onSelectIndex = { idx -> selectedIndex = idx },
                                     modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp)
                                 )
+                            }
+
+                            // Main group -> Sub group -> Ledger breakdown of current balances
+                            item(key = "net_worth_hierarchy", contentType = "hierarchy_card") {
+                                val coralColor = LedgerCoral
+                                val blueColor = LedgerBlue
+                                val roots = remember(bundle.accountHierarchy, coralColor, blueColor) {
+                                    bundle.accountHierarchy.mapNotNull { entry ->
+                                        val subs = entry.subGroups.filter { it.accounts.isNotEmpty() }
+                                        if (subs.isEmpty()) return@mapNotNull null
+                                        val isLiab = entry.mainGroup.accountNature() == com.example.data.AccountNature.LIABILITY
+                                        val natureColor = if (isLiab) coralColor else blueColor
+                                        fun colorFor(v: Double) = if (v.roundToLong() < 0L) coralColor else natureColor
+                                        val total = subs.sumOf { it.subtotal }
+                                        com.example.ui.components.HierarchyNode(
+                                            id = "mg_${entry.mainGroup.id}",
+                                            name = entry.mainGroup.name,
+                                            amount = total,
+                                            amountColor = colorFor(total),
+                                            accent = natureColor,
+                                            subtitle = "${subs.size} sub ${if (subs.size == 1) "group" else "groups"}",
+                                            children = subs.map { sec ->
+                                                com.example.ui.components.HierarchyNode(
+                                                    id = "sg_${sec.group.id}",
+                                                    name = sec.group.name,
+                                                    amount = sec.subtotal,
+                                                    amountColor = colorFor(sec.subtotal),
+                                                    accent = natureColor,
+                                                    subtitle = "${sec.accounts.size} ${if (sec.accounts.size == 1) "ledger" else "ledgers"}",
+                                                    children = sec.accounts.map { awb ->
+                                                        com.example.ui.components.HierarchyNode(
+                                                            id = "acc_${awb.account.id}",
+                                                            name = awb.account.name,
+                                                            amount = awb.balance,
+                                                            amountColor = colorFor(awb.balance),
+                                                            accent = natureColor
+                                                        )
+                                                    }
+                                                )
+                                            }
+                                        )
+                                    }
+                                }
+                                if (roots.isNotEmpty()) {
+                                    com.example.ui.components.HierarchyBreakdownCard(
+                                        title = "Current balances by group",
+                                        roots = roots,
+                                        symbol = symbol,
+                                        onLedgerClick = { node ->
+                                            if (node.id.startsWith("acc_")) {
+                                                bundle.accounts.firstOrNull { it.id == node.id.removePrefix("acc_") }
+                                                    ?.let(onSelectAccount)
+                                            }
+                                        },
+                                        modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp)
+                                    )
+                                }
                             }
                         }
                     }
