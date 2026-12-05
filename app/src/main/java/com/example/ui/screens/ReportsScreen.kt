@@ -623,13 +623,15 @@ fun ReportsScreen(
 
                             // Main group -> Sub group -> Ledger breakdown of current balances
                             item(key = "net_worth_hierarchy", contentType = "hierarchy_card") {
-                                val roots = remember(bundle.accountHierarchy) {
+                                val coralColor = LedgerCoral
+                                val blueColor = LedgerBlue
+                                val roots = remember(bundle.accountHierarchy, coralColor, blueColor) {
                                     bundle.accountHierarchy.mapNotNull { entry ->
                                         val subs = entry.subGroups.filter { it.accounts.isNotEmpty() }
                                         if (subs.isEmpty()) return@mapNotNull null
                                         val isLiab = entry.mainGroup.accountNature() == com.example.data.AccountNature.LIABILITY
-                                        val natureColor = if (isLiab) LedgerCoral else LedgerBlue
-                                        fun colorFor(v: Double) = if (v.roundToLong() < 0L) LedgerCoral else natureColor
+                                        val natureColor = if (isLiab) coralColor else blueColor
+                                        fun colorFor(v: Double) = if (v.roundToLong() < 0L) coralColor else natureColor
                                         val total = subs.sumOf { it.subtotal }
                                         com.example.ui.components.HierarchyNode(
                                             id = "mg_${entry.mainGroup.id}",
