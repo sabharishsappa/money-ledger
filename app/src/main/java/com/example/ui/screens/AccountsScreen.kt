@@ -61,6 +61,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.components.LedgerHaptics
 import com.example.ui.components.rememberRollingAmount
 import com.example.util.LedgerViewPrefs
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import com.example.ui.theme.pressScale
@@ -554,6 +556,7 @@ fun AccountsScreen(
                         natureSections.forEach { natureSection ->
                             val isNatureExpanded = natureSection.id !in collapsedMainGroupIds
                             val accentColor = if (natureSection.nature == AccountNature.ASSET) assetAccentBlue else liabAccentCoral
+                            val guideColor = accentColor.copy(alpha = 0.28f)
                             val toggleNature = {
                                 collapsedMainGroupIds = if (isNatureExpanded) {
                                     collapsedMainGroupIds + natureSection.id
@@ -694,7 +697,12 @@ fun AccountsScreen(
                                                         .heightIn(min = 48.dp)
                                                         .background(LedgerSurface)
                                                         .clickable(onClick = toggleGroup)
-                                                        .padding(start = 12.dp, end = 14.dp, top = 10.dp, bottom = 10.dp)
+                                                        .drawBehind {
+                                                            // Tree guide continuing from the main group
+                                                            val x = 22.dp.toPx()
+                                                            drawLine(guideColor, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1.dp.toPx())
+                                                        }
+                                                        .padding(start = 30.dp, end = 14.dp, top = 9.dp, bottom = 9.dp)
                                                         .testTag("account_group_header_${section.group.id}"),
                                                     horizontalArrangement = Arrangement.SpaceBetween,
                                                     verticalAlignment = Alignment.CenterVertically
@@ -703,33 +711,24 @@ fun AccountsScreen(
                                                         verticalAlignment = Alignment.CenterVertically,
                                                         modifier = Modifier.weight(1f).padding(end = 10.dp)
                                                     ) {
-                                                        Surface(
-                                                            onClick = toggleGroup,
-                                                            shape = RoundedCornerShape(9.dp),
-                                                            color = if (isGroupExpanded) LedgerSurfaceHighlight else LedgerSurfaceElevated,
-                                                            border = BorderStroke(0.5.dp, LedgerBorder.copy(alpha = 0.65f)),
+                                                        Icon(
+                                                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                                            contentDescription = if (isGroupExpanded) {
+                                                                "Collapse ${section.group.name}"
+                                                            } else {
+                                                                "Expand ${section.group.name}"
+                                                            },
+                                                            tint = if (isGroupExpanded) accentColor else LedgerTextSecondary,
                                                             modifier = Modifier
-                                                                .size(28.dp)
+                                                                .size(18.dp)
+                                                                .rotate(groupChevronRot)
                                                                 .testTag("account_group_expand_${section.group.id}")
-                                                        ) {
-                                                            Box(contentAlignment = Alignment.Center) {
-                                                                Icon(
-                                                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                                                    contentDescription = if (isGroupExpanded) {
-                                                                        "Collapse ${section.group.name}"
-                                                                    } else {
-                                                                        "Expand ${section.group.name}"
-                                                                    },
-                                                                    tint = if (isGroupExpanded) LedgerTextPrimary else LedgerTextSecondary,
-                                                                    modifier = Modifier.size(18.dp).rotate(groupChevronRot)
-                                                                )
-                                                            }
-                                                        }
-                                                        Spacer(modifier = Modifier.width(10.dp))
+                                                        )
+                                                        Spacer(modifier = Modifier.width(8.dp))
                                                         Column {
                                                             Text(
                                                                 text = section.group.name,
-                                                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                                                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                                                                 color = LedgerTextPrimary,
                                                                 maxLines = 1,
                                                                 overflow = TextOverflow.Ellipsis
@@ -743,7 +742,7 @@ fun AccountsScreen(
                                                     }
                                                     Text(
                                                         text = LedgerFormatters.formatSignedWhole(section.subtotal, symbol),
-                                                        style = TabularAmountStyle.copy(fontSize = 14.sp, fontWeight = FontWeight.Normal),
+                                                        style = TabularAmountStyle.copy(fontSize = 13.5.sp, fontWeight = FontWeight.Medium),
                                                         color = if (section.subtotal.roundToLong() < 0L) LedgerCoral else LedgerBlue,
                                                         maxLines = 1,
                                                         softWrap = false
@@ -792,7 +791,15 @@ fun AccountsScreen(
                                                             .heightIn(min = 48.dp)
                                                             .background(LedgerBackground)
                                                             .clickable { onSelectAccount(item.account) }
-                                                            .padding(start = 38.dp, end = 14.dp, top = 10.dp, bottom = 10.dp)
+                                                            .drawBehind {
+                                                                val stroke = 1.dp.toPx()
+                                                                val x1 = 22.dp.toPx()
+                                                                val x2 = 39.dp.toPx()
+                                                                drawLine(guideColor, Offset(x1, 0f), Offset(x1, size.height), strokeWidth = stroke)
+                                                                drawLine(guideColor, Offset(x2, 0f), Offset(x2, size.height), strokeWidth = stroke)
+                                                                drawLine(guideColor, Offset(x2, size.height / 2f), Offset(x2 + 9.dp.toPx(), size.height / 2f), strokeWidth = stroke)
+                                                            }
+                                                            .padding(start = 54.dp, end = 14.dp, top = 9.dp, bottom = 9.dp)
                                                             .testTag("account_row_${item.account.id}"),
                                                         horizontalArrangement = Arrangement.SpaceBetween,
                                                         verticalAlignment = Alignment.CenterVertically
@@ -801,17 +808,10 @@ fun AccountsScreen(
                                                             verticalAlignment = Alignment.CenterVertically,
                                                             modifier = Modifier.weight(1f).padding(end = 10.dp)
                                                         ) {
-                                                            Box(
-                                                                modifier = Modifier
-                                                                    .width(2.dp)
-                                                                    .height(16.dp)
-                                                                    .background(LedgerDivider)
-                                                            )
-                                                            Spacer(modifier = Modifier.width(10.dp))
                                                             Column {
                                                                 Text(
                                                                     text = item.account.name,
-                                                                    style = MaterialTheme.typography.bodyMedium,
+                                                                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp),
                                                                     color = LedgerTextSecondary,
                                                                     maxLines = 1,
                                                                     overflow = TextOverflow.Ellipsis
@@ -829,14 +829,18 @@ fun AccountsScreen(
                                                         }
                                                         Text(
                                                             text = LedgerFormatters.formatSignedWhole(item.balance, symbol),
-                                                            style = TabularAmountStyle.copy(fontSize = 13.5.sp),
+                                                            style = TabularAmountStyle.copy(fontSize = 13.sp),
                                                             color = if (item.balance.roundToLong() < 0L) LedgerCoral else LedgerBlue,
                                                             maxLines = 1,
                                                             softWrap = false
                                                         )
                                                     }
                                                 }
-                                                HorizontalDivider(color = LedgerDivider.copy(alpha = 0.55f), thickness = 0.5.dp)
+                                                HorizontalDivider(
+                                                    color = LedgerDivider.copy(alpha = 0.45f),
+                                                    thickness = 0.5.dp,
+                                                    modifier = Modifier.padding(start = if (showTagSplitColumns) 0.dp else 54.dp)
+                                                )
                                             }
                                         }
                                     }
@@ -1046,8 +1050,8 @@ private fun TagSplitDataRow(
     }
     val startPad = when (rowTier) {
         AccountRowTier.NATURE_HEADER -> 8.dp
-        AccountRowTier.ACCOUNT_GROUP -> 10.dp
-        AccountRowTier.LEDGER_ITEM -> 22.dp
+        AccountRowTier.ACCOUNT_GROUP -> 18.dp
+        AccountRowTier.LEDGER_ITEM -> 36.dp
         AccountRowTier.GRAND_TOTAL -> 12.dp
     }
     val isBoldAmounts = rowTier == AccountRowTier.NATURE_HEADER || rowTier == AccountRowTier.GRAND_TOTAL
@@ -1090,32 +1094,21 @@ private fun TagSplitDataRow(
                     Spacer(modifier = Modifier.width(4.dp))
                 }
                 AccountRowTier.ACCOUNT_GROUP -> {
-                    Surface(
-                        onClick = { onClick?.invoke() },
-                        shape = RoundedCornerShape(7.dp),
-                        color = if (isExpanded) LedgerSurfaceHighlight else LedgerSurfaceElevated,
-                        border = BorderStroke(0.5.dp, LedgerBorder.copy(alpha = 0.65f)),
-                        modifier = Modifier.size(22.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                contentDescription = if (isExpanded) "Collapse $label" else "Expand $label",
-                                tint = if (isExpanded) LedgerTextPrimary else LedgerTextSecondary,
-                                modifier = Modifier.size(15.dp).rotate(chevronRot)
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = if (isExpanded) "Collapse $label" else "Expand $label",
+                        tint = if (isExpanded) LedgerTextPrimary else LedgerTextSecondary,
+                        modifier = Modifier.size(16.dp).rotate(chevronRot)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
                 }
                 AccountRowTier.LEDGER_ITEM -> {
                     Box(
                         modifier = Modifier
-                            .width(2.dp)
-                            .height(15.dp)
-                            .background(LedgerDivider)
+                            .size(5.dp)
+                            .background(LedgerTextMuted.copy(alpha = 0.6f), RoundedCornerShape(3.dp))
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(7.dp))
                 }
                 AccountRowTier.GRAND_TOTAL -> Unit
             }
@@ -1126,8 +1119,8 @@ private fun TagSplitDataRow(
                     style = when (rowTier) {
                         AccountRowTier.GRAND_TOTAL -> MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
                         AccountRowTier.NATURE_HEADER -> MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium)
-                        AccountRowTier.ACCOUNT_GROUP -> MaterialTheme.typography.bodyMedium
-                        AccountRowTier.LEDGER_ITEM -> MaterialTheme.typography.bodySmall
+                        AccountRowTier.ACCOUNT_GROUP -> MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium)
+                        AccountRowTier.LEDGER_ITEM -> MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp)
                     },
                     color = when (rowTier) {
                         AccountRowTier.LEDGER_ITEM -> LedgerTextSecondary
