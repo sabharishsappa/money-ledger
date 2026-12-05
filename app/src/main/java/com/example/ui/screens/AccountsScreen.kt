@@ -1980,7 +1980,7 @@ fun AccountDetailScreen(
                 showEditDialog = false
                 viewModel.saveLedgerEdit(bundle, LedgerEditSource.AccountLedger(account), request) { ok ->
                     // A ledger moved to Expenses / Income is no longer an account: leave its statement.
-                    if (ok && !request.category.isAccount) onBack()
+                    if (ok && request.master != com.example.viewmodel.LedgerMaster.ACCOUNTS && request.applyToExisting) onBack()
                 }
             },
             onDelete = {
