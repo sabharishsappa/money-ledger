@@ -574,7 +574,7 @@ fun TransactionGroupingHeaderRow(
                 ) {
                     if (hasIncome) {
                         Text(
-                            text = "+${LedgerFormatters.formatWholeAmount(node.totalIncome, symbol)}",
+                            text = LedgerFormatters.formatWholeAmount(node.totalIncome, symbol),
                             style = TabularAmountStyle.copy(fontSize = amountSize, fontWeight = FontWeight.Medium),
                             color = LedgerBlue,
                             maxLines = 1,
@@ -583,7 +583,7 @@ fun TransactionGroupingHeaderRow(
                     }
                     if (hasExpense) {
                         Text(
-                            text = "-${LedgerFormatters.formatWholeAmount(node.totalExpense, symbol)}",
+                            text = LedgerFormatters.formatWholeAmount(node.totalExpense, symbol),
                             style = TabularAmountStyle.copy(fontSize = amountSize, fontWeight = FontWeight.Medium),
                             color = LedgerCoral,
                             maxLines = 1,

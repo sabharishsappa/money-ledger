@@ -14,6 +14,20 @@ enum class TxRowDensity(val label: String, val subtitle: String) {
     COMPACT("Compact", "Fit more entries on screen")
 }
 
+/** Fields that can be shown on each row of an account statement (Accounts → a ledger). */
+enum class StatementField(val label: String, val description: String) {
+    TYPE("Type", "Income, Expense or Transfer"),
+    DETAILS("Category / route", "Category, or where a transfer went"),
+    NOTE_2("Note 2", "Secondary note"),
+    TAG("Tag", "Tag on this account's side"),
+    AMOUNT("Value", "Amount of each entry"),
+    BALANCE("Running balance", "Cumulative balance after each entry");
+
+    companion object {
+        val DEFAULT: Set<StatementField> = entries.toSet()
+    }
+}
+
 @Immutable
 data class LedgerViewPreferences(
     /** Accounts tab: show the per-tag split columns (Tag-wise view). */
@@ -21,7 +35,9 @@ data class LedgerViewPreferences(
     /** Transactions tab: which fields each row shows. */
     val mainTxFields: Set<MainTransactionField> = MainTransactionField.DEFAULT,
     /** Transactions tab: row density. */
-    val txRowDensity: TxRowDensity = TxRowDensity.COMFORTABLE
+    val txRowDensity: TxRowDensity = TxRowDensity.COMFORTABLE,
+    /** Account statement: which fields each row shows. */
+    val statementFields: Set<StatementField> = StatementField.DEFAULT
 )
 
 /**
@@ -33,6 +49,7 @@ object LedgerViewPrefs {
     private const val KEY_TAG_WISE = "accounts_tag_wise_view"
     private const val KEY_TX_FIELDS = "main_tx_fields"
     private const val KEY_TX_DENSITY = "tx_row_density"
+    private const val KEY_STATEMENT_FIELDS = "statement_fields"
 
     private val _state = MutableStateFlow(LedgerViewPreferences())
     val state: StateFlow<LedgerViewPreferences> = _state.asStateFlow()
@@ -52,10 +69,15 @@ object LedgerViewPrefs {
             val density = runCatching {
                 TxRowDensity.valueOf(p.getString(KEY_TX_DENSITY, null) ?: TxRowDensity.COMFORTABLE.name)
             }.getOrDefault(TxRowDensity.COMFORTABLE)
+            val statementFields = p.getStringSet(KEY_STATEMENT_FIELDS, null)
+                ?.mapNotNull { name -> StatementField.entries.firstOrNull { it.name == name } }
+                ?.toSet()
+                ?.takeIf { it.isNotEmpty() }
             _state.value = LedgerViewPreferences(
                 accountsTagWiseView = p.getBoolean(KEY_TAG_WISE, true),
                 mainTxFields = storedFields ?: MainTransactionField.DEFAULT,
-                txRowDensity = density
+                txRowDensity = density,
+                statementFields = statementFields ?: StatementField.DEFAULT
             )
             prefs = p
         }
@@ -78,5 +100,12 @@ object LedgerViewPrefs {
         if (_state.value.txRowDensity == density) return
         _state.value = _state.value.copy(txRowDensity = density)
         prefs?.edit()?.putString(KEY_TX_DENSITY, density.name)?.apply()
+    }
+
+    fun setStatementFields(fields: Set<StatementField>) {
+        val safe = fields.ifEmpty { StatementField.DEFAULT }
+        if (_state.value.statementFields == safe) return
+        _state.value = _state.value.copy(statementFields = safe)
+        prefs?.edit()?.putStringSet(KEY_STATEMENT_FIELDS, safe.map { it.name }.toSet())?.apply()
     }
 }

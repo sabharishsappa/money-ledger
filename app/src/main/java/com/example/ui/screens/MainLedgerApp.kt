@@ -161,7 +161,10 @@ private sealed interface ActiveOverlay {
         val prefillType: TransactionType? = null,
         val prefillCategoryId: String? = null,
         val prefillSubcategory: String? = null,
-        val prefillRepeatFrequency: String? = null
+        val prefillRepeatFrequency: String? = null,
+        val prefillAccountId: String? = null,
+        /** Where Back / Save returns to (e.g. the account statement it was opened from). */
+        val returnTo: ActiveOverlay = ActiveOverlay.None
     ) : ActiveOverlay
     data class AccountDetail(val accountId: String) : ActiveOverlay
     data class Configuration(val route: ConfigRoute) : ActiveOverlay
@@ -533,11 +536,12 @@ private fun LocalLedgerShell(
                         prefillCategoryId = currentOverlay.prefillCategoryId,
                         prefillSubcategory = currentOverlay.prefillSubcategory,
                         prefillRepeatFrequency = currentOverlay.prefillRepeatFrequency,
-                        onBack = { overlay = ActiveOverlay.None },
+                        prefillAccountId = currentOverlay.prefillAccountId,
+                        onBack = { overlay = currentOverlay.returnTo },
                         onSave = { existingId, tx, keepOpen ->
                             viewModel.saveTransaction(existingId, tx) { ok ->
                                 if (ok && !keepOpen) {
-                                    overlay = ActiveOverlay.None
+                                    overlay = currentOverlay.returnTo
                                 }
                             }
                         },
@@ -545,16 +549,17 @@ private fun LocalLedgerShell(
                             overlay = ActiveOverlay.AddEditTx(
                                 existing = null,
                                 draftTransaction = copiedTx,
-                                draftNonce = System.nanoTime()
+                                draftNonce = System.nanoTime(),
+                                returnTo = currentOverlay.returnTo
                             )
                         },
                         onDelete = { id ->
                             if (id.isNotBlank()) {
                                 viewModel.deleteTransaction(id) { ok ->
-                                    if (ok) overlay = ActiveOverlay.None
+                                    if (ok) overlay = currentOverlay.returnTo
                                 }
                             } else {
-                                overlay = ActiveOverlay.None
+                                overlay = currentOverlay.returnTo
                             }
                         },
                         onManageAccounts = {
@@ -579,7 +584,14 @@ private fun LocalLedgerShell(
                         viewModel = viewModel,
                         onBack = { overlay = ActiveOverlay.None },
                         onEditTransaction = { tx ->
-                            overlay = ActiveOverlay.AddEditTx(tx)
+                            overlay = ActiveOverlay.AddEditTx(tx, returnTo = currentOverlay)
+                        },
+                        onAddTransaction = {
+                            overlay = ActiveOverlay.AddEditTx(
+                                existing = null,
+                                prefillAccountId = currentOverlay.accountId,
+                                returnTo = currentOverlay
+                            )
                         }
                     )
                 }

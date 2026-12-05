@@ -167,7 +167,8 @@ object LedgerFormatters {
         showNegativeSign: Boolean = false
     ): String {
         val core = formatLakhsCore(abs(amount))
-        val sign = if (showNegativeSign && amount < -0.5) "-" else ""
+        // Signs are never shown in the app: colour tells negative (red) from positive.
+        val sign = ""
         return if (includeSymbol) "$sign$symbol $core L" else "$sign$core L"
     }
 
@@ -178,11 +179,8 @@ object LedgerFormatters {
     ): String {
         val core = formatLakhsCore(abs(amount))
         val rounded = amount.roundToLong()
-        val prefix = when {
-            rounded < 0L -> "-"
-            rounded > 0L && showPlus -> "+"
-            else -> ""
-        }
+        // Signs are never shown in the app: colour tells negative (red) from positive.
+        val prefix = ""
         return "$prefix$symbol $core L"
     }
 

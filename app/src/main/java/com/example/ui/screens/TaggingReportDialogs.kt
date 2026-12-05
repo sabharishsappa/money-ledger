@@ -160,11 +160,8 @@ internal fun formatDateChipLabel(
 internal fun formatSignedLedgerAmount(value: Double, symbol: String, showPlus: Boolean): String {
     val rounded = value.roundToLong()
     val base = LedgerFormatters.formatWholeAmount(abs(value), symbol)
-    return when {
-        rounded < 0L -> "-$base"
-        rounded > 0L && showPlus -> "+$base"
-        else -> base
-    }
+    // Direction is shown by colour (red = negative, blue/green = positive), never by a +/- sign.
+    return base
 }
 
 @Composable

@@ -154,6 +154,12 @@ fun TransactionsScreen(
     val viewPrefs by LedgerViewPrefs.state.collectAsStateWithLifecycle()
     val haptics = LocalHapticFeedback.current
 
+    // Back closes the search and clears what was typed, so the full list comes back.
+    androidx.activity.compose.BackHandler(enabled = showSearchBar || filter.searchQuery.isNotEmpty()) {
+        showSearchBar = false
+        viewModel.setSearchQuery("")
+    }
+
     val activePreset = remember(filter.txDateRangePresetKey) {
         TagReportDatePreset.entries.firstOrNull { it.name == filter.txDateRangePresetKey }
             ?: TagReportDatePreset.CUSTOM
@@ -1098,7 +1104,7 @@ private fun DayGroupHeader(
                 ) {
                     if (hasIncome) {
                         Text(
-                            text = "+${LedgerFormatters.formatWholeAmount(group.dayIncome, symbol)}",
+                            text = LedgerFormatters.formatWholeAmount(group.dayIncome, symbol),
                             style = TabularAmountStyle.copy(fontSize = 11.5.sp, fontWeight = FontWeight.Medium),
                             color = LedgerBlue,
                             maxLines = 1,
@@ -1107,7 +1113,7 @@ private fun DayGroupHeader(
                     }
                     if (hasExpense) {
                         Text(
-                            text = "-${LedgerFormatters.formatWholeAmount(group.dayExpense, symbol)}",
+                            text = LedgerFormatters.formatWholeAmount(group.dayExpense, symbol),
                             style = TabularAmountStyle.copy(fontSize = 11.5.sp, fontWeight = FontWeight.Medium),
                             color = LedgerCoral,
                             maxLines = 1,
@@ -1226,8 +1232,8 @@ fun TransactionRowItem(
         TransactionType.TRANSFER -> LedgerTextPrimary
     }
     val formattedAmount = when (txType) {
-        TransactionType.INCOME -> "+${LedgerFormatters.formatWholeAmount(tx.amount, symbol)}"
-        TransactionType.EXPENSE -> "-${LedgerFormatters.formatWholeAmount(tx.amount, symbol)}"
+        TransactionType.INCOME -> LedgerFormatters.formatWholeAmount(tx.amount, symbol)
+        TransactionType.EXPENSE -> LedgerFormatters.formatWholeAmount(tx.amount, symbol)
         TransactionType.TRANSFER -> LedgerFormatters.formatWholeAmount(tx.amount, symbol)
     }
 

@@ -172,6 +172,7 @@ fun AddEditTransactionScreen(
     prefillCategoryId: String? = null,
     prefillSubcategory: String? = null,
     prefillRepeatFrequency: String? = null,
+    prefillAccountId: String? = null,
     onBack: () -> Unit,
     onSave: (existingId: String?, tx: LedgerTransaction, keepOpen: Boolean) -> Unit,
     onCopy: ((LedgerTransaction) -> Unit)? = null,
@@ -192,7 +193,7 @@ fun AddEditTransactionScreen(
         mutableStateOf(seedTx?.epochDay ?: LedgerFormatters.todayEpochDay())
     }
     var accountId by remember(existing, draft, draftKey) {
-        mutableStateOf(seedTx?.accountId.orEmpty())
+        mutableStateOf(seedTx?.accountId ?: prefillAccountId.orEmpty())
     }
     var toAccountId by remember(existing, draft, draftKey) {
         mutableStateOf(seedTx?.toAccountId.orEmpty())
@@ -206,7 +207,7 @@ fun AddEditTransactionScreen(
 
     // Type-ahead input queries synced with selected account / category
     var accountQuery by remember(existing, draft, draftKey) {
-        val initialAccId = seedTx?.accountId.orEmpty()
+        val initialAccId = seedTx?.accountId ?: prefillAccountId.orEmpty()
         mutableStateOf(if (initialAccId.isNotBlank()) bundle.accountName(initialAccId) else "")
     }
     var toAccountQuery by remember(existing, draft, draftKey) {
