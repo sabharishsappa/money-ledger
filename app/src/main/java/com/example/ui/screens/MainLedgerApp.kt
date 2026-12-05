@@ -3,6 +3,8 @@ package com.example.ui.screens
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.platform.LocalHapticFeedback
 import com.example.ui.components.LedgerHaptics
+import com.example.util.LedgerWorkbookUtil
+import kotlinx.coroutines.flow.first
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -415,6 +417,58 @@ private fun LocalLedgerShell(
         }
     }
 
+    // ----- Mass export / import (one Excel file with Transactions, Ledgers, Income & Expense sheets) -----
+    var pendingMassExportBundle by remember { mutableStateOf<LedgerDataBundle?>(null) }
+    var massImportPlan by remember { mutableStateOf<MassImportPlan?>(null) }
+    var isMassImporting by remember { mutableStateOf(false) }
+
+    val massExportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument(LedgerExcelExporter.XLSX_MIME_TYPE)
+    ) { uri ->
+        val targetBundle = pendingMassExportBundle
+        pendingMassExportBundle = null
+        if (uri != null && targetBundle != null) {
+            scope.launch {
+                val ok = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openOutputStream(uri)?.use { out ->
+                            LedgerWorkbookUtil.writeWorkbook(targetBundle, out)
+                        } ?: error("Unable to open output stream")
+                    }.isSuccess
+                }
+                snackbarHostState.showSnackbar(
+                    if (ok) "Full export saved (Transactions, Ledgers, Income & Expense)" else "Failed to save the export file"
+                )
+            }
+        }
+    }
+
+    val massImportOpenLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        val currentBundle = (viewModel.uiState.value as? UiState.Success)?.data
+        if (uri != null && currentBundle != null) {
+            scope.launch {
+                val displayName = resolveDocumentDisplayName(context, uri)
+                val result = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                            ?: error("Unable to read the selected file.")
+                        val split = LedgerWorkbookUtil.splitWorkbook(bytes)
+                        if (split.isEmpty) {
+                            error("No Transactions, Ledgers or Income & Expense sheet found in this file.")
+                        }
+                        buildMassImportPlan(displayName, split, currentBundle)
+                    }
+                }
+                result.onSuccess { plan -> massImportPlan = plan }
+                    .onFailure { err ->
+                        snackbarHostState.showSnackbar(err.localizedMessage ?: "Could not read the selected file")
+                    }
+            }
+        }
+    }
+
     LaunchedEffect(Unit) {
         viewModel.toastMessage.collect { msg ->
             snackbarHostState.currentSnackbarData?.dismiss()
@@ -718,6 +772,13 @@ private fun LocalLedgerShell(
                                         onMassUploadLedgers = { ledgerUploadDialogBundle = bundle },
                                         onUploadIncomeExpense = { incomeExpenseUploadDialogBundle = bundle },
                                         onCreateCategoryLedger = { createCategoryLedgerDialogState = CategoryType.EXPENSE to null },
+                                        onMassExport = {
+                                            pendingMassExportBundle = bundle
+                                            massExportLauncher.launch(LedgerWorkbookUtil.defaultFileName())
+                                        },
+                                        onMassImport = {
+                                            massImportOpenLauncher.launch(arrayOf("*/*"))
+                                        },
                                         modifier = Modifier.padding(innerPadding)
                                     )
                                 }
@@ -749,6 +810,13 @@ private fun LocalLedgerShell(
                                     onMassUploadLedgers = { ledgerUploadDialogBundle = bundle },
                                     onUploadIncomeExpense = { incomeExpenseUploadDialogBundle = bundle },
                                     onCreateCategoryLedger = { createCategoryLedgerDialogState = CategoryType.EXPENSE to null },
+                                    onMassExport = {
+                                        pendingMassExportBundle = bundle
+                                        massExportLauncher.launch(LedgerWorkbookUtil.defaultFileName())
+                                    },
+                                    onMassImport = {
+                                        massImportOpenLauncher.launch(arrayOf("*/*"))
+                                    },
                                     modifier = Modifier.padding(innerPadding)
                                 )
                             }
@@ -1520,6 +1588,58 @@ private fun LocalLedgerShell(
                 )
             }
 
+            massImportPlan?.let { plan ->
+                AlertDialog(
+                    onDismissRequest = { if (!isMassImporting) massImportPlan = null },
+                    containerColor = LedgerSurface,
+                    title = { Text("Mass Import", color = LedgerTextPrimary) },
+                    text = {
+                        Column {
+                            Text(plan.fileName, style = MaterialTheme.typography.labelSmall, color = LedgerTextMuted)
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text("Ledgers sheet: ${plan.ledgerCount} new ledgers", color = LedgerTextPrimary)
+                            Text("Income & Expense sheet: ${plan.incomeExpenseCount} new categories / ledgers", color = LedgerTextPrimary)
+                            Text("Transactions sheet: ${plan.transactionCount} entries", color = LedgerTextPrimary)
+                            if (plan.duplicateCount > 0) {
+                                Text(
+                                    "${plan.duplicateCount} entries already in the app will be skipped.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = LedgerTextSecondary
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                "Ledgers and categories are added first, then transactions. Existing items are kept.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = LedgerTextMuted
+                            )
+                        }
+                    },
+                    confirmButton = {
+                        Button(
+                            enabled = !isMassImporting,
+                            onClick = {
+                                isMassImporting = true
+                                scope.launch {
+                                    val message = runMassImport(viewModel, plan)
+                                    isMassImporting = false
+                                    massImportPlan = null
+                                    snackbarHostState.showSnackbar(message)
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = LedgerGreen)
+                        ) {
+                            Text(if (isMassImporting) "Importing…" else "Import", color = Color.White)
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(enabled = !isMassImporting, onClick = { massImportPlan = null }) {
+                            Text("Cancel", color = LedgerTextSecondary)
+                        }
+                    }
+                )
+            }
+
             createCategoryLedgerDialogState?.let { (initialType, initialCatId) ->
                 CreateCategoryLedgerDialog(
                     bundle = bundle,
@@ -1562,6 +1682,8 @@ private fun MainTabContent(
     onMassUploadLedgers: () -> Unit,
     onUploadIncomeExpense: () -> Unit,
     onCreateCategoryLedger: () -> Unit,
+    onMassExport: () -> Unit = {},
+    onMassImport: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     // Keeps each tab's scroll position and expanded groups when switching between tabs.
@@ -1616,6 +1738,8 @@ private fun MainTabContent(
                 onMassUploadLedgers = onMassUploadLedgers,
                 onUploadIncomeExpense = onUploadIncomeExpense,
                 onOpenBudgets = { onOpenConfig(ConfigRoute.BUDGET_SETTING) },
+                onMassExport = onMassExport,
+                onMassImport = onMassImport,
                 modifier = Modifier.fillMaxSize()
             )
         }
@@ -1723,4 +1847,127 @@ private fun tabIcon(tab: MainTab, selected: Boolean) = when (tab) {
     MainTab.ACCOUNTS -> if (selected) Icons.Filled.AccountBalanceWallet else Icons.Outlined.AccountBalanceWallet
     MainTab.REPORTS -> if (selected) Icons.Filled.Assessment else Icons.Outlined.Assessment
     MainTab.MORE -> if (selected) Icons.Filled.MoreHoriz else Icons.Outlined.MoreHoriz
+}
+
+
+private data class MassImportPlan(
+    val fileName: String,
+    val split: LedgerWorkbookUtil.SplitWorkbook,
+    val ledgerCount: Int,
+    val incomeExpenseCount: Int,
+    val transactionCount: Int,
+    val duplicateCount: Int
+)
+
+private fun dedupeTransactions(preview: LedgerImportPreview, bundle: LedgerDataBundle): Pair<LedgerImportPreview, Int> {
+    val byDay = bundle.transactions.groupBy { it.epochDay }
+    val kept = preview.transactions.filterNot { t ->
+        LedgerWorkbookUtil.isLikelyDuplicate(
+            type = t.type,
+            epochDay = t.epochDay,
+            amount = t.amount,
+            accountId = t.existingAccountId,
+            toAccountId = t.existingToAccountId,
+            note = t.note,
+            existing = byDay
+        )
+    }
+    return preview.copy(transactions = kept) to (preview.transactions.size - kept.size)
+}
+
+private fun buildMassImportPlan(
+    fileName: String,
+    split: LedgerWorkbookUtil.SplitWorkbook,
+    bundle: LedgerDataBundle
+): MassImportPlan {
+    val ledgers = split.ledgers?.let {
+        LedgerMasterExcelUtil.parseStream(java.io.ByteArrayInputStream(it), fileName, bundle).getOrNull()
+    }
+    val incomeExpense = split.incomeExpense?.let {
+        IncomeExpenseExcelUtil.parseStream(java.io.ByteArrayInputStream(it), fileName, bundle).getOrNull()
+    }
+    val tx = split.transactions?.let {
+        LedgerExcelImporter.parseStream(java.io.ByteArrayInputStream(it), fileName, bundle).getOrNull()
+    }
+    val dupCount = tx?.let { dedupeTransactions(it, bundle).second } ?: 0
+    return MassImportPlan(
+        fileName = fileName,
+        split = split,
+        ledgerCount = ledgers?.items?.size ?: 0,
+        incomeExpenseCount = incomeExpense?.totalActionCount ?: 0,
+        transactionCount = tx?.transactions?.size ?: 0,
+        duplicateCount = dupCount
+    )
+}
+
+/** Applies a Mass Import in order (ledgers, categories, transactions), re-reading data between steps. */
+private suspend fun runMassImport(viewModel: LedgerViewModel, plan: MassImportPlan): String {
+    fun latest(): LedgerDataBundle? = (viewModel.uiState.value as? UiState.Success)?.data
+
+    suspend fun settle(previous: LedgerDataBundle) {
+        kotlinx.coroutines.withTimeoutOrNull(5_000) {
+            viewModel.uiState.first { st -> (st as? UiState.Success)?.data?.let { it !== previous } == true }
+        }
+    }
+
+    suspend fun awaitResult(block: ((Boolean) -> Unit) -> Unit): Boolean =
+        kotlinx.coroutines.suspendCancellableCoroutine { cont ->
+            block { ok -> if (cont.isActive) cont.resumeWith(Result.success(ok)) }
+        }
+
+    var ledgersAdded = 0
+    var categoriesAdded = 0
+    var txAdded = 0
+    var txSkipped = 0
+    var failed = false
+
+    // 1. Ledgers
+    plan.split.ledgers?.let { bytes ->
+        val b = latest() ?: return "Data is still loading. Please try again."
+        val preview = withContext(Dispatchers.IO) {
+            LedgerMasterExcelUtil.parseStream(java.io.ByteArrayInputStream(bytes), plan.fileName, b).getOrNull()
+        }
+        if (preview != null && preview.items.isNotEmpty()) {
+            val ok = awaitResult { cb -> viewModel.massUploadLedgers(b, preview, onComplete = cb) }
+            if (ok) {
+                ledgersAdded = preview.items.size
+                settle(b)
+            } else failed = true
+        }
+    }
+
+    // 2. Income & Expense categories / ledgers
+    plan.split.incomeExpense?.let { bytes ->
+        val b = latest() ?: return "Data is still loading. Please try again."
+        val preview = withContext(Dispatchers.IO) {
+            IncomeExpenseExcelUtil.parseStream(java.io.ByteArrayInputStream(bytes), plan.fileName, b).getOrNull()
+        }
+        if (preview != null && preview.totalActionCount > 0) {
+            val ok = awaitResult { cb -> viewModel.uploadIncomeExpenseCategories(b, preview, onComplete = cb) }
+            if (ok) {
+                categoriesAdded = preview.totalActionCount
+                settle(b)
+            } else failed = true
+        }
+    }
+
+    // 3. Transactions (skipping ones already in the app)
+    plan.split.transactions?.let { bytes ->
+        val b = latest() ?: return "Data is still loading. Please try again."
+        val parsed = withContext(Dispatchers.IO) {
+            LedgerExcelImporter.parseStream(java.io.ByteArrayInputStream(bytes), plan.fileName, b).getOrNull()
+        }
+        if (parsed != null) {
+            val (preview, skipped) = dedupeTransactions(parsed, b)
+            txSkipped = skipped
+            if (preview.transactions.isNotEmpty()) {
+                val ok = awaitResult { cb -> viewModel.importExcelTransactions(b, preview, onComplete = cb) }
+                if (ok) txAdded = preview.transactions.size else failed = true
+            }
+        }
+    }
+
+    val summary = "Imported $ledgersAdded ledgers, $categoriesAdded categories/ledgers, $txAdded transactions" +
+        if (txSkipped > 0) " ($txSkipped duplicates skipped)" else ""
+    return if (failed) "Import finished with errors. $summary" else summary
 }
