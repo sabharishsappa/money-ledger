@@ -43,8 +43,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import com.example.data.AccountNature
-import com.example.data.Category
 import com.example.data.CategoryType
 import com.example.ui.theme.LedgerBackground
 import com.example.ui.theme.LedgerBlue
@@ -57,54 +55,42 @@ import com.example.ui.theme.LedgerTextPrimary
 import com.example.ui.theme.LedgerTextSecondary
 import com.example.ui.components.ConfirmDestructiveDialog
 import com.example.util.IndianNumberVisualTransformation
-import com.example.util.LedgerWorkbookUtil.LedgerCategory
 import com.example.viewmodel.LedgerDataBundle
 import com.example.viewmodel.LedgerEditRequest
 import com.example.viewmodel.LedgerEditSource
+import com.example.viewmodel.LedgerMaster
 import java.util.Locale
 import kotlin.math.roundToLong
 
-private fun LedgerDataBundle.mainGroupSuggestions(category: LedgerCategory): List<String> = when (category) {
-    LedgerCategory.ASSETS, LedgerCategory.LIABILITIES -> {
-        val nature = if (category == LedgerCategory.LIABILITIES) AccountNature.LIABILITY else AccountNature.ASSET
-        effectiveMainGroups.filter { !it.archived && it.accountNature() == nature }
+private val INCOME_EXPENSE_MAIN_GROUPS = listOf("Income", "Expenses")
+
+private fun LedgerDataBundle.mainGroupSuggestions(master: LedgerMaster): List<String> = when (master) {
+    LedgerMaster.ACCOUNTS -> effectiveMainGroups.filter { !it.archived }
+        .sortedBy { it.sortOrder }
+        .map { it.name }
+        .distinctBy { it.lowercase(Locale.US) }
+        .ifEmpty { listOf("Assets", "Liabilities") }
+    LedgerMaster.INCOME_EXPENSE -> INCOME_EXPENSE_MAIN_GROUPS
+}
+
+private fun LedgerDataBundle.subGroupSuggestions(master: LedgerMaster, mainGroup: String): List<String> {
+    val main = mainGroup.trim()
+    return when (master) {
+        LedgerMaster.ACCOUNTS -> activeGroups
+            .filter { main.isEmpty() || mainGroupNameFor(it).equals(main, ignoreCase = true) }
             .sortedBy { it.sortOrder }
             .map { it.name }
-            .ifEmpty { listOf(if (nature == AccountNature.LIABILITY) "Liabilities" else "Assets") }
-    }
-    LedgerCategory.EXPENSES, LedgerCategory.INCOME -> {
-        val type = if (category == LedgerCategory.INCOME) CategoryType.INCOME else CategoryType.EXPENSE
-        categories.filter { it.categoryType() == type }
-            .map { it.mainGroupName() }
-            .distinct()
-            .sortedBy { it.lowercase(Locale.US) }
-            .ifEmpty { listOf(Category.DEFAULT_MAIN_GROUP) }
-    }
-}.distinctBy { it.lowercase(Locale.US) }
-
-private fun LedgerDataBundle.subGroupSuggestions(category: LedgerCategory, mainGroup: String): List<String> {
-    val main = mainGroup.trim()
-    return when (category) {
-        LedgerCategory.ASSETS, LedgerCategory.LIABILITIES -> {
-            val nature = if (category == LedgerCategory.LIABILITIES) AccountNature.LIABILITY else AccountNature.ASSET
-            activeGroups.filter { (groupNatureById[it.id] ?: it.nature()) == nature }
-                .filter { main.isEmpty() || mainGroupNameFor(it).equals(main, ignoreCase = true) }
-                .sortedBy { it.sortOrder }
-                .map { it.name }
-        }
-        LedgerCategory.EXPENSES, LedgerCategory.INCOME -> {
-            val type = if (category == LedgerCategory.INCOME) CategoryType.INCOME else CategoryType.EXPENSE
-            categories.filter { it.categoryType() == type }
-                .filter { main.isEmpty() || it.mainGroupName().equals(main, ignoreCase = true) }
-                .sortedBy { it.sortOrder }
-                .map { it.name }
+        LedgerMaster.INCOME_EXPENSE -> {
+            val type = if (main.equals("Income", ignoreCase = true)) CategoryType.INCOME else CategoryType.EXPENSE
+            categories.filter { it.categoryType() == type }.sortedBy { it.sortOrder }.map { it.name }
         }
     }.distinctBy { it.lowercase(Locale.US) }
 }
 
 /**
- * One editor for every ledger: asks the top 3 levels (Category, Main Group, Sub Group) and the ledger
- * name. Choosing another Category moves the ledger, e.g. from Expenses to Assets.
+ * One editor for every ledger: Master (Accounts or Income & Expenses), Main Group, Sub-Group and
+ * Ledger Name. Changing the place or name of a ledger that has entries asks whether the change should
+ * apply to the existing entries too.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -113,18 +99,19 @@ fun LedgerEditorDialog(
     source: LedgerEditSource?,
     onDismiss: () -> Unit,
     onSave: (LedgerEditRequest) -> Unit,
-    initialCategory: LedgerCategory = LedgerCategory.ASSETS,
+    initialMaster: LedgerMaster = LedgerMaster.ACCOUNTS,
     initialMainGroup: String? = null,
     initialSubGroup: String? = null,
     onDelete: (() -> Unit)? = null
 ) {
     data class Initial(
-        val category: LedgerCategory,
+        val master: LedgerMaster,
         val main: String,
         val sub: String,
         val name: String,
         val balance: Double,
-        val netWorth: Boolean
+        val netWorth: Boolean,
+        val entryCount: Int
     )
 
     val initial = remember(source) {
@@ -132,42 +119,47 @@ fun LedgerEditorDialog(
             is LedgerEditSource.AccountLedger -> {
                 val acc = source.account
                 val grp = bundle.accountGroups.firstOrNull { it.id == acc.groupId }
-                val nature = grp?.let { bundle.groupNatureById[it.id] ?: it.nature() } ?: acc.nature()
                 Initial(
-                    category = if (nature == AccountNature.LIABILITY) LedgerCategory.LIABILITIES else LedgerCategory.ASSETS,
+                    master = LedgerMaster.ACCOUNTS,
                     main = grp?.let { bundle.mainGroupNameFor(it) }.orEmpty(),
                     sub = grp?.name.orEmpty(),
                     name = acc.name,
                     balance = acc.initialBalance,
-                    netWorth = acc.includeInNetWorth
+                    netWorth = acc.includeInNetWorth,
+                    entryCount = bundle.transactions.count { it.accountId == acc.id || it.toAccountId == acc.id }
                 )
             }
             is LedgerEditSource.CategoryLedger -> {
                 val cat = bundle.categories.firstOrNull { it.id == source.categoryId }
                 Initial(
-                    category = if (cat?.categoryType() == CategoryType.INCOME) LedgerCategory.INCOME else LedgerCategory.EXPENSES,
-                    main = cat?.mainGroupName().orEmpty(),
+                    master = LedgerMaster.INCOME_EXPENSE,
+                    main = if (cat?.categoryType() == CategoryType.INCOME) "Income" else "Expenses",
                     sub = cat?.name.orEmpty(),
                     name = source.ledgerName,
                     balance = 0.0,
-                    netWorth = true
+                    netWorth = true,
+                    entryCount = bundle.transactions.count {
+                        it.categoryId == source.categoryId &&
+                            it.subcategory?.trim()?.equals(source.ledgerName.trim(), ignoreCase = true) == true
+                    }
                 )
             }
             null -> {
-                val main = initialMainGroup ?: bundle.mainGroupSuggestions(initialCategory).firstOrNull().orEmpty()
+                val main = initialMainGroup ?: bundle.mainGroupSuggestions(initialMaster).firstOrNull().orEmpty()
                 Initial(
-                    category = initialCategory,
+                    master = initialMaster,
                     main = main,
-                    sub = initialSubGroup ?: bundle.subGroupSuggestions(initialCategory, main).firstOrNull().orEmpty(),
+                    sub = initialSubGroup ?: bundle.subGroupSuggestions(initialMaster, main).firstOrNull().orEmpty(),
                     name = "",
                     balance = 0.0,
-                    netWorth = true
+                    netWorth = true,
+                    entryCount = 0
                 )
             }
         }
     }
 
-    var category by remember(initial) { mutableStateOf(initial.category) }
+    var master by remember(initial) { mutableStateOf(initial.master) }
     var mainGroup by remember(initial) { mutableStateOf(initial.main) }
     var subGroup by remember(initial) { mutableStateOf(initial.sub) }
     var name by remember(initial) { mutableStateOf(initial.name) }
@@ -176,15 +168,25 @@ fun LedgerEditorDialog(
     }
     var includeInNetWorth by remember(initial) { mutableStateOf(initial.netWorth) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var pendingRequest by remember { mutableStateOf<LedgerEditRequest?>(null) }
 
-    val mainSuggestions = remember(bundle, category) { bundle.mainGroupSuggestions(category) }
-    val subSuggestions = remember(bundle, category, mainGroup) { bundle.subGroupSuggestions(category, mainGroup) }
-    val accent = when (category) {
-        LedgerCategory.ASSETS, LedgerCategory.INCOME -> LedgerBlue
-        LedgerCategory.LIABILITIES, LedgerCategory.EXPENSES -> LedgerCoral
+    val mainSuggestions = remember(bundle, master) { bundle.mainGroupSuggestions(master) }
+    val subSuggestions = remember(bundle, master, mainGroup) { bundle.subGroupSuggestions(master, mainGroup) }
+    val isIncomeExpense = master == LedgerMaster.INCOME_EXPENSE
+    val accent = when {
+        isIncomeExpense && mainGroup.equals("Income", ignoreCase = true) -> LedgerBlue
+        isIncomeExpense -> LedgerCoral
+        else -> LedgerBlue
     }
-    val movesKind = source != null && initial.category.isAccount != category.isAccount
-    val canSave = name.isNotBlank() && subGroup.isNotBlank()
+    val movesMaster = source != null && initial.master != master
+    val mainValid = !isIncomeExpense || INCOME_EXPENSE_MAIN_GROUPS.any { it.equals(mainGroup.trim(), ignoreCase = true) }
+    val canSave = name.isNotBlank() && subGroup.isNotBlank() && mainGroup.isNotBlank() && mainValid
+    val classificationChanged = source != null && (
+        master != initial.master ||
+            !mainGroup.trim().equals(initial.main, ignoreCase = true) ||
+            !subGroup.trim().equals(initial.sub, ignoreCase = true) ||
+            name.trim() != initial.name.trim()
+        )
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -201,21 +203,20 @@ fun LedgerEditorDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.verticalScroll(rememberScrollState())
             ) {
-                // 1. Category
-                FieldLabel("1. Category")
+                FieldLabel("Master")
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    LedgerCategory.entries.forEach { opt ->
+                    LedgerMaster.entries.forEach { opt ->
                         SuggestionChip(
                             label = opt.label,
-                            selected = opt == category,
+                            selected = opt == master,
                             accent = accent,
-                            modifier = Modifier.testTag("ledger_category_${opt.name.lowercase(Locale.US)}")
+                            modifier = Modifier.testTag("ledger_master_${opt.name.lowercase(Locale.US)}")
                         ) {
-                            if (opt != category) {
-                                category = opt
+                            if (opt != master) {
+                                master = opt
                                 val mains = bundle.mainGroupSuggestions(opt)
                                 mainGroup = mains.firstOrNull { it.equals(mainGroup, ignoreCase = true) } ?: mains.firstOrNull().orEmpty()
                                 val subs = bundle.subGroupSuggestions(opt, mainGroup)
@@ -225,34 +226,36 @@ fun LedgerEditorDialog(
                     }
                 }
 
-                // 2. Main Group
-                OutlinedTextField(
-                    value = mainGroup,
-                    onValueChange = { mainGroup = it.take(60) },
-                    label = { Text("2. Main Group") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().testTag("ledger_main_group_input")
-                )
-                if (mainSuggestions.isNotEmpty()) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        mainSuggestions.forEach { mg ->
-                            SuggestionChip(mg, mg.equals(mainGroup.trim(), ignoreCase = true), accent) {
-                                mainGroup = mg
-                                val subs = bundle.subGroupSuggestions(category, mg)
-                                if (subs.none { it.equals(subGroup, ignoreCase = true) }) subGroup = subs.firstOrNull().orEmpty()
-                            }
+                // 1. Main Group
+                if (isIncomeExpense) {
+                    FieldLabel("Main Group")
+                } else {
+                    OutlinedTextField(
+                        value = mainGroup,
+                        onValueChange = { mainGroup = it.take(60) },
+                        label = { Text("Main Group") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("ledger_main_group_input")
+                    )
+                }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    mainSuggestions.forEach { mg ->
+                        SuggestionChip(mg, mg.equals(mainGroup.trim(), ignoreCase = true), accent) {
+                            mainGroup = mg
+                            val subs = bundle.subGroupSuggestions(master, mg)
+                            if (subs.none { it.equals(subGroup, ignoreCase = true) }) subGroup = subs.firstOrNull().orEmpty()
                         }
                     }
                 }
 
-                // 3. Sub Group
+                // 2. Sub-Group
                 OutlinedTextField(
                     value = subGroup,
                     onValueChange = { subGroup = it.take(60) },
-                    label = { Text("3. Sub Group") },
+                    label = { Text("Sub-Group") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("ledger_sub_group_input")
                 )
@@ -267,21 +270,21 @@ fun LedgerEditorDialog(
                     }
                 }
                 Text(
-                    text = "Type a new name to create a Main Group or Sub Group.",
+                    text = if (isIncomeExpense) "Type a new name to create a Sub-Group." else "Type a new name to create a Main Group or Sub-Group.",
                     style = MaterialTheme.typography.labelSmall,
                     color = LedgerTextMuted
                 )
 
-                // 4. Ledger
+                // 3. Ledger
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it.take(60) },
-                    label = { Text("4. Ledger Name") },
+                    label = { Text("Ledger Name") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("account_name_input")
                 )
 
-                if (category.isAccount) {
+                if (!isIncomeExpense) {
                     OutlinedTextField(
                         value = balanceText,
                         onValueChange = { raw ->
@@ -328,12 +331,12 @@ fun LedgerEditorDialog(
                     }
                 }
 
-                if (movesKind) {
+                if (movesMaster) {
                     Text(
-                        text = if (category.isAccount) {
-                            "Moving to ${category.label}: its entries become transfers to or from this ledger, so balances stay right."
+                        text = if (isIncomeExpense) {
+                            "Moving to Income & Expenses: transfers into or out of this ledger become income or expense entries. Its opening balance is not kept."
                         } else {
-                            "Moving to ${category.label}: transfers into or out of this ledger become ${category.label.lowercase(Locale.US)} entries. Its opening balance is not kept."
+                            "Moving to Accounts: its income and expense entries become transfers to or from this ledger."
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = accent
@@ -362,23 +365,26 @@ fun LedgerEditorDialog(
             Button(
                 onClick = {
                     if (canSave) {
-                        onSave(
-                            LedgerEditRequest(
-                                category = category,
-                                mainGroup = mainGroup.trim(),
-                                subGroup = subGroup.trim(),
-                                name = name.trim(),
-                                openingBalance = if (category.isAccount) balanceText.trim().toDoubleOrNull() ?: 0.0 else 0.0,
-                                includeInNetWorth = includeInNetWorth
-                            )
+                        val request = LedgerEditRequest(
+                            master = master,
+                            mainGroup = mainGroup.trim(),
+                            subGroup = subGroup.trim(),
+                            name = name.trim(),
+                            openingBalance = if (!isIncomeExpense) balanceText.trim().toDoubleOrNull() ?: 0.0 else 0.0,
+                            includeInNetWorth = includeInNetWorth
                         )
+                        if (classificationChanged && initial.entryCount > 0) {
+                            pendingRequest = request
+                        } else {
+                            onSave(request)
+                        }
                     }
                 },
                 enabled = canSave,
                 colors = ButtonDefaults.buttonColors(containerColor = accent),
                 modifier = Modifier.testTag("account_dialog_save_button")
             ) {
-                Text(if (movesKind) "Move & Save" else "Save")
+                Text("Save")
             }
         },
         dismissButton = {
@@ -387,6 +393,46 @@ fun LedgerEditorDialog(
             }
         }
     )
+
+    pendingRequest?.let { request ->
+        val n = initial.entryCount
+        AlertDialog(
+            onDismissRequest = { pendingRequest = null },
+            containerColor = LedgerSurface,
+            title = { Text("Apply to existing entries?", color = LedgerTextPrimary) },
+            text = {
+                Text(
+                    text = "\"${initial.name}\" has $n ${if (n == 1) "entry" else "entries"}. Apply this change to them as well, " +
+                        "or keep them on the old ledger and use the new one only for future entries?",
+                    color = LedgerTextSecondary
+                )
+            },
+            confirmButton = {
+                Column(horizontalAlignment = Alignment.End) {
+                    Button(
+                        onClick = {
+                            pendingRequest = null
+                            onSave(request.copy(applyToExisting = true))
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = accent),
+                        modifier = Modifier.testTag("apply_to_existing_entries_button")
+                    ) { Text("Apply to existing entries") }
+                    TextButton(
+                        onClick = {
+                            pendingRequest = null
+                            onSave(request.copy(applyToExisting = false))
+                        },
+                        modifier = Modifier.testTag("only_new_entries_button")
+                    ) { Text("Only new entries", color = accent) }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingRequest = null }) {
+                    Text("Cancel", color = LedgerTextSecondary)
+                }
+            }
+        )
+    }
 
     if (showDeleteConfirm && source != null && onDelete != null) {
         ConfirmDestructiveDialog(

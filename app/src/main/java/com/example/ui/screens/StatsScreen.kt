@@ -127,16 +127,6 @@ fun StatsScreen(
     var inspectedSlice by remember { mutableStateOf<CategoryStatSlice?>(null) }
     // Main group (Income / Expenses) -> Sub group (category) -> Ledger (subcategory), each collapsible.
     var mainGroupExpanded by rememberSaveable { mutableStateOf(true) }
-    var collapsedMainGroups by rememberSaveable(
-        stateSaver = listSaver<Set<String>, String>(save = { it.toList() }, restore = { it.toSet() })
-    ) { mutableStateOf(setOf<String>()) }
-    // Level 2: group the category slices by their Main Group.
-    val slicesByMainGroup = remember(slices, bundle.categories) {
-        val catById = bundle.categories.associateBy { it.id }
-        slices.groupBy { catById[it.categoryId]?.mainGroupName() ?: com.example.data.Category.DEFAULT_MAIN_GROUP }
-            .toList()
-            .sortedByDescending { (_, list) -> list.sumOf { it.amount } }
-    }
     var expandedCategoryIds by rememberSaveable(
         stateSaver = listSaver<Set<String>, String>(save = { it.toList() }, restore = { it.toSet() })
     ) { mutableStateOf(setOf<String>()) }
@@ -386,7 +376,7 @@ fun StatsScreen(
                                         fontWeight = FontWeight.Medium
                                     )
                                     Text(
-                                        text = "${slicesByMainGroup.size} main ${if (slicesByMainGroup.size == 1) "group" else "groups"} • ${slices.size} sub ${if (slices.size == 1) "group" else "groups"}",
+                                        text = "${slices.size} ${if (slices.size == 1) "sub-group" else "sub-groups"}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = LedgerTextMuted
                                     )
@@ -394,7 +384,6 @@ fun StatsScreen(
                                 TextButton(
                                     onClick = {
                                         mainGroupExpanded = true
-                                        collapsedMainGroups = emptySet()
                                         expandedCategoryIds = if (allExpanded) emptySet() else slices.map { it.categoryId }.toSet()
                                     },
                                     modifier = Modifier.testTag("stats_expand_all")
@@ -417,49 +406,7 @@ fun StatsScreen(
                             HorizontalDivider(color = LedgerDivider, thickness = 0.5.dp)
                         }
 
-                        if (mainGroupExpanded) slicesByMainGroup.forEach { (mgName, mgSlices) ->
-                        item(key = "stats_mg_$mgName", contentType = "stats_sub_main_group") {
-                            val mgCollapsed = mgName in collapsedMainGroups
-                            val mgChevron by animateFloatAsState(if (mgCollapsed) -90f else 0f, label = "stats_mg_chevron")
-                            Row(
-                                modifier = Modifier
-                                    .animateItem()
-                                    .fillMaxWidth()
-                                    .widthIn(max = contentMaxWidth)
-                                    .background(LedgerSurfaceElevated.copy(alpha = 0.55f))
-                                    .clickable {
-                                        collapsedMainGroups = if (mgCollapsed) collapsedMainGroups - mgName else collapsedMainGroups + mgName
-                                    }
-                                    .padding(start = 14.dp, end = 12.dp, top = 7.dp, bottom = 7.dp)
-                                    .testTag("stats_main_group_$mgName"),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.KeyboardArrowDown,
-                                    contentDescription = if (mgCollapsed) "Expand" else "Collapse",
-                                    tint = LedgerTextSecondary,
-                                    modifier = Modifier.size(18.dp).rotate(mgChevron)
-                                )
-                                Text(
-                                    text = mgName,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = LedgerTextPrimary,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f).padding(start = 6.dp)
-                                )
-                                Text(
-                                    text = LedgerFormatters.formatLakhs(mgSlices.sumOf { it.amount }, symbol),
-                                    style = TabularAmountStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium),
-                                    color = if (isExpense) LedgerCoral else LedgerBlue,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
-                            HorizontalDivider(color = LedgerDivider.copy(alpha = 0.6f), thickness = 0.5.dp)
-                        }
-                        if (mgName !in collapsedMainGroups) mgSlices.forEach { slice ->
+                        if (mainGroupExpanded) slices.forEach { slice ->
                         item(key = slice.categoryId, contentType = "stat_slice_row") {
                             val sliceColor = remember(slice.colorHex) {
                                 LedgerFormatters.parseColorHex(slice.colorHex)
@@ -605,7 +552,6 @@ fun StatsScreen(
                                     HorizontalDivider(color = LedgerDivider.copy(alpha = 0.4f), thickness = 0.5.dp)
                                 }
                             }
-                        }
                         }
                         }
                     }
