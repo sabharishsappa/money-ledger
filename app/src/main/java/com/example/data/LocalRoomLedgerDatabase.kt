@@ -70,7 +70,8 @@ data class LocalCategoryEntity(
     val type: String,
     val colorHex: String,
     val subcategoriesSerialized: String,
-    val sortOrder: Long
+    val sortOrder: Long,
+    val mainGroup: String = ""
 )
 
 @Entity(tableName = "local_transactions")
@@ -193,6 +194,9 @@ interface LocalLedgerDao {
 
     @Query("DELETE FROM local_categories WHERE id = :id AND userId = :userId")
     suspend fun deleteCategory(userId: String, id: String)
+
+    @Query("SELECT * FROM local_categories WHERE userId = :userId AND id = :id LIMIT 1")
+    suspend fun getCategory(userId: String, id: String): LocalCategoryEntity?
 
     @Query("SELECT * FROM local_transactions WHERE userId = :userId ORDER BY epochDay DESC, timestampMillis DESC")
     fun observeTransactions(userId: String): Flow<List<LocalTransactionEntity>>
@@ -333,7 +337,7 @@ interface LocalLedgerDao {
         LocalBudgetEntity::class,
         LocalFinanceNoteEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = false
 )
 abstract class LocalLedgerDatabase : RoomDatabase() {
@@ -434,6 +438,13 @@ abstract class LocalLedgerDatabase : RoomDatabase() {
             }
         }
 
+        // Expenses & Income gain a Main Group level (Type -> Main Group -> Sub Group -> Ledger).
+        private val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `local_categories` ADD COLUMN `mainGroup` TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         fun getInstance(context: Context): LocalLedgerDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -446,7 +457,8 @@ abstract class LocalLedgerDatabase : RoomDatabase() {
                         MIGRATION_2_3,
                         MIGRATION_3_4,
                         MIGRATION_4_5,
-                        MIGRATION_5_6
+                        MIGRATION_5_6,
+                        MIGRATION_6_7
                     )
                     .fallbackToDestructiveMigration()
                     .build()

@@ -556,8 +556,8 @@ fun BackupRestoreScreen(
                     BackupActionRow(
                         icon = Icons.Filled.TableChart,
                         accent = LedgerGreen,
-                        title = "Export Excel Spreadsheet (.xlsx)",
-                        subtitle = "For viewing & analysis in Excel (transactions only)",
+                        title = "Mass Export (.xlsx)",
+                        subtitle = "Entries and Accounts sheets in one Excel file",
                         enabled = !isWorking,
                         onClick = onExportExcel,
                         modifier = Modifier.testTag("backup_export_excel_shortcut")

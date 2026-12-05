@@ -175,6 +175,7 @@ object LedgerBackupManager {
                     cat.subcategories.forEach { subs.put(it) }
                     put("subcategories", subs)
                     put("sortOrder", cat.sortOrder)
+                    put("mainGroup", cat.mainGroup)
                 }
             )
         }
@@ -366,7 +367,8 @@ object LedgerBackupManager {
                         type = CategoryType.safeValueOf(obj.optString("type")).name,
                         colorHex = safeColor,
                         subcategories = subs,
-                        sortOrder = obj.optLong("sortOrder", i.toLong()).coerceIn(0L, 10000L)
+                        sortOrder = obj.optLong("sortOrder", i.toLong()).coerceIn(0L, 10000L),
+                        mainGroup = obj.optString("mainGroup", "").trim().take(60)
                     )
                 )
             }

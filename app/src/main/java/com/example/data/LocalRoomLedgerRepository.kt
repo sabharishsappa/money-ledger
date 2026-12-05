@@ -97,7 +97,8 @@ class LocalRoomLedgerRepository(
                     } else {
                         it.subcategoriesSerialized.split(SUBCAT_DELIMITER).filter { s -> s.isNotEmpty() }
                     },
-                    sortOrder = it.sortOrder
+                    sortOrder = it.sortOrder,
+                    mainGroup = it.mainGroup
                 )
             }
         }
@@ -421,7 +422,8 @@ class LocalRoomLedgerRepository(
         type: CategoryType,
         colorHex: String,
         subcategories: List<String>,
-        sortOrder: Long
+        sortOrder: Long,
+        mainGroup: String?
     ): Result<Unit> {
         val cleanName = name.trim().take(60)
         if (cleanName.isEmpty()) return Result.failure(IllegalArgumentException("Category name cannot be empty"))
@@ -429,6 +431,9 @@ class LocalRoomLedgerRepository(
         val cleanSubs = subcategories.map { it.trim().take(60) }.filter { it.isNotEmpty() }.distinct().take(200)
         return runSafely {
             val id = existingId?.takeIf { it.isNotBlank() } ?: "cat_${UUID.randomUUID().toString().replace("-", "").take(12)}"
+            val resolvedMainGroup = mainGroup?.trim()?.take(60)
+                ?: existingId?.takeIf { it.isNotBlank() }?.let { dao.getCategory(userId, it)?.mainGroup }
+                ?: ""
             dao.upsertCategory(
                 LocalCategoryEntity(
                     id = id,
@@ -437,7 +442,8 @@ class LocalRoomLedgerRepository(
                     type = type.name,
                     colorHex = safeHex,
                     subcategoriesSerialized = cleanSubs.joinToString(SUBCAT_DELIMITER),
-                    sortOrder = sortOrder.coerceIn(0L, 10000L)
+                    sortOrder = sortOrder.coerceIn(0L, 10000L),
+                    mainGroup = resolvedMainGroup
                 )
             )
         }
@@ -625,7 +631,8 @@ class LocalRoomLedgerRepository(
                 type = cat.categoryType().name,
                 colorHex = cat.colorHex,
                 subcategoriesSerialized = cat.subcategories.joinToString(SUBCAT_DELIMITER),
-                sortOrder = cat.sortOrder
+                sortOrder = cat.sortOrder,
+                mainGroup = cat.mainGroup
             )
         }
         val txEntities = snapshot.transactions.map { tx ->

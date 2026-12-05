@@ -623,7 +623,8 @@ class LedgerRepository(
         type: CategoryType,
         colorHex: String,
         subcategories: List<String>,
-        sortOrder: Long
+        sortOrder: Long,
+        mainGroup: String?
     ): Result<Unit> {
         val cleanName = name.trim().take(60)
         if (cleanName.isEmpty()) return Result.failure(IllegalArgumentException("Category name cannot be empty"))

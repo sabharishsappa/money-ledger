@@ -162,7 +162,6 @@ fun AccountsScreen(
     viewModel: LedgerViewModel,
     onSelectAccount: (Account) -> Unit,
     onOpenAccountsSetting: () -> Unit,
-    onMassUploadLedgers: () -> Unit,
     onCreateCategoryLedger: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -358,14 +357,6 @@ fun AccountsScreen(
                             onCreateCategoryLedger()
                         },
                         modifier = Modifier.testTag("accounts_create_category_ledger_item")
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Mass Upload Ledgers", color = LedgerBlue, fontWeight = FontWeight.Medium) },
-                        onClick = {
-                            showOverflowMenu = false
-                            onMassUploadLedgers()
-                        },
-                        modifier = Modifier.testTag("accounts_mass_upload_menu_item")
                     )
                 }
             }

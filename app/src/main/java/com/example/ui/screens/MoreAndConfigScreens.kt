@@ -152,10 +152,6 @@ fun MoreScreen(
     onOpenAppLock: () -> Unit = {},
     onOpenAppearance: () -> Unit = {},
     onOpenBackupRestore: () -> Unit = {},
-    onExportCsv: () -> Unit,
-    onImportExcel: () -> Unit,
-    onMassUploadLedgers: () -> Unit,
-    onUploadIncomeExpense: () -> Unit = {},
     onOpenBudgets: () -> Unit,
     onMassExport: () -> Unit = {},
     onMassImport: () -> Unit = {},
@@ -288,7 +284,7 @@ fun MoreScreen(
                         icon = Icons.Filled.FileDownload,
                         iconTint = LedgerAmber,
                         title = "Mass Export (all data)",
-                        subtitle = "One Excel file: Transactions, Ledgers, Income & Expense sheets",
+                        subtitle = "One Excel file with 2 sheets: Entries and Accounts",
                         onClick = onMassExport,
                         modifier = Modifier.testTag("more_mass_export_tile")
                     )
@@ -300,57 +296,9 @@ fun MoreScreen(
                         icon = Icons.Filled.FileUpload,
                         iconTint = LedgerAmber,
                         title = "Mass Import (all data)",
-                        subtitle = "Import a Mass Export file: ledgers, categories, then transactions",
+                        subtitle = "Import a Mass Export file: accounts first, then entries",
                         onClick = onMassImport,
                         modifier = Modifier.testTag("more_mass_import_tile")
-                    )
-                    HorizontalDivider(
-                        color = LedgerDivider,
-                        modifier = Modifier.padding(start = 66.dp)
-                    )
-                    SettingsListRow(
-                        icon = Icons.Filled.FileDownload,
-                        iconTint = LedgerGreen,
-                        title = "Export Excel",
-                        subtitle = "Download transactions in Excel format",
-                        onClick = onExportCsv,
-                        modifier = Modifier.testTag("more_export_tile")
-                    )
-                    HorizontalDivider(
-                        color = LedgerDivider,
-                        modifier = Modifier.padding(start = 66.dp)
-                    )
-                    SettingsListRow(
-                        icon = Icons.Filled.FileUpload,
-                        iconTint = LedgerBlue,
-                        title = "Import Excel",
-                        subtitle = "Import transactions from Excel / CSV",
-                        onClick = onImportExcel,
-                        modifier = Modifier.testTag("more_import_tile")
-                    )
-                    HorizontalDivider(
-                        color = LedgerDivider,
-                        modifier = Modifier.padding(start = 66.dp)
-                    )
-                    SettingsListRow(
-                        icon = Icons.Filled.FileUpload,
-                        iconTint = LedgerBlue,
-                        title = "Mass Upload Ledgers",
-                        subtitle = "Bulk add accounts & categories via Excel",
-                        onClick = onMassUploadLedgers,
-                        modifier = Modifier.testTag("more_mass_upload_ledgers_card")
-                    )
-                    HorizontalDivider(
-                        color = LedgerDivider,
-                        modifier = Modifier.padding(start = 66.dp)
-                    )
-                    SettingsListRow(
-                        icon = Icons.Filled.FileUpload,
-                        iconTint = LedgerCoral,
-                        title = "Upload Income / Expense",
-                        subtitle = "Bulk add income & expense categories via Excel",
-                        onClick = onUploadIncomeExpense,
-                        modifier = Modifier.testTag("more_upload_income_expense_tile")
                     )
                     HorizontalDivider(
                         color = LedgerDivider,
@@ -515,8 +463,6 @@ fun ConfigurationHostScreen(
     onAddRecurringTransaction: () -> Unit = {},
     onExportExcel: () -> Unit = {},
     onNotify: (String) -> Unit = {},
-    onMassUploadLedgers: () -> Unit,
-    onUploadIncomeExpense: () -> Unit = {},
     onCreateCategoryLedger: (CategoryType, String?) -> Unit,
     onPostEntryForCategoryLedger: (CategoryType, String, String) -> Unit
 ) {
@@ -547,8 +493,6 @@ fun ConfigurationHostScreen(
                 appLockEnabled = appLockEnabled,
                 onBack = onBackToMain,
                 onNavigate = { currentRoute = it },
-                onMassUploadLedgers = onMassUploadLedgers,
-                onUploadIncomeExpense = onUploadIncomeExpense,
                 onCreateCategoryLedger = onCreateCategoryLedger
             )
             ConfigRoute.ACCOUNTS_SETTING -> AccountsSettingScreen(
@@ -566,7 +510,6 @@ fun ConfigurationHostScreen(
                 bundle = bundle,
                 viewModel = viewModel,
                 onBack = { navigateUp() },
-                onUploadIncomeExpense = onUploadIncomeExpense,
                 onCreateCategoryLedger = onCreateCategoryLedger,
                 onPostEntryForCategoryLedger = onPostEntryForCategoryLedger
             )
@@ -575,7 +518,6 @@ fun ConfigurationHostScreen(
                 bundle = bundle,
                 viewModel = viewModel,
                 onBack = { navigateUp() },
-                onUploadIncomeExpense = onUploadIncomeExpense,
                 onCreateCategoryLedger = onCreateCategoryLedger,
                 onPostEntryForCategoryLedger = onPostEntryForCategoryLedger
             )
@@ -624,8 +566,6 @@ private fun ConfigurationMenuScreen(
     appLockEnabled: Boolean,
     onBack: () -> Unit,
     onNavigate: (ConfigRoute) -> Unit,
-    onMassUploadLedgers: () -> Unit,
-    onUploadIncomeExpense: () -> Unit,
     onCreateCategoryLedger: (CategoryType, String?) -> Unit
 ) {
     val settings = bundle.settings
@@ -652,12 +592,6 @@ private fun ConfigurationMenuScreen(
                     onClick = { onNavigate(ConfigRoute.ACCOUNTS_SETTING) }
                 )
                 ConfigRow(
-                    title = "Mass Upload Ledgers",
-                    value = "Excel / CSV",
-                    valueColor = LedgerBlue,
-                    onClick = onMassUploadLedgers
-                )
-                ConfigRow(
                     title = "Deleted accounts",
                     value = if (archivedTotal > 0) "$archivedTotal" else null,
                     onClick = { onNavigate(ConfigRoute.DELETED_ACCOUNTS) }
@@ -671,12 +605,6 @@ private fun ConfigurationMenuScreen(
                     value = "New Ledger",
                     valueColor = LedgerCoral,
                     onClick = { onCreateCategoryLedger(CategoryType.EXPENSE, null) }
-                )
-                ConfigRow(
-                    title = "Upload Income / Expense",
-                    value = "Excel / CSV",
-                    valueColor = LedgerCoral,
-                    onClick = onUploadIncomeExpense
                 )
                 ConfigRow("Income Category Setting", onClick = { onNavigate(ConfigRoute.INCOME_CATEGORIES) })
                 ConfigRow("Expenses Category Setting", onClick = { onNavigate(ConfigRoute.EXPENSE_CATEGORIES) })
@@ -1399,12 +1327,15 @@ private fun CategorySettingScreen(
     bundle: LedgerDataBundle,
     viewModel: LedgerViewModel,
     onBack: () -> Unit,
-    onUploadIncomeExpense: () -> Unit,
     onCreateCategoryLedger: (CategoryType, String?) -> Unit,
     onPostEntryForCategoryLedger: (CategoryType, String, String) -> Unit
 ) {
     val cats = remember(bundle.categories, categoryType) {
         bundle.categories.filter { it.categoryType() == categoryType }
+    }
+    // Level 2 of the 4-level hierarchy: Expenses/Income -> Main Group -> Sub Group (category) -> Ledger
+    val catsByMainGroup = remember(cats) {
+        cats.groupBy { it.mainGroupName() }.toList().sortedBy { it.first.lowercase(Locale.US) }
     }
     val symbol = bundle.settings.mainCurrencySymbol
     val accentColor = if (categoryType == CategoryType.INCOME) LedgerBlue else LedgerCoral
@@ -1444,16 +1375,6 @@ private fun CategorySettingScreen(
             onBack = onBack,
             trailing = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(
-                        onClick = onUploadIncomeExpense,
-                        modifier = Modifier.testTag("upload_income_expense_top_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.FileUpload,
-                            contentDescription = "Upload Income / Expense",
-                            tint = accentColor
-                        )
-                    }
                     IconButton(
                         onClick = {
                             editingCat = null
@@ -1511,7 +1432,40 @@ private fun CategorySettingScreen(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 24.dp)
         ) {
-            items(cats, key = { it.id }, contentType = { "category_group" }) { cat ->
+          catsByMainGroup.forEach { (mainGroupName, groupCats) ->
+            item(key = "main_group_$mainGroupName", contentType = "main_group_header") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(LedgerBackground)
+                        .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp)
+                        .animateItem(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(3.dp)
+                            .height(14.dp)
+                            .background(accentColor, RoundedCornerShape(2.dp))
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = mainGroupName.uppercase(Locale.getDefault()),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = LedgerTextSecondary,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "${groupCats.size} sub ${if (groupCats.size == 1) "group" else "groups"}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = LedgerTextMuted
+                    )
+                }
+            }
+            items(groupCats, key = { it.id }, contentType = { "category_group" }) { cat ->
                 val isExpanded = cat.id !in collapsedCategoryIds
                 val chevronRotation by animateFloatAsState(
                     targetValue = if (isExpanded) 90f else 0f,
@@ -1733,6 +1687,7 @@ private fun CategorySettingScreen(
                     HorizontalDivider(color = LedgerDivider, thickness = 1.dp)
                 }
             }
+          }
         }
     }
 
@@ -1772,17 +1727,51 @@ private fun CategorySettingScreen(
         var subsText by remember(editingCat) {
             mutableStateOf(editingCat?.subcategories?.joinToString(", ").orEmpty())
         }
+        var mainGroupText by remember(editingCat) {
+            mutableStateOf(editingCat?.mainGroup?.trim().orEmpty())
+        }
+        val existingMainGroups = remember(cats) {
+            cats.map { it.mainGroupName() }.distinct().sortedBy { it.lowercase(Locale.US) }
+        }
 
         AlertDialog(
             onDismissRequest = { showDialog = false },
             containerColor = LedgerSurface,
-            title = { Text(if (editingCat == null) "Add $typeWord Category" else "Edit $typeWord Category", color = LedgerTextPrimary) },
+            title = { Text(if (editingCat == null) "Add $typeWord Sub Group" else "Edit $typeWord Sub Group", color = LedgerTextPrimary) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     OutlinedTextField(
+                        value = mainGroupText,
+                        onValueChange = { mainGroupText = it.take(60) },
+                        label = { Text("Main Group") },
+                        placeholder = { Text(Category.DEFAULT_MAIN_GROUP) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("category_main_group_field")
+                    )
+                    if (existingMainGroups.isNotEmpty()) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            existingMainGroups.forEach { mg ->
+                                val selected = mg.equals(mainGroupText.trim().ifEmpty { Category.DEFAULT_MAIN_GROUP }, ignoreCase = true)
+                                Surface(
+                                    onClick = { mainGroupText = mg },
+                                    shape = RoundedCornerShape(50),
+                                    color = if (selected) accentColor.copy(alpha = 0.22f) else LedgerSurfaceElevated,
+                                    border = BorderStroke(1.dp, if (selected) accentColor else LedgerDivider)
+                                ) {
+                                    Text(
+                                        text = mg,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (selected) accentColor else LedgerTextSecondary,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    OutlinedTextField(
                         value = name,
                         onValueChange = { name = it.take(60) },
-                        label = { Text("Category Name") },
+                        label = { Text("Sub Group") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -1831,7 +1820,8 @@ private fun CategorySettingScreen(
                                 type = categoryType,
                                 colorHex = colorHex,
                                 subcategories = parsedSubs,
-                                sortOrder = editingCat?.sortOrder ?: cats.size.toLong()
+                                sortOrder = editingCat?.sortOrder ?: cats.size.toLong(),
+                                mainGroup = mainGroupText.trim()
                             )
                             showDialog = false
                         }

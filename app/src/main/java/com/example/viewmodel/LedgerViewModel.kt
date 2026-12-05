@@ -1751,6 +1751,161 @@ class LedgerViewModel(
         }
     }
 
+    /**
+     * Applies the "Accounts" sheet of a Mass Import: one 4-level sheet for every category.
+     * Assets / Liabilities rows create main groups, sub groups and ledgers (with opening balances);
+     * Expenses / Income rows create categories (sub groups) under their main group and add ledgers.
+     * Things that already exist (matched by name, ignoring case) are reused, never duplicated.
+     */
+    fun importAccountsSheet(
+        bundle: LedgerDataBundle,
+        rows: List<com.example.util.LedgerWorkbookUtil.AccountsSheetRow>,
+        onComplete: (Boolean) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            try {
+                fun key(v: String) = v.trim().lowercase(Locale.US)
+                fun newId(prefix: String) = "${prefix}_${UUID.randomUUID().toString().replace("-", "").take(12)}"
+
+                val mainGroupIdByKey = mutableMapOf<Pair<AccountNature, String>, String>()
+                bundle.effectiveMainGroups.forEach { mg ->
+                    mainGroupIdByKey.putIfAbsent(mg.accountNature() to key(mg.name), mg.id)
+                }
+                var nextMainSort = (bundle.effectiveMainGroups.maxOfOrNull { it.sortOrder } ?: 0L) + 1L
+                val groupIdByKey = mutableMapOf<Pair<AccountNature, String>, String>()
+                bundle.accountGroups.sortedBy { it.archived }.forEach { grp ->
+                    groupIdByKey.putIfAbsent(grp.nature() to key(grp.name), grp.id)
+                }
+                var nextGroupSort = (bundle.accountGroups.maxOfOrNull { it.sortOrder } ?: 0L) + 1L
+                val existingLedgerKeys = bundle.activeAccounts.map { it.groupId to key(it.name) }.toMutableSet()
+                var nextAccountSort = (bundle.accounts.maxOfOrNull { it.sortOrder } ?: 0L) + 1L
+                var accountsCreated = 0
+
+                val palette = com.example.ui.theme.ChartColorHexes
+                var colorIdx = bundle.categories.size
+                var nextCategorySort = (bundle.categories.maxOfOrNull { it.sortOrder } ?: 0L) + 1L
+                val categoryByKey = LinkedHashMap<Pair<CategoryType, String>, Category>()
+                bundle.categories.forEach { categoryByKey.putIfAbsent(it.categoryType() to key(it.name), it) }
+                val touchedCategoryKeys = LinkedHashSet<Pair<CategoryType, String>>()
+                val newCategoryKeys = mutableSetOf<Pair<CategoryType, String>>()
+                var categoryLedgersAdded = 0
+
+                rows.forEach { row ->
+                    if (row.category.isAccount) {
+                        val nature = if (row.category == com.example.util.LedgerWorkbookUtil.LedgerCategory.LIABILITIES) {
+                            AccountNature.LIABILITY
+                        } else AccountNature.ASSET
+                        val mainName = row.mainGroup.trim().ifEmpty {
+                            if (nature == AccountNature.LIABILITY) "Liabilities" else "Assets"
+                        }
+                        val groupId = groupIdByKey[nature to key(row.subGroup)] ?: run {
+                            val mainId = mainGroupIdByKey[nature to key(mainName)] ?: run {
+                                val id = newId("mg")
+                                repository.saveMainGroup(
+                                    userId = currentUserId,
+                                    existingId = id,
+                                    name = mainName,
+                                    nature = nature,
+                                    sortOrder = nextMainSort++
+                                ).getOrThrow()
+                                mainGroupIdByKey[nature to key(mainName)] = id
+                                id
+                            }
+                            val id = newId("grp")
+                            repository.saveAccountGroup(
+                                userId = currentUserId,
+                                existingId = id,
+                                name = row.subGroup.trim(),
+                                groupType = nature,
+                                sortOrder = nextGroupSort++,
+                                mainGroupId = mainId
+                            ).getOrThrow()
+                            groupIdByKey[nature to key(row.subGroup)] = id
+                            id
+                        }
+                        val ledger = row.ledger.trim()
+                        if (ledger.isNotEmpty() && existingLedgerKeys.add(groupId to key(ledger))) {
+                            repository.saveAccount(
+                                userId = currentUserId,
+                                existingId = null,
+                                groupId = groupId,
+                                name = ledger,
+                                initialBalance = row.openingBalance,
+                                accountType = nature,
+                                note = null,
+                                sortOrder = nextAccountSort++,
+                                includeInNetWorth = row.includeInNetWorth
+                            ).getOrThrow()
+                            accountsCreated++
+                        }
+                    } else {
+                        val type = if (row.category == com.example.util.LedgerWorkbookUtil.LedgerCategory.INCOME) {
+                            CategoryType.INCOME
+                        } else CategoryType.EXPENSE
+                        val catKey = type to key(row.subGroup)
+                        val current = categoryByKey[catKey] ?: Category(
+                            id = "",
+                            name = row.subGroup.trim(),
+                            type = type.name,
+                            colorHex = palette[(colorIdx++) % palette.size],
+                            subcategories = emptyList(),
+                            sortOrder = nextCategorySort++,
+                            mainGroup = row.mainGroup.trim()
+                        ).also { newCategoryKeys += catKey }
+                        var updated = current
+                        if (updated.mainGroup.isBlank() && row.mainGroup.isNotBlank() &&
+                            !row.mainGroup.trim().equals(Category.DEFAULT_MAIN_GROUP, ignoreCase = true)
+                        ) {
+                            updated = updated.copy(mainGroup = row.mainGroup.trim())
+                        }
+                        val ledger = row.ledger.trim()
+                        if (ledger.isNotEmpty() && updated.subcategories.none { it.equals(ledger, ignoreCase = true) }) {
+                            updated = updated.copy(subcategories = updated.subcategories + ledger)
+                            categoryLedgersAdded++
+                        }
+                        if (updated != current || catKey in newCategoryKeys) touchedCategoryKeys += catKey
+                        categoryByKey[catKey] = updated
+                    }
+                }
+
+                touchedCategoryKeys.forEach { catKey ->
+                    val cat = categoryByKey[catKey] ?: return@forEach
+                    repository.saveCategory(
+                        userId = currentUserId,
+                        existingId = cat.id.takeIf { catKey !in newCategoryKeys && it.isNotBlank() },
+                        name = cat.name,
+                        type = cat.categoryType(),
+                        colorHex = cat.colorHex,
+                        subcategories = cat.subcategories,
+                        sortOrder = cat.sortOrder,
+                        mainGroup = cat.mainGroup
+                    ).getOrThrow()
+                }
+
+                if (categoryLedgersAdded > 0 && !bundle.settings.subcategoryEnabled) {
+                    val st = bundle.settings
+                    repository.updateSettings(
+                        userId = currentUserId,
+                        mainCurrencyCode = st.mainCurrencyCode,
+                        mainCurrencySymbol = st.mainCurrencySymbol,
+                        subcategoryEnabled = true,
+                        startScreen = st.startScreen,
+                        monthlyStartDate = st.monthlyStartDate,
+                        weeklyStartDay = st.weeklyStartDay
+                    )
+                }
+                Log.i(TAG, "Accounts sheet: $accountsCreated accounts, ${newCategoryKeys.size} sub groups, $categoryLedgersAdded ledgers")
+                onComplete(true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Accounts sheet import failed", e)
+                _toastMessage.tryEmit(e.localizedMessage ?: "Failed to import the Accounts sheet")
+                onComplete(false)
+            }
+        }
+    }
+
     fun uploadIncomeExpenseCategories(
         bundle: LedgerDataBundle,
         preview: IncomeExpenseUploadPreview,
@@ -2002,10 +2157,11 @@ class LedgerViewModel(
         type: CategoryType,
         colorHex: String,
         subcategories: List<String>,
-        sortOrder: Long
+        sortOrder: Long,
+        mainGroup: String? = null
     ) {
         viewModelScope.launch {
-            repository.saveCategory(currentUserId, existingId, name, type, colorHex, subcategories, sortOrder)
+            repository.saveCategory(currentUserId, existingId, name, type, colorHex, subcategories, sortOrder, mainGroup)
                 .onSuccess { _toastMessage.tryEmit("Category saved") }
                 .onFailure { _toastMessage.tryEmit(it.localizedMessage ?: "Failed to save category") }
         }

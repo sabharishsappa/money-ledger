@@ -69,7 +69,8 @@ interface LedgerDataSource {
         type: CategoryType,
         colorHex: String,
         subcategories: List<String>,
-        sortOrder: Long
+        sortOrder: Long,
+        mainGroup: String? = null
     ): Result<Unit>
 
     suspend fun deleteCategory(userId: String, categoryId: String): Result<Unit>
