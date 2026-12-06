@@ -1,6 +1,11 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.ui.draw.drawBehind
+import com.example.ui.components.CardSegment
+import com.example.ui.components.ledgerCardSegment
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -202,6 +207,26 @@ fun TransactionsScreen(
                     .background(LedgerSurface),
                 contentAlignment = Alignment.Center
             ) {
+                AnimatedContent(
+                    targetState = showSearchBar,
+                    transitionSpec = { LedgerMotion.headerStepTransform(forward = targetState) },
+                    label = "tx_header_search_swap"
+                ) { searching ->
+                if (searching) {
+                    // Search types right here in the header: no second bar, keyboard opens at once.
+                    InlineSearchHeader(
+                        query = filter.searchQuery,
+                        onQueryChange = { viewModel.setSearchQuery(it) },
+                        onClose = {
+                            showSearchBar = false
+                            viewModel.setSearchQuery("")
+                        },
+                        resultCount = monthTransactions.size,
+                        modifier = Modifier
+                            .widthIn(max = 760.dp)
+                            .fillMaxWidth()
+                    )
+                } else {
                 Row(
                     modifier = Modifier
                         .widthIn(max = 760.dp)
@@ -327,54 +352,7 @@ fun TransactionsScreen(
                         )
                     }
                 }
-            }
-
-            // Expandable Search Bar
-            AnimatedVisibility(
-                visible = showSearchBar,
-                enter = LedgerMotion.expandEnter(),
-                exit = LedgerMotion.shrinkExit()
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(LedgerSurface),
-                    contentAlignment = Alignment.Center
-                ) {
-                    OutlinedTextField(
-                        value = filter.searchQuery,
-                        onValueChange = { viewModel.setSearchQuery(it) },
-                        placeholder = {
-                            Text(
-                                "Search note 1, note 2, category, account, tag...",
-                                color = LedgerTextMuted,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        },
-                        singleLine = true,
-                        trailingIcon = {
-                            if (filter.searchQuery.isNotEmpty()) {
-                                IconButton(onClick = { viewModel.setSearchQuery("") }) {
-                                    Icon(Icons.Filled.Close, contentDescription = "Clear search", tint = LedgerTextSecondary)
-                                }
-                            }
-                        },
-                        shape = RoundedCornerShape(12.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = LedgerSurfaceElevated,
-                            unfocusedContainerColor = LedgerSurfaceElevated,
-                            focusedBorderColor = LedgerCoral.copy(alpha = 0.78f),
-                            unfocusedBorderColor = LedgerBorder.copy(alpha = 0.72f),
-                            focusedTextColor = LedgerTextPrimary,
-                            unfocusedTextColor = LedgerTextPrimary
-                        ),
-                        modifier = Modifier
-                            .widthIn(max = 760.dp)
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
-                            .testTag("tx_search_input")
-                    )
+                }
                 }
             }
 
@@ -757,7 +735,10 @@ fun TransactionsScreen(
                     modifier = Modifier
                         .widthIn(max = 760.dp)
                         .fillMaxWidth()
-                        .padding(vertical = 10.dp, horizontal = 8.dp),
+                        .padding(start = 10.dp, end = 10.dp, top = 2.dp, bottom = 8.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(LedgerSurfaceElevated)
+                        .padding(vertical = 10.dp, horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     val rollingIncome by rememberRollingAmount(monthIncome)
@@ -990,12 +971,16 @@ private fun DailyTransactionsList(
         return
     }
 
+    val cardBorder = LedgerDivider
+    val cardBg = LedgerSurface
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 88.dp),
+        contentPadding = PaddingValues(top = 8.dp, bottom = 96.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        // Each day is its own card: a highlighted heading, then that day's entries.
         dayGroups.forEach { group ->
+            val rowCount = group.transactions.size
             item(key = "header_${group.epochDay}", contentType = "day_header") {
                 DayGroupHeader(
                     group = group,
@@ -1004,18 +989,31 @@ private fun DailyTransactionsList(
                         .widthIn(max = 760.dp)
                         .fillMaxWidth()
                         .animateItem()
+                        .padding(horizontal = 10.dp)
+                        .ledgerCardSegment(
+                            segment = if (rowCount == 0) CardSegment.SINGLE else CardSegment.TOP,
+                            background = cardBg,
+                            border = cardBorder
+                        )
                 )
             }
-            items(
+            itemsIndexed(
                 items = group.transactions,
-                key = { it.id },
-                contentType = { "tx_row" }
-            ) { tx ->
+                key = { _, tx -> tx.id },
+                contentType = { _, _ -> "tx_row" }
+            ) { index, tx ->
+                val isLast = index == rowCount - 1
                 Column(
                     modifier = Modifier
                         .widthIn(max = 760.dp)
                         .fillMaxWidth()
                         .animateItem()
+                        .padding(horizontal = 10.dp)
+                        .ledgerCardSegment(
+                            segment = if (isLast) CardSegment.BOTTOM else CardSegment.MIDDLE,
+                            background = cardBg,
+                            border = cardBorder
+                        )
                 ) {
                     TransactionRowItem(
                         tx = tx,
@@ -1025,17 +1023,17 @@ private fun DailyTransactionsList(
                         compact = compact,
                         onClick = { onEditTransaction(tx) }
                     )
-                    HorizontalDivider(color = LedgerDivider.copy(alpha = 0.55f), thickness = 0.5.dp)
+                    if (!isLast) {
+                        HorizontalDivider(
+                            color = LedgerDivider.copy(alpha = 0.7f),
+                            thickness = 0.5.dp,
+                            modifier = Modifier.padding(start = 25.dp, end = 12.dp)
+                        )
+                    }
                 }
             }
             item(key = "spacer_${group.epochDay}", contentType = "day_spacer") {
-                Box(
-                    modifier = Modifier
-                        .widthIn(max = 760.dp)
-                        .fillMaxWidth()
-                        .height(6.dp)
-                        .background(LedgerBackground)
-                )
+                Spacer(modifier = Modifier.height(10.dp))
             }
         }
     }
@@ -1051,67 +1049,67 @@ private fun DayGroupHeader(
     val weekday = remember(group.epochDay) { LedgerFormatters.weekdayShort(group.epochDay) }
     val monthYear = remember(group.epochDay) { LedgerFormatters.monthYearDot(group.epochDay) }
     val dow = remember(group.epochDay) { LedgerFormatters.dayOfWeekIndex(group.epochDay) }
-    val badgeBg = when (dow) {
-        Calendar.SATURDAY -> LedgerBlue
-        Calendar.SUNDAY -> LedgerCoral
-        else -> LedgerSurfaceHighlight
+    val isToday = remember(group.epochDay) { group.epochDay == LedgerFormatters.todayEpochDay() }
+    val accent = when {
+        isToday -> LedgerGreen
+        dow == Calendar.SUNDAY -> LedgerCoral
+        dow == Calendar.SATURDAY -> LedgerBlue
+        else -> LedgerAmber
     }
     val hasIncome = group.dayIncome.roundToLong() > 0L
     val hasExpense = group.dayExpense.roundToLong() > 0L
 
-    Column(modifier = modifier.background(LedgerSurfaceElevated.copy(alpha = 0.55f))) {
+    // Highlighted heading: tinted band, accent bar and a date badge, so each day stands out.
+    Column(modifier = modifier) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 7.dp),
+                .background(accent.copy(alpha = 0.09f))
+                .drawBehind {
+                    drawRect(accent, size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height))
+                }
+                .padding(start = 14.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = dayNum,
-                style = MaterialTheme.typography.titleLarge.copy(
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 16.5.sp
-                ),
-                color = LedgerTextPrimary,
-                maxLines = 1,
-                softWrap = false
-            )
-            Spacer(modifier = Modifier.width(6.dp))
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(badgeBg)
-                    .padding(horizontal = 5.dp, vertical = 2.dp)
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(accent.copy(alpha = 0.18f)),
+                contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = weekday,
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                    color = Color.White,
-                    fontWeight = FontWeight.Medium,
+                    text = dayNum,
+                    style = TabularAmountStyle.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
+                    color = accent,
                     maxLines = 1,
                     softWrap = false
                 )
             }
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = monthYear,
-                style = MaterialTheme.typography.labelSmall,
-                color = LedgerTextMuted,
-                maxLines = 1,
-                softWrap = false
-            )
-
-            Spacer(modifier = Modifier.weight(1f))
-
+            Spacer(modifier = Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = if (isToday) "Today · $weekday" else weekday,
+                    style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.5.sp),
+                    fontWeight = FontWeight.SemiBold,
+                    color = LedgerTextPrimary,
+                    maxLines = 1,
+                    softWrap = false
+                )
+                Text(
+                    text = "$monthYear · ${group.transactions.size} ${if (group.transactions.size == 1) "entry" else "entries"}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = LedgerTextMuted,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
             if (hasIncome || hasExpense) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                Column(horizontalAlignment = Alignment.End) {
                     if (hasIncome) {
                         Text(
                             text = LedgerFormatters.formatWholeAmount(group.dayIncome, symbol),
-                            style = TabularAmountStyle.copy(fontSize = 11.5.sp, fontWeight = FontWeight.Medium),
+                            style = TabularAmountStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
                             color = LedgerBlue,
                             maxLines = 1,
                             softWrap = false
@@ -1120,7 +1118,7 @@ private fun DayGroupHeader(
                     if (hasExpense) {
                         Text(
                             text = LedgerFormatters.formatWholeAmount(group.dayExpense, symbol),
-                            style = TabularAmountStyle.copy(fontSize = 11.5.sp, fontWeight = FontWeight.Medium),
+                            style = TabularAmountStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
                             color = LedgerCoral,
                             maxLines = 1,
                             softWrap = false
@@ -1129,7 +1127,7 @@ private fun DayGroupHeader(
                 }
             }
         }
-        HorizontalDivider(color = LedgerDivider.copy(alpha = 0.72f), thickness = 0.75.dp)
+        HorizontalDivider(color = accent.copy(alpha = 0.22f), thickness = 1.dp)
     }
 }
 
@@ -1525,4 +1523,111 @@ private fun buildTxListModel(
         }
     }
     return TxListModel(txs, viewModel.groupByDay(txs), inc, exp)
+}
+
+/**
+ * Search field that replaces the header row itself (back arrow, text field, clear), so typing
+ * happens in place. The keyboard opens straight away; Back or the arrow closes search and clears it.
+ */
+@Composable
+internal fun InlineSearchHeader(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onClose: () -> Unit,
+    resultCount: Int?,
+    modifier: Modifier = Modifier,
+    placeholder: String = "Search notes, category, account, tag, amount"
+) {
+    val focusRequester = remember { androidx.compose.ui.focus.FocusRequester() }
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    LaunchedEffect(Unit) {
+        focusRequester.requestFocus()
+        keyboard?.show()
+    }
+    Row(
+        modifier = modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IconButton(onClick = onClose, modifier = Modifier.testTag("tx_search_close")) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                contentDescription = "Close search",
+                tint = LedgerTextPrimary
+            )
+        }
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = LedgerSurfaceElevated,
+            border = BorderStroke(1.dp, LedgerCoral.copy(alpha = 0.55f)),
+            modifier = Modifier
+                .weight(1f)
+                .heightIn(min = 40.dp)
+        ) {
+            Row(
+                modifier = Modifier.padding(start = 10.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Search,
+                    contentDescription = null,
+                    tint = LedgerCoral,
+                    modifier = Modifier.size(17.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                    if (query.isEmpty()) {
+                        Text(
+                            text = placeholder,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = LedgerTextMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    androidx.compose.foundation.text.BasicTextField(
+                        value = query,
+                        onValueChange = onQueryChange,
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = LedgerTextPrimary),
+                        cursorBrush = androidx.compose.ui.graphics.SolidColor(LedgerCoral),
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                            imeAction = androidx.compose.ui.text.input.ImeAction.Search
+                        ),
+                        keyboardActions = androidx.compose.foundation.text.KeyboardActions(
+                            onSearch = { keyboard?.hide() }
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 10.dp)
+                            .focusRequester(focusRequester)
+                            .testTag("tx_search_input")
+                    )
+                }
+                if (query.isNotEmpty() && resultCount != null) {
+                    Text(
+                        text = "$resultCount",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = LedgerTextMuted,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
+                }
+                if (query.isNotEmpty()) {
+                    IconButton(
+                        onClick = {
+                            onQueryChange("")
+                            focusRequester.requestFocus()
+                        },
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = "Clear search",
+                            tint = LedgerTextSecondary,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
 }

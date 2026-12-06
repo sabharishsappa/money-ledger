@@ -108,4 +108,15 @@ object LedgerViewPrefs {
         _state.value = _state.value.copy(statementFields = safe)
         prefs?.edit()?.putStringSet(KEY_STATEMENT_FIELDS, safe.map { it.name }.toSet())?.apply()
     }
+
+    // ----- Generic persisted view state (filters, sort orders, chosen presets, expanded groups) -----
+    // Every screen-level choice is stored here so it stays exactly as the user left it, across
+    // screens and app restarts, until they change it themselves.
+
+    fun readString(key: String): String? = prefs?.getString("vs_$key", null)
+
+    fun writeString(key: String, value: String?) {
+        val p = prefs ?: return
+        if (value == null) p.edit().remove("vs_$key").apply() else p.edit().putString("vs_$key", value).apply()
+    }
 }

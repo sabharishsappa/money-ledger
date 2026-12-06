@@ -164,11 +164,11 @@ fun IncomeExpenseAnalyticsContent(
     val metricNoun = if (isExpense) "Expenses" else "Income"
     val symbol = bundle.settings.mainCurrencySymbol
 
-    var monthSpan by remember(isExpense) { mutableStateOf(AnalyticsMonthSpan.ACTIVE_SPAN) }
+    var monthSpan by com.example.ui.components.rememberPersistedEnum("analytics_${isExpense}_span", AnalyticsMonthSpan.ACTIVE_SPAN)
     var showSpanDropdown by remember { mutableStateOf(false) }
-    var selectedTagKeys by remember(isExpense) { mutableStateOf(setOf<String>()) }
+    var selectedTagKeys by com.example.ui.components.rememberPersistedStringSet("analytics_${isExpense}_tags")
     var showTagFilterDialog by remember { mutableStateOf(false) }
-    var latestFirstCols by remember(isExpense) { mutableStateOf(false) }
+    var latestFirstCols by com.example.ui.components.rememberPersistedBoolean("analytics_${isExpense}_latest_first", false)
     var selectedMonthKey by remember(isExpense) { mutableStateOf<String?>(null) }
     var expandedCategoryIds by remember(isExpense) { mutableStateOf(setOf<String>()) }
 

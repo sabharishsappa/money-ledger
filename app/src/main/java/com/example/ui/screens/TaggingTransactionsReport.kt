@@ -141,16 +141,16 @@ fun TaggingTransactionsReportContent(
         )
     }
 
-    var datePreset by remember { mutableStateOf(TagReportDatePreset.ALL) }
-    var customStartEpochDay by remember { mutableStateOf(defaultMonthStart) }
-    var customEndEpochDay by remember { mutableStateOf(today) }
+    var datePreset by com.example.ui.components.rememberPersistedEnum("txdetails_preset", TagReportDatePreset.ALL)
+    var customStartEpochDay by com.example.ui.components.rememberPersistedLong("txdetails_start", defaultMonthStart)
+    var customEndEpochDay by com.example.ui.components.rememberPersistedLong("txdetails_end", today)
 
     // Empty set means "All" (shows all transactions in the active date range).
-    var selectedTagKeys by remember { mutableStateOf(setOf<String>()) }
+    var selectedTagKeys by com.example.ui.components.rememberPersistedStringSet("txdetails_tags")
     // Selectable fields: only ticked fields appear in the report rows and column headers.
-    var selectedFields by remember { mutableStateOf(DEFAULT_TRANSACTION_DETAIL_FIELDS) }
+    var selectedFields by com.example.ui.components.rememberPersistedEnumSet("txdetails_fields", DEFAULT_TRANSACTION_DETAIL_FIELDS)
     // Default to Latest -> Oldest display order, while running accumulation stays chronological.
-    var newestFirst by remember { mutableStateOf(true) }
+    var newestFirst by com.example.ui.components.rememberPersistedBoolean("txdetails_newest_first", true)
     // Track expanded monthly rows when period range is wide.
     var expandedMonthKeys by remember { mutableStateOf(setOf<Int>()) }
 

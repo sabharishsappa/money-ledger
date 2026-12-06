@@ -145,8 +145,9 @@ fun ReportsScreen(
 ) {
     val symbol = bundle.settings.mainCurrencySymbol
 
-    var openedReport by remember { mutableStateOf<AvailableReport?>(null) }
-    var periodMode by remember { mutableStateOf(ReportPeriodMode.MONTHLY) }
+    // Saveable so an opened report is still open after visiting an entry and coming back.
+    var openedReport by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<AvailableReport?>(null) }
+    var periodMode by com.example.ui.components.rememberPersistedEnum("reports_period_mode", ReportPeriodMode.MONTHLY)
     var showPeriodDropdown by remember { mutableStateOf(false) }
     var selectedIndex by remember { mutableIntStateOf(-1) }
 

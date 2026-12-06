@@ -1,3 +1,5 @@
+@file:OptIn(kotlinx.coroutines.FlowPreview::class)
+
 package com.example.viewmodel
 
 import android.util.Log
@@ -37,6 +39,9 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -651,9 +656,23 @@ class LedgerViewModel(
 ) : ViewModel() {
 
     private val _filterState = MutableStateFlow(
-        FilterState(selectedMainTxFields = com.example.util.LedgerViewPrefs.state.value.mainTxFields)
+        FilterStatePersistence.restore(
+            FilterState(selectedMainTxFields = com.example.util.LedgerViewPrefs.state.value.mainTxFields)
+        )
     )
     val filterState: StateFlow<FilterState> = _filterState.asStateFlow()
+
+    init {
+        // Filters, date ranges and report choices stay exactly as the user left them (also after
+        // a restart) until they change them. Saved shortly after each change, off the main thread.
+        viewModelScope.launch(Dispatchers.IO) {
+            _filterState
+                .map { FilterStatePersistence.encode(it) }
+                .distinctUntilChanged()
+                .debounce(250L)
+                .collect { FilterStatePersistence.save(it) }
+        }
+    }
 
     private val _toastMessage = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val toastMessage: SharedFlow<String> = _toastMessage.asSharedFlow()
@@ -2740,5 +2759,71 @@ class LedgerViewModel(
 
     private companion object {
         const val TAG = "LedgerViewModel"
+    }
+}
+
+
+/** Saves and restores the parts of [FilterState] that describe the user's chosen view. */
+internal object FilterStatePersistence {
+    private const val KEY = "filter_state_v1"
+
+    fun encode(f: FilterState): String = org.json.JSONObject().apply {
+        put("favoritesOnly", f.favoritesOnly)
+        put("types", org.json.JSONArray(f.selectedTransactionTypes.map { it.name }))
+        put("tag", f.selectedTagFilter ?: "")
+        put("rangeActive", f.txDateRangeActive)
+        put("rangePreset", f.txDateRangePresetKey)
+        put("rangeStart", f.txDateRangeStartEpochDay ?: Long.MIN_VALUE)
+        put("rangeEnd", f.txDateRangeEndEpochDay ?: Long.MIN_VALUE)
+        put("groupOrder", org.json.JSONArray(f.txGroupOrder.map { it.name }))
+        put("statsPeriod", f.statsPeriodType.name)
+        put("statsExpense", f.statsIsExpenseTab)
+        put("customStart", f.customStartEpochDay)
+        put("customEnd", f.customEndEpochDay)
+    }.toString()
+
+    fun save(encoded: String) = com.example.util.LedgerViewPrefs.writeString(KEY, encoded)
+
+    fun restore(base: FilterState): FilterState {
+        val raw = com.example.util.LedgerViewPrefs.readString(KEY) ?: return base
+        return runCatching {
+            val o = org.json.JSONObject(raw)
+            fun names(key: String): List<String> {
+                val arr = o.optJSONArray(key) ?: return emptyList()
+                return (0 until arr.length()).map { arr.optString(it) }
+            }
+            val types = names("types").mapNotNull { n -> TransactionType.entries.firstOrNull { it.name == n } }.toSet()
+            val order = names("groupOrder").mapNotNull { n -> TxGroupLevel.entries.firstOrNull { it.name == n } }
+            val presetKey = o.optString("rangePreset", "CUSTOM")
+            var start: Long? = o.optLong("rangeStart", Long.MIN_VALUE).takeIf { it != Long.MIN_VALUE }
+            var end: Long? = o.optLong("rangeEnd", Long.MIN_VALUE).takeIf { it != Long.MIN_VALUE }
+            // Relative presets (This Month, Last 30 Days...) are re-resolved against today.
+            val preset = com.example.ui.screens.TagReportDatePreset.entries.firstOrNull { it.name == presetKey }
+            if (preset != null && preset != com.example.ui.screens.TagReportDatePreset.CUSTOM) {
+                val today = LedgerFormatters.todayEpochDay()
+                val bounds = com.example.ui.screens.resolveDatePresetBounds(preset, start ?: today, end ?: today)
+                start = bounds.first
+                end = bounds.second
+            }
+            val rangeActive = o.optBoolean("rangeActive", false)
+            val anchor = if (rangeActive) (end ?: start) else null
+            base.copy(
+                favoritesOnly = o.optBoolean("favoritesOnly", false),
+                selectedTransactionTypes = types,
+                selectedTagFilter = o.optString("tag", "").takeIf { it.isNotBlank() },
+                txDateRangeActive = rangeActive,
+                txDateRangePresetKey = presetKey,
+                txDateRangeStartEpochDay = start,
+                txDateRangeEndEpochDay = end,
+                txGroupOrder = if (order.size == TxGroupLevel.entries.size) order else base.txGroupOrder,
+                statsPeriodType = StatsPeriodType.entries.firstOrNull { it.name == o.optString("statsPeriod") }
+                    ?: base.statsPeriodType,
+                statsIsExpenseTab = o.optBoolean("statsExpense", base.statsIsExpenseTab),
+                customStartEpochDay = o.optLong("customStart", base.customStartEpochDay),
+                customEndEpochDay = o.optLong("customEnd", base.customEndEpochDay),
+                selectedYear = anchor?.let { LedgerFormatters.epochDayYear(it) } ?: base.selectedYear,
+                selectedMonth = anchor?.let { LedgerFormatters.epochDayMonth(it) } ?: base.selectedMonth
+            )
+        }.getOrDefault(base)
     }
 }
