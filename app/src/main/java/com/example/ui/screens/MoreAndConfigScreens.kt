@@ -468,14 +468,21 @@ fun ConfigurationHostScreen(
     onCreateCategoryLedger: (CategoryType, String?) -> Unit,
     onPostEntryForCategoryLedger: (CategoryType, String, String) -> Unit
 ) {
-    var currentRoute by remember(initialRoute) { mutableStateOf(initialRoute) }
+    // A small back stack of settings pages: Back always returns to the page you came from, and the
+    // stack survives opening an entry from here and coming back (saveable).
+    var routeStack by androidx.compose.runtime.saveable.rememberSaveable(initialRoute) {
+        mutableStateOf(listOf(initialRoute))
+    }
+    val currentRoute = routeStack.last()
+    val lastDepth = remember { intArrayOf(routeStack.size) }
+    androidx.compose.runtime.SideEffect { lastDepth[0] = routeStack.size }
+
+    fun navigateTo(route: ConfigRoute) {
+        if (route != routeStack.last()) routeStack = routeStack + route
+    }
 
     fun navigateUp() {
-        if (currentRoute == ConfigRoute.ROOT || currentRoute == initialRoute && initialRoute != ConfigRoute.ROOT) {
-            onBackToMain()
-        } else {
-            currentRoute = ConfigRoute.ROOT
-        }
+        if (routeStack.size <= 1) onBackToMain() else routeStack = routeStack.dropLast(1)
     }
 
     BackHandler { navigateUp() }
@@ -483,7 +490,7 @@ fun ConfigurationHostScreen(
     AnimatedContent(
         targetState = currentRoute,
         transitionSpec = {
-            val goingBack = targetState == ConfigRoute.ROOT
+            val goingBack = routeStack.size < lastDepth[0]
             LedgerMotion.pushPopTransform(goingBack = goingBack)
         },
         label = "config_route_transition"
@@ -493,8 +500,8 @@ fun ConfigurationHostScreen(
                 bundle = bundle,
                 viewModel = viewModel,
                 appLockEnabled = appLockEnabled,
-                onBack = onBackToMain,
-                onNavigate = { currentRoute = it },
+                onBack = { navigateUp() },
+                onNavigate = { navigateTo(it) },
                 onCreateCategoryLedger = onCreateCategoryLedger
             )
             ConfigRoute.CLASSIFICATION -> ClassificationConfigScreen(

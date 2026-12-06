@@ -233,6 +233,30 @@ fun BackupRestoreScreen(
         }
     }
 
+    fun uploadBackupToDrive() {
+        scope.launch {
+            isWorking = true
+            val now = System.currentTimeMillis()
+            val intent = withContext(Dispatchers.IO) {
+                runCatching {
+                    val dir = File(context.cacheDir, "exports").apply { mkdirs() }
+                    val file = File(dir, LedgerBackupManager.defaultFileName(now))
+                    file.outputStream().use { out -> LedgerBackupManager.writeBackup(bundle, out, now) }
+                    LedgerBackupManager.recordBackupCompleted(context, "Google Drive", now)
+                    com.example.backup.AutoBackupRunner.driveUploadIntent(context, file, com.example.backup.AutoJobKind.BACKUP)
+                }.getOrNull()
+            }
+            isWorking = false
+            lastBackupInfo = LedgerBackupManager.getLastBackupInfo(context)
+            if (intent != null) {
+                runCatching { context.startActivity(intent) }
+                    .onFailure { showMessage("Could not open Google Drive") }
+            } else {
+                showMessage("Failed to prepare backup file")
+            }
+        }
+    }
+
     fun createQuickLocalSnapshot() {
         scope.launch {
             isWorking = true
@@ -422,6 +446,19 @@ fun BackupRestoreScreen(
                                 modifier = Modifier.padding(start = 62.dp)
                             )
                             BackupActionRow(
+                                icon = Icons.Filled.CloudUpload,
+                                accent = LedgerBlue,
+                                title = "Upload Backup to Google Drive",
+                                subtitle = "Opens Google Drive with a fresh backup file",
+                                enabled = !isWorking,
+                                onClick = { uploadBackupToDrive() },
+                                modifier = Modifier.testTag("backup_drive_button")
+                            )
+                            HorizontalDivider(
+                                color = LedgerDivider,
+                                modifier = Modifier.padding(start = 62.dp)
+                            )
+                            BackupActionRow(
                                 icon = Icons.Filled.Share,
                                 accent = LedgerGreen,
                                 title = "Share Backup File",
@@ -446,6 +483,11 @@ fun BackupRestoreScreen(
                         }
                     }
                 }
+            }
+
+            // Automatic (scheduled) backups and Excel exports
+            item(key = "auto_backup_section") {
+                AutoBackupSection(onNotify = { showMessage(it) })
             }
 
             // Restore Backup Section

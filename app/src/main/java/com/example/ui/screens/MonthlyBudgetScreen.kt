@@ -1802,7 +1802,7 @@ private fun BudgetTargetPickerDialog(
     onSelectTarget: (BudgetTarget) -> Unit
 ) {
     var searchQuery by remember { mutableStateOf("") }
-    var scopeFilter by remember { mutableStateOf(BudgetPickerScope.ALL) }
+    var scopeFilter by com.example.ui.components.rememberPersistedEnum("budget_picker_scope", BudgetPickerScope.ALL)
 
     val options = remember(bundle.categories, bundle.budgets, summary, searchQuery, scopeFilter) {
         val activeBudgetMap = bundle.budgets

@@ -10,6 +10,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.SystemClock
 import android.provider.OpenableColumns
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -164,15 +165,16 @@ private sealed interface ActiveOverlay {
         val prefillCategoryId: String? = null,
         val prefillSubcategory: String? = null,
         val prefillRepeatFrequency: String? = null,
-        val prefillAccountId: String? = null,
-        /** Where Back / Save returns to (e.g. the account statement it was opened from). */
-        val returnTo: ActiveOverlay = ActiveOverlay.None
+        val prefillAccountId: String? = null
     ) : ActiveOverlay
     data class AccountDetail(val accountId: String) : ActiveOverlay
     data class Configuration(val route: ConfigRoute) : ActiveOverlay
 }
 
-private const val LOCAL_TESTING_USER_ID = "local_device_user"
+/** One screen on the overlay back stack; [id] is unique so each entry keeps its own saved state. */
+private data class OverlayEntry(val id: Long, val overlay: ActiveOverlay)
+
+const val LOCAL_TESTING_USER_ID = "local_device_user"
 
 @Composable
 fun AppNavigation() {
@@ -234,8 +236,36 @@ private fun LocalLedgerShell(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    var activeTab by remember { mutableStateOf(MainTab.TRANSACTIONS) }
-    var overlay by remember { mutableStateOf<ActiveOverlay>(ActiveOverlay.None) }
+    // ----- Navigation -----
+    // Back always goes exactly one step: the open screens form a stack (an entry opened from an
+    // account statement returns to that statement, settings return to the settings page they came
+    // from), and on the main tabs Back returns to the previously visited tab before leaving the app.
+    var tabHistory by remember { mutableStateOf(listOf(MainTab.TRANSACTIONS)) }
+    val activeTab = tabHistory.last()
+    fun selectTab(tab: MainTab) {
+        if (tab != tabHistory.last()) tabHistory = (tabHistory - tab) + tab
+    }
+
+    val shellStateHolder = rememberSaveableStateHolder()
+    var overlayStack by remember { mutableStateOf(listOf<OverlayEntry>()) }
+    var nextOverlayId by remember { mutableLongStateOf(1L) }
+    fun pushOverlay(target: ActiveOverlay) {
+        overlayStack = overlayStack + OverlayEntry(nextOverlayId, target)
+        nextOverlayId += 1
+    }
+    fun popOverlay() {
+        val top = overlayStack.lastOrNull() ?: return
+        overlayStack = overlayStack.dropLast(1)
+        shellStateHolder.removeState("overlay_${top.id}")
+    }
+    fun replaceTopOverlay(target: ActiveOverlay) {
+        popOverlay()
+        pushOverlay(target)
+    }
+    fun clearOverlays() {
+        overlayStack.forEach { shellStateHolder.removeState("overlay_${it.id}") }
+        overlayStack = emptyList()
+    }
     var createCategoryLedgerDialogState by remember { mutableStateOf<Pair<CategoryType, String?>?>(null) }
 
     // ----- Mass export / import (Entries Data, Accounts Master, Income & Expenses Master) -----
@@ -340,16 +370,24 @@ private fun LocalLedgerShell(
         is UiState.Success -> {
             val bundle = state.data
 
+            // Lowest-priority Back handlers: screens register their own (closing a search, a report,
+            // a picker...) later, so those run first. These only act when nothing else handles Back.
+            BackHandler(enabled = overlayStack.isNotEmpty()) { popOverlay() }
+            BackHandler(enabled = overlayStack.isEmpty() && tabHistory.size > 1) {
+                tabHistory = tabHistory.dropLast(1)
+            }
+
             AnimatedContent(
-                targetState = overlay,
+                targetState = overlayStack.lastOrNull(),
                 transitionSpec = {
-                    val enteringOverlay = initialState == ActiveOverlay.None && targetState != ActiveOverlay.None
-                    val exitingOverlay = initialState != ActiveOverlay.None && targetState == ActiveOverlay.None
-                    LedgerMotion.overlayTransform(entering = enteringOverlay, exiting = exitingOverlay)
+                    val fromId = initialState?.id ?: 0L
+                    val toId = targetState?.id ?: 0L
+                    LedgerMotion.overlayTransform(entering = toId > fromId, exiting = toId < fromId)
                 },
                 label = "overlay_transition"
-            ) { currentOverlay ->
-                when (currentOverlay) {
+            ) { currentEntry ->
+              shellStateHolder.SaveableStateProvider(key = currentEntry?.let { "overlay_${it.id}" } ?: "main_tabs") {
+                when (val currentOverlay = currentEntry?.overlay ?: ActiveOverlay.None) {
                     is ActiveOverlay.AddEditTx -> {
                     AddEditTransactionScreen(
                         bundle = bundle,
@@ -361,39 +399,40 @@ private fun LocalLedgerShell(
                         prefillSubcategory = currentOverlay.prefillSubcategory,
                         prefillRepeatFrequency = currentOverlay.prefillRepeatFrequency,
                         prefillAccountId = currentOverlay.prefillAccountId,
-                        onBack = { overlay = currentOverlay.returnTo },
+                        onBack = { popOverlay() },
                         onSave = { existingId, tx, keepOpen ->
                             viewModel.saveTransaction(existingId, tx) { ok ->
-                                if (ok && !keepOpen) {
-                                    overlay = currentOverlay.returnTo
+                                if (ok && !keepOpen && overlayStack.lastOrNull()?.id == currentEntry?.id) {
+                                    popOverlay()
                                 }
                             }
                         },
                         onCopy = { copiedTx ->
-                            overlay = ActiveOverlay.AddEditTx(
-                                existing = null,
-                                draftTransaction = copiedTx,
-                                draftNonce = System.nanoTime(),
-                                returnTo = currentOverlay.returnTo
+                            replaceTopOverlay(
+                                ActiveOverlay.AddEditTx(
+                                    existing = null,
+                                    draftTransaction = copiedTx,
+                                    draftNonce = System.nanoTime()
+                                )
                             )
                         },
                         onDelete = { id ->
                             if (id.isNotBlank()) {
                                 viewModel.deleteTransaction(id) { ok ->
-                                    if (ok) overlay = currentOverlay.returnTo
+                                    if (ok && overlayStack.lastOrNull()?.id == currentEntry?.id) popOverlay()
                                 }
                             } else {
-                                overlay = currentOverlay.returnTo
+                                popOverlay()
                             }
                         },
                         onManageAccounts = {
-                            overlay = ActiveOverlay.Configuration(ConfigRoute.ACCOUNTS_SETTING)
+                            pushOverlay(ActiveOverlay.Configuration(ConfigRoute.ACCOUNTS_SETTING))
                         },
                         onManageCategories = { catType ->
-                            overlay = ActiveOverlay.Configuration(
+                            pushOverlay(ActiveOverlay.Configuration(
                                 if (catType == CategoryType.INCOME) ConfigRoute.INCOME_CATEGORIES
                                 else ConfigRoute.EXPENSE_CATEGORIES
-                            )
+                            ))
                         },
                         onCreateCategoryLedger = { catId, ledgerName, onCreated ->
                             viewModel.addCategoryLedger(bundle, catId, ledgerName, onCreated)
@@ -406,15 +445,16 @@ private fun LocalLedgerShell(
                         accountId = currentOverlay.accountId,
                         bundle = bundle,
                         viewModel = viewModel,
-                        onBack = { overlay = ActiveOverlay.None },
+                        onBack = { popOverlay() },
                         onEditTransaction = { tx ->
-                            overlay = ActiveOverlay.AddEditTx(tx, returnTo = currentOverlay)
+                            pushOverlay(ActiveOverlay.AddEditTx(tx))
                         },
                         onAddTransaction = {
-                            overlay = ActiveOverlay.AddEditTx(
-                                existing = null,
-                                prefillAccountId = currentOverlay.accountId,
-                                returnTo = currentOverlay
+                            pushOverlay(
+                                ActiveOverlay.AddEditTx(
+                                    existing = null,
+                                    prefillAccountId = currentOverlay.accountId
+                                )
                             )
                         }
                     )
@@ -435,19 +475,21 @@ private fun LocalLedgerShell(
                             scope.launch { snackbarHostState.showSnackbar(message) }
                         },
                         onLockNow = {
-                            overlay = ActiveOverlay.None
+                            clearOverlays()
                             if (appLockEnabled) {
                                 isAppLocked = true
                             }
                         },
-                        onBackToMain = { overlay = ActiveOverlay.None },
+                        onBackToMain = { popOverlay() },
                         onEditTransaction = { tx ->
-                            overlay = ActiveOverlay.AddEditTx(tx)
+                            pushOverlay(ActiveOverlay.AddEditTx(tx))
                         },
                         onAddRecurringTransaction = {
-                            overlay = ActiveOverlay.AddEditTx(
-                                existing = null,
-                                prefillRepeatFrequency = RepeatFrequency.MONTHLY.name
+                            pushOverlay(
+                                ActiveOverlay.AddEditTx(
+                                    existing = null,
+                                    prefillRepeatFrequency = RepeatFrequency.MONTHLY.name
+                                )
                             )
                         },
                         onExportExcel = {
@@ -464,7 +506,7 @@ private fun LocalLedgerShell(
                             createCategoryLedgerDialogState = catType to catId
                         },
                         onPostEntryForCategoryLedger = { catType, catId, ledgerName ->
-                            overlay = ActiveOverlay.AddEditTx(
+                            pushOverlay(ActiveOverlay.AddEditTx(
                                 existing = null,
                                 prefillType = if (catType == CategoryType.INCOME) {
                                     TransactionType.INCOME
@@ -473,7 +515,7 @@ private fun LocalLedgerShell(
                                 },
                                 prefillCategoryId = catId,
                                 prefillSubcategory = ledgerName
-                            )
+                            ))
                         }
                     )
                 }
@@ -498,7 +540,7 @@ private fun LocalLedgerShell(
                                         val selected = activeTab == tab
                                         NavigationRailItem(
                                             selected = selected,
-                                            onClick = { activeTab = tab },
+                                            onClick = { selectTab(tab) },
                                             icon = {
                                                 Icon(
                                                     imageVector = tabIcon(tab, selected),
@@ -528,10 +570,10 @@ private fun LocalLedgerShell(
                                         filterState = filterState,
                                         viewModel = viewModel,
                                         appLockEnabled = appLockEnabled,
-                                        onAddTransaction = { overlay = ActiveOverlay.AddEditTx(null) },
-                                        onEditTransaction = { tx -> overlay = ActiveOverlay.AddEditTx(tx) },
-                                        onSelectAccount = { acc -> overlay = ActiveOverlay.AccountDetail(acc.id) },
-                                        onOpenConfig = { route -> overlay = ActiveOverlay.Configuration(route) },
+                                        onAddTransaction = { pushOverlay(ActiveOverlay.AddEditTx(null)) },
+                                        onEditTransaction = { tx -> pushOverlay(ActiveOverlay.AddEditTx(tx)) },
+                                        onSelectAccount = { acc -> pushOverlay(ActiveOverlay.AccountDetail(acc.id)) },
+                                        onOpenConfig = { route -> pushOverlay(ActiveOverlay.Configuration(route)) },
                                         onCreateCategoryLedger = { createCategoryLedgerDialogState = CategoryType.EXPENSE to null },
                                         onMassExport = {
                                             pendingMassExportBundle = bundle
@@ -552,7 +594,7 @@ private fun LocalLedgerShell(
                                 bottomBar = {
                                     LedgerBottomBar(
                                         activeTab = activeTab,
-                                        onSelectTab = { activeTab = it }
+                                        onSelectTab = { selectTab(it) }
                                     )
                                 }
                             ) { innerPadding ->
@@ -562,10 +604,10 @@ private fun LocalLedgerShell(
                                     filterState = filterState,
                                     viewModel = viewModel,
                                     appLockEnabled = appLockEnabled,
-                                    onAddTransaction = { overlay = ActiveOverlay.AddEditTx(null) },
-                                    onEditTransaction = { tx -> overlay = ActiveOverlay.AddEditTx(tx) },
-                                    onSelectAccount = { acc -> overlay = ActiveOverlay.AccountDetail(acc.id) },
-                                    onOpenConfig = { route -> overlay = ActiveOverlay.Configuration(route) },
+                                    onAddTransaction = { pushOverlay(ActiveOverlay.AddEditTx(null)) },
+                                    onEditTransaction = { tx -> pushOverlay(ActiveOverlay.AddEditTx(tx)) },
+                                    onSelectAccount = { acc -> pushOverlay(ActiveOverlay.AccountDetail(acc.id)) },
+                                    onOpenConfig = { route -> pushOverlay(ActiveOverlay.Configuration(route)) },
                                     onCreateCategoryLedger = { createCategoryLedgerDialogState = CategoryType.EXPENSE to null },
                                     onMassExport = {
                                         pendingMassExportBundle = bundle
@@ -581,6 +623,7 @@ private fun LocalLedgerShell(
                     }
                 }
             }
+              }
             }
 
             massImportPlan?.let { plan ->

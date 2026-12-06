@@ -112,6 +112,9 @@ import com.example.data.AccountNature
 import com.example.data.LedgerTransaction
 import com.example.data.TransactionType
 import com.example.ui.components.ConfirmDestructiveDialog
+import com.example.ui.components.CardSegment
+import androidx.compose.foundation.lazy.itemsIndexed
+import com.example.ui.components.ledgerCardSegment
 import com.example.ui.theme.LedgerAmber
 import com.example.ui.theme.LedgerBackground
 import com.example.ui.theme.LedgerBlue
@@ -177,8 +180,9 @@ fun AccountsScreen(
     // Level 1 (Main Groups) are expanded by default; Level 2 (Sub Groups) are collapsed by default
     // so individual ledgers are hidden until the user taps a group or its expand button.
     // Saveable so the expanded/collapsed groups survive switching tabs.
-    var collapsedMainGroupIds by rememberSaveable(stateSaver = StringSetSaver) { mutableStateOf(setOf<String>()) }
-    var expandedGroupIds by rememberSaveable(stateSaver = StringSetSaver) { mutableStateOf(setOf<String>()) }
+    // Persisted, so expanded / collapsed groups stay the same across tabs, screens and restarts.
+    var collapsedMainGroupIds by com.example.ui.components.rememberPersistedStringSet("accounts_collapsed_main")
+    var expandedGroupIds by com.example.ui.components.rememberPersistedStringSet("accounts_expanded_groups")
 
     val viewPrefs by LedgerViewPrefs.state.collectAsStateWithLifecycle()
     val haptics = LocalHapticFeedback.current
@@ -363,42 +367,16 @@ fun AccountsScreen(
             }
         }
 
-        // 3-Column Assets / Liabilities / Total Strip (No decimals)
-        Row(
+        // Net worth hero card: one clear headline number, then Assets vs Liabilities with a ratio bar.
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(LedgerSurface)
-                .padding(vertical = 8.dp, horizontal = 8.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly
+                .padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 10.dp)
         ) {
             val rollingAssets by rememberRollingAmount(bundle.totalAssets)
             val rollingLiabilities by rememberRollingAmount(bundle.totalLiabilities)
             val rollingNet by rememberRollingAmount(bundle.netTotal)
-            SummaryMetricColumn(
-                label = "Assets",
-                value = LedgerFormatters.formatWholeAmount(rollingAssets, symbol, includeSymbol = false),
-                valueColor = if (bundle.totalAssets.roundToLong() < 0L) LedgerCoral else LedgerBlue,
-                modifier = Modifier.weight(1f)
-            )
-            SummaryMetricColumn(
-                label = "Liabilities",
-                value = LedgerFormatters.formatWholeAmount(rollingLiabilities, symbol, includeSymbol = false),
-                valueColor = LedgerCoral,
-                modifier = Modifier.weight(1f)
-            )
-            SummaryMetricColumn(
-                label = "Total",
-                value = LedgerFormatters.formatWholeAmount(rollingNet, symbol, includeSymbol = false),
-                valueColor = if (bundle.netTotal.roundToLong() < 0L) LedgerCoral else LedgerTextPrimary,
-                modifier = Modifier.weight(1f)
-            )
-        }
-
-        AnimatedVisibility(
-            visible = showSummaryBreakdown,
-            enter = LedgerMotion.expandEnter(),
-            exit = LedgerMotion.shrinkExit()
-        ) {
             val posAssets = bundle.totalAssets.coerceAtLeast(0.0)
             val posLiabilities = bundle.totalLiabilities.coerceAtLeast(0.0)
             val totalMagnitude = (posAssets + posLiabilities).coerceAtLeast(1.0)
@@ -408,39 +386,61 @@ fun AccountsScreen(
                 animationSpec = LedgerMotion.smoothSpring(),
                 label = "accounts_asset_ratio"
             )
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(LedgerSurfaceElevated)
-                    .padding(horizontal = 14.dp, vertical = 9.dp)
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = LedgerSurfaceElevated,
+                border = BorderStroke(1.dp, LedgerDivider),
+                modifier = Modifier.fillMaxWidth().testTag("accounts_net_worth_card")
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(8.dp)
-                        .background(LedgerCoral, RoundedCornerShape(4.dp))
-                ) {
-                    if (animatedAssetFraction > 0.005f) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(animatedAssetFraction)
-                                .height(8.dp)
-                                .background(LedgerBlue, RoundedCornerShape(4.dp))
+                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+                    Text(
+                        text = "NET WORTH",
+                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp),
+                        fontWeight = FontWeight.SemiBold,
+                        color = LedgerTextMuted
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = LedgerFormatters.formatWholeAmount(rollingNet, symbol),
+                        style = TabularAmountStyle.copy(fontSize = 24.sp, fontWeight = FontWeight.SemiBold),
+                        color = if (bundle.netTotal.roundToLong() < 0L) LedgerCoral else LedgerTextPrimary,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.testTag("accounts_net_total")
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(LedgerCoral.copy(alpha = 0.85f))
+                    ) {
+                        if (animatedAssetFraction > 0.005f) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(animatedAssetFraction)
+                                    .height(6.dp)
+                                    .background(LedgerBlue)
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        NetWorthLegend(
+                            label = if (showSummaryBreakdown) "Assets ${(targetAssetFraction * 100).toInt()}%" else "Assets",
+                            value = LedgerFormatters.formatWholeAmount(rollingAssets, symbol, includeSymbol = false),
+                            color = if (bundle.totalAssets.roundToLong() < 0L) LedgerCoral else LedgerBlue,
+                            modifier = Modifier.weight(1f)
+                        )
+                        NetWorthLegend(
+                            label = if (showSummaryBreakdown) "Liabilities ${((1f - targetAssetFraction) * 100).toInt()}%" else "Liabilities",
+                            value = LedgerFormatters.formatWholeAmount(rollingLiabilities, symbol, includeSymbol = false),
+                            color = LedgerCoral,
+                            alignEnd = true,
+                            modifier = Modifier.weight(1f)
                         )
                     }
-                }
-                Spacer(modifier = Modifier.height(6.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(
-                        text = "Assets ${(targetAssetFraction * 100).toInt()}%",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = LedgerBlue
-                    )
-                    Text(
-                        text = "Liabilities ${((1f - targetAssetFraction) * 100).toInt()}%",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = LedgerCoral
-                    )
                 }
             }
         }
@@ -540,15 +540,51 @@ fun AccountsScreen(
 
                     val assetAccentBlue = LedgerBlue
                     val liabAccentCoral = LedgerCoral
+                    // Simple view: every main group (Assets, Liabilities...) is its own outlined card.
+                    val useCards = !showTagSplitColumns
+                    val cardBg = LedgerSurface
+                    val cardBorder = LedgerDivider
 
                     LazyColumn(
                         modifier = Modifier.weight(1f).fillMaxWidth(),
                         contentPadding = PaddingValues(bottom = 24.dp)
                     ) {
-                        natureSections.forEach { natureSection ->
+                        natureSections.forEachIndexed { natureIndex, natureSection ->
                             val isNatureExpanded = natureSection.id !in collapsedMainGroupIds
                             val accentColor = if (natureSection.nature == AccountNature.ASSET) assetAccentBlue else liabAccentCoral
                             val guideColor = accentColor.copy(alpha = 0.28f)
+                            val headerKey = "nature_hdr_${natureSection.id}"
+                            val lastRowKey: String = if (!isNatureExpanded) {
+                                headerKey
+                            } else {
+                                val lastSec = natureSection.sections.last()
+                                if (lastSec.group.id in expandedGroupIds && lastSec.accounts.isNotEmpty()) {
+                                    lastSec.accounts.last().account.id
+                                } else {
+                                    "grp_hdr_${lastSec.group.id}"
+                                }
+                            }
+                            val cardMod: (String, Boolean) -> Modifier = { key, isFirst ->
+                                if (!useCards) {
+                                    Modifier
+                                } else {
+                                    val seg = when {
+                                        isFirst && key == lastRowKey -> CardSegment.SINGLE
+                                        isFirst -> CardSegment.TOP
+                                        key == lastRowKey -> CardSegment.BOTTOM
+                                        else -> CardSegment.MIDDLE
+                                    }
+                                    Modifier
+                                        .padding(horizontal = 10.dp)
+                                        .ledgerCardSegment(seg, cardBg, cardBorder)
+                                }
+                            }
+                            val showDividerAfter: (String) -> Boolean = { key -> !(useCards && key == lastRowKey) }
+
+                            // Gap between main groups so each one reads as a separate block.
+                            item(key = "nature_gap_${natureSection.id}", contentType = "nature_gap") {
+                                Spacer(modifier = Modifier.height(if (natureIndex == 0 && useCards) 10.dp else if (useCards) 12.dp else 6.dp))
+                            }
                             val toggleNature = {
                                 collapsedMainGroupIds = if (isNatureExpanded) {
                                     collapsedMainGroupIds + natureSection.id
@@ -558,9 +594,9 @@ fun AccountsScreen(
                             }
 
                             // Level 1: Main Group Header
-                            item(key = "nature_hdr_${natureSection.id}", contentType = "nature_hdr") {
+                            item(key = headerKey, contentType = "nature_hdr") {
                                 val groupCountText = if (natureSection.sections.size == 1) "1 sub group" else "${natureSection.sections.size} sub groups"
-                                Column(modifier = Modifier.animateItem()) {
+                                Column(modifier = Modifier.animateItem().then(cardMod(headerKey, true))) {
                                     if (showTagSplitColumns) {
                                         TagSplitDataRow(
                                             label = natureSection.title,
@@ -573,7 +609,7 @@ fun AccountsScreen(
                                             symbol = symbol,
                                             scrollState = sharedHScroll,
                                             widths = widths,
-                                            rowBackground = LedgerSurfaceElevated,
+                                            rowBackground = accentColor.copy(alpha = 0.11f),
                                             rowTier = AccountRowTier.NATURE_HEADER,
                                             isExpanded = isNatureExpanded,
                                             accentColor = accentColor,
@@ -589,8 +625,8 @@ fun AccountsScreen(
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .heightIn(min = 48.dp)
-                                                .background(LedgerSurfaceElevated)
+                                                .heightIn(min = 52.dp)
+                                                .background(accentColor.copy(alpha = 0.10f))
                                                 .clickable(onClick = toggleNature)
                                                 .padding(start = 10.dp, end = 14.dp, top = 10.dp, bottom = 10.dp)
                                                 .testTag("account_nature_header_${natureSection.id}"),
@@ -603,8 +639,8 @@ fun AccountsScreen(
                                             ) {
                                                 Box(
                                                     modifier = Modifier
-                                                        .width(3.dp)
-                                                        .height(20.dp)
+                                                        .width(4.dp)
+                                                        .height(24.dp)
                                                         .background(accentColor, RoundedCornerShape(2.dp))
                                                 )
                                                 Spacer(modifier = Modifier.width(8.dp))
@@ -618,9 +654,9 @@ fun AccountsScreen(
                                                 Column {
                                                     Text(
                                                         text = natureSection.title,
-                                                        style = MaterialTheme.typography.titleSmall,
+                                                        style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp),
                                                         color = LedgerTextPrimary,
-                                                        fontWeight = FontWeight.Medium,
+                                                        fontWeight = FontWeight.SemiBold,
                                                         maxLines = 1,
                                                         overflow = TextOverflow.Ellipsis
                                                     )
@@ -633,14 +669,16 @@ fun AccountsScreen(
                                             }
                                             Text(
                                                 text = LedgerFormatters.formatSignedWhole(natureSection.subtotal, symbol),
-                                                style = TabularAmountStyle.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Medium),
-                                                color = if (natureSection.subtotal.roundToLong() < 0L) LedgerCoral else LedgerBlue,
+                                                style = TabularAmountStyle.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
+                                                color = if (natureSection.subtotal.roundToLong() < 0L) LedgerCoral else accentColor,
                                                 maxLines = 1,
                                                 softWrap = false
                                             )
                                         }
                                     }
-                                    HorizontalDivider(color = LedgerDivider, thickness = 1.dp)
+                                    if (showDividerAfter(headerKey)) {
+                                        HorizontalDivider(color = accentColor.copy(alpha = 0.25f), thickness = 1.dp)
+                                    }
                                 }
                             }
 
@@ -657,8 +695,9 @@ fun AccountsScreen(
                                         }
                                     }
 
-                                    item(key = "grp_hdr_${section.group.id}", contentType = "group_hdr") {
-                                        Column(modifier = Modifier.animateItem()) {
+                                    val groupKey = "grp_hdr_${section.group.id}"
+                                    item(key = groupKey, contentType = "group_hdr") {
+                                        Column(modifier = Modifier.animateItem().then(cardMod(groupKey, false))) {
                                             if (showTagSplitColumns) {
                                                 TagSplitDataRow(
                                                     label = section.group.name,
@@ -687,7 +726,7 @@ fun AccountsScreen(
                                                     modifier = Modifier
                                                         .fillMaxWidth()
                                                         .heightIn(min = 48.dp)
-                                                        .background(LedgerSurface)
+                                                        .background(if (isGroupExpanded) LedgerSurfaceElevated else Color.Transparent)
                                                         .clickable(onClick = toggleGroup)
                                                         .drawBehind {
                                                             // Tree guide continuing from the main group
@@ -720,7 +759,7 @@ fun AccountsScreen(
                                                         Column {
                                                             Text(
                                                                 text = section.group.name,
-                                                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                                                                 color = LedgerTextPrimary,
                                                                 maxLines = 1,
                                                                 overflow = TextOverflow.Ellipsis
@@ -741,7 +780,9 @@ fun AccountsScreen(
                                                     )
                                                 }
                                             }
-                                            HorizontalDivider(color = LedgerDivider, thickness = 0.5.dp)
+                                            if (showDividerAfter(groupKey)) {
+                                                HorizontalDivider(color = LedgerDivider, thickness = 0.5.dp)
+                                            }
                                         }
                                     }
 
@@ -758,7 +799,7 @@ fun AccountsScreen(
                                                 null
                                             }
 
-                                            Column(modifier = Modifier.animateItem()) {
+                                            Column(modifier = Modifier.animateItem().then(cardMod(item.account.id, false))) {
                                                 if (showTagSplitColumns) {
                                                     TagSplitDataRow(
                                                         label = item.account.name,
@@ -781,7 +822,7 @@ fun AccountsScreen(
                                                         modifier = Modifier
                                                             .fillMaxWidth()
                                                             .heightIn(min = 48.dp)
-                                                            .background(LedgerBackground)
+                                                            .background(if (useCards) Color.Transparent else LedgerBackground)
                                                             .clickable { onSelectAccount(item.account) }
                                                             .drawBehind {
                                                                 val stroke = 1.dp.toPx()
@@ -828,11 +869,13 @@ fun AccountsScreen(
                                                         )
                                                     }
                                                 }
-                                                HorizontalDivider(
-                                                    color = LedgerDivider.copy(alpha = 0.45f),
-                                                    thickness = 0.5.dp,
-                                                    modifier = Modifier.padding(start = if (showTagSplitColumns) 0.dp else 54.dp)
-                                                )
+                                                if (showDividerAfter(item.account.id)) {
+                                                    HorizontalDivider(
+                                                        color = LedgerDivider.copy(alpha = 0.45f),
+                                                        thickness = 0.5.dp,
+                                                        modifier = Modifier.padding(start = if (showTagSplitColumns) 0.dp else 54.dp)
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -906,6 +949,44 @@ fun AccountsScreen(
                 viewModel.saveLedgerEdit(bundle, null, request)
                 showAddLedgerDialog = false
             }
+        )
+    }
+}
+
+@Composable
+private fun NetWorthLegend(
+    label: String,
+    value: String,
+    color: Color,
+    modifier: Modifier = Modifier,
+    alignEnd: Boolean = false
+) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(color)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = LedgerTextSecondary,
+                maxLines = 1
+            )
+        }
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(
+            text = value,
+            style = TabularAmountStyle.copy(fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold),
+            color = color,
+            maxLines = 1,
+            softWrap = false
         )
     }
 }
@@ -1063,8 +1144,8 @@ private fun TagSplitDataRow(
                 AccountRowTier.NATURE_HEADER -> {
                     Box(
                         modifier = Modifier
-                            .width(3.dp)
-                            .height(18.dp)
+                            .width(4.dp)
+                            .height(22.dp)
                             .background(accentColor, RoundedCornerShape(2.dp))
                     )
                     Spacer(modifier = Modifier.width(5.dp))
@@ -1101,7 +1182,7 @@ private fun TagSplitDataRow(
                     text = label,
                     style = when (rowTier) {
                         AccountRowTier.GRAND_TOTAL -> MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
-                        AccountRowTier.NATURE_HEADER -> MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium)
+                        AccountRowTier.NATURE_HEADER -> MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
                         AccountRowTier.ACCOUNT_GROUP -> MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium)
                         AccountRowTier.LEDGER_ITEM -> MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp)
                     },
@@ -1277,11 +1358,12 @@ fun AccountDetailScreen(
             LedgerFormatters.calendarToEpochDay(y, m, LedgerFormatters.daysInMonth(y, m))
     }
 
-    var datePreset by remember { mutableStateOf(TagReportDatePreset.ALL) }
-    var customStartDay by remember { mutableStateOf(defaultRange.first) }
-    var customEndDay by remember { mutableStateOf(defaultRange.second) }
-    var selectedTagKeys by remember { mutableStateOf(emptySet<String>()) }
-    var sortLatestFirst by remember { mutableStateOf(true) }
+    // Statement filters stay as the user left them (per account, also after a restart).
+    var datePreset by com.example.ui.components.rememberPersistedEnum("stmt_${accountId}_preset", TagReportDatePreset.ALL)
+    var customStartDay by com.example.ui.components.rememberPersistedLong("stmt_${accountId}_start", defaultRange.first)
+    var customEndDay by com.example.ui.components.rememberPersistedLong("stmt_${accountId}_end", defaultRange.second)
+    var selectedTagKeys by com.example.ui.components.rememberPersistedStringSet("stmt_${accountId}_tags")
+    var sortLatestFirst by com.example.ui.components.rememberPersistedBoolean("stmt_sort_latest_first", true)
 
     var showEditDialog by remember { mutableStateOf(false) }
     var showDateDialog by remember { mutableStateOf(false) }
@@ -1880,29 +1962,60 @@ fun AccountDetailScreen(
                 }
             }
         } else {
+            val stmtCardBg = LedgerSurface
+            val stmtCardBorder = LedgerDivider
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 96.dp)
+                contentPadding = PaddingValues(top = 8.dp, bottom = 96.dp)
             ) {
+                // Each date is its own card: highlighted date heading, then that day's entries.
                 statementResult.groups.forEach { group ->
+                    val count = group.entries.size
                     item(key = "acc_date_${group.epochDay}", contentType = "acc_date_hdr") {
                         AccountStatementDateHeader(
                             epochDay = group.epochDay,
-                            entryCount = group.entries.size
+                            entryCount = count,
+                            modifier = Modifier
+                                .padding(horizontal = 10.dp)
+                                .ledgerCardSegment(
+                                    if (count == 0) CardSegment.SINGLE else CardSegment.TOP,
+                                    stmtCardBg,
+                                    stmtCardBorder
+                                )
                         )
                     }
-                    items(
+                    itemsIndexed(
                         items = group.entries,
-                        key = { "acc_tx_${it.tx.id}" },
-                        contentType = { "acc_tx_row" }
-                    ) { entry ->
-                        AccountStatementTransactionRow(
-                            entry = entry,
-                            symbol = symbol,
-                            fields = statementFields,
-                            onClick = { onEditTransaction(entry.tx) }
-                        )
-                        HorizontalDivider(color = LedgerDivider.copy(alpha = 0.65f), thickness = 0.5.dp)
+                        key = { _, it -> "acc_tx_${it.tx.id}" },
+                        contentType = { _, _ -> "acc_tx_row" }
+                    ) { index, entry ->
+                        val isLast = index == count - 1
+                        Column(
+                            modifier = Modifier
+                                .padding(horizontal = 10.dp)
+                                .ledgerCardSegment(
+                                    if (isLast) CardSegment.BOTTOM else CardSegment.MIDDLE,
+                                    stmtCardBg,
+                                    stmtCardBorder
+                                )
+                        ) {
+                            AccountStatementTransactionRow(
+                                entry = entry,
+                                symbol = symbol,
+                                fields = statementFields,
+                                onClick = { onEditTransaction(entry.tx) }
+                            )
+                            if (!isLast) {
+                                HorizontalDivider(
+                                    color = LedgerDivider.copy(alpha = 0.65f),
+                                    thickness = 0.5.dp,
+                                    modifier = Modifier.padding(horizontal = 14.dp)
+                                )
+                            }
+                        }
+                    }
+                    item(key = "acc_gap_${group.epochDay}", contentType = "acc_gap") {
+                        Spacer(modifier = Modifier.height(10.dp))
                     }
                 }
             }
@@ -2030,7 +2143,8 @@ private fun AccountMetricMini(
 @Composable
 private fun AccountStatementDateHeader(
     epochDay: Long,
-    entryCount: Int
+    entryCount: Int,
+    modifier: Modifier = Modifier
 ) {
     val dayOfMonth = remember(epochDay) { LedgerFormatters.dayOfMonthPadded(epochDay) }
     val dayOfWeek = remember(epochDay) { LedgerFormatters.weekdayShort(epochDay) }
@@ -2039,17 +2153,22 @@ private fun AccountStatementDateHeader(
         LedgerFormatters.dayOfWeekIndex(epochDay) == Calendar.SUNDAY
     }
 
-    Column(modifier = Modifier.fillMaxWidth().background(LedgerBackground)) {
+    val headingAccent = if (isSunday) LedgerCoral else LedgerBlue
+    Column(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .background(headingAccent.copy(alpha = 0.09f))
+                .drawBehind {
+                    drawRect(headingAccent, size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height))
+                }
+                .padding(start = 16.dp, end = 14.dp, top = 9.dp, bottom = 9.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 text = dayOfMonth,
-                style = TabularAmountStyle.copy(fontSize = 19.sp, fontWeight = FontWeight.Medium),
-                color = LedgerTextPrimary
+                style = TabularAmountStyle.copy(fontSize = 19.sp, fontWeight = FontWeight.SemiBold),
+                color = headingAccent
             )
             Spacer(modifier = Modifier.width(8.dp))
             Surface(
@@ -2078,7 +2197,7 @@ private fun AccountStatementDateHeader(
                 color = LedgerTextMuted
             )
         }
-        HorizontalDivider(color = LedgerDivider.copy(alpha = 0.8f), thickness = 0.6.dp)
+        HorizontalDivider(color = headingAccent.copy(alpha = 0.22f), thickness = 1.dp)
     }
 }
 
@@ -2117,7 +2236,6 @@ private fun AccountStatementTransactionRow(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
-            .background(LedgerSurface)
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 10.dp)
             .testTag("account_stmt_row_${entry.tx.id}"),
