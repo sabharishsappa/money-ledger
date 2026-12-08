@@ -59,7 +59,7 @@ class ReportGroupingTest {
         assertFalse(feb.children[0].isContiguousTimeSpan)
         // Date under a note is no longer one unbroken time span.
         assertFalse(feb.children[0].children[0].isContiguousTimeSpan)
-        assertEquals(3, feb.children[0].depth + 1)
+        assertEquals(2, feb.children[0].children[0].depth)
 
         val noteFirst = buildReportGroupTree(rows, listOf(ReportGroupLevel.NOTE_1, ReportGroupLevel.MONTH), true, ::key)
         val fuel = noteFirst.first { it.label == "Fuel" }
