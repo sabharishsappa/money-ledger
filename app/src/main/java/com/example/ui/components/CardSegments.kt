@@ -4,7 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -50,47 +50,48 @@ fun Modifier.ledgerCardSegment(
     return this
         .clip(shape)
         .background(background)
-        .drawWithContent {
-            drawContent()
+        // The outline is built once per size and reused on every frame (scrolling stays cheap).
+        .drawWithCache {
             val sw = borderWidth.toPx()
             val half = sw / 2f
             val r = radius.toPx().coerceAtMost(size.minDimension / 2f)
             val w = size.width
             val h = size.height
             val stroke = Stroke(width = sw)
-            when (segment) {
-                CardSegment.SINGLE -> drawRoundRect(
-                    color = border,
-                    topLeft = Offset(half, half),
-                    size = Size(w - sw, h - sw),
-                    cornerRadius = CornerRadius(r - half, r - half),
-                    style = stroke
-                )
-                CardSegment.MIDDLE -> {
-                    drawLine(border, Offset(half, 0f), Offset(half, h), sw)
-                    drawLine(border, Offset(w - half, 0f), Offset(w - half, h), sw)
+            val path: Path? = when (segment) {
+                CardSegment.TOP -> Path().apply {
+                    moveTo(half, h)
+                    lineTo(half, r)
+                    arcTo(Rect(half, half, 2 * r - half, 2 * r - half), 180f, 90f, false)
+                    lineTo(w - r, half)
+                    arcTo(Rect(w - 2 * r + half, half, w - half, 2 * r - half), 270f, 90f, false)
+                    lineTo(w - half, h)
                 }
-                CardSegment.TOP -> {
-                    val p = Path().apply {
-                        moveTo(half, h)
-                        lineTo(half, r)
-                        arcTo(Rect(half, half, 2 * r - half, 2 * r - half), 180f, 90f, false)
-                        lineTo(w - r, half)
-                        arcTo(Rect(w - 2 * r + half, half, w - half, 2 * r - half), 270f, 90f, false)
-                        lineTo(w - half, h)
-                    }
-                    drawPath(p, border, style = stroke)
+                CardSegment.BOTTOM -> Path().apply {
+                    moveTo(half, 0f)
+                    lineTo(half, h - r)
+                    arcTo(Rect(half, h - 2 * r + half, 2 * r - half, h - half), 180f, -90f, false)
+                    lineTo(w - r, h - half)
+                    arcTo(Rect(w - 2 * r + half, h - 2 * r + half, w - half, h - half), 90f, -90f, false)
+                    lineTo(w - half, 0f)
                 }
-                CardSegment.BOTTOM -> {
-                    val p = Path().apply {
-                        moveTo(half, 0f)
-                        lineTo(half, h - r)
-                        arcTo(Rect(half, h - 2 * r + half, 2 * r - half, h - half), 180f, -90f, false)
-                        lineTo(w - r, h - half)
-                        arcTo(Rect(w - 2 * r + half, h - 2 * r + half, w - half, h - half), 90f, -90f, false)
-                        lineTo(w - half, 0f)
+                else -> null
+            }
+            onDrawWithContent {
+                drawContent()
+                when (segment) {
+                    CardSegment.SINGLE -> drawRoundRect(
+                        color = border,
+                        topLeft = Offset(half, half),
+                        size = Size(w - sw, h - sw),
+                        cornerRadius = CornerRadius(r - half, r - half),
+                        style = stroke
+                    )
+                    CardSegment.MIDDLE -> {
+                        drawLine(border, Offset(half, 0f), Offset(half, h), sw)
+                        drawLine(border, Offset(w - half, 0f), Offset(w - half, h), sw)
                     }
-                    drawPath(p, border, style = stroke)
+                    else -> path?.let { drawPath(it, border, style = stroke) }
                 }
             }
         }
