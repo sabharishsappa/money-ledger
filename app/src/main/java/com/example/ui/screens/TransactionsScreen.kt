@@ -107,7 +107,6 @@ import com.example.viewmodel.DayTransactionGroup
 import com.example.viewmodel.FilterState
 import com.example.viewmodel.LedgerDataBundle
 import com.example.viewmodel.LedgerViewModel
-import java.util.Calendar
 import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
@@ -192,6 +191,7 @@ fun TransactionsScreen(
         else formatDateChipLabel(activePreset, activeStartDay, activeEndDay)
     }
 
+    val isSearching = filter.searchQuery.isNotBlank()
     val hasAnyActiveFilter = filter.selectedTransactionTypes.isNotEmpty() ||
         filter.selectedTagFilter != null ||
         filter.txDateRangeActive ||
@@ -783,13 +783,35 @@ fun TransactionsScreen(
                 HorizontalDivider(color = LedgerDivider.copy(alpha = 0.72f), thickness = 1.dp)
             }
 
+            if (isSearching) {
+                Box(
+                    modifier = Modifier.fillMaxWidth().background(LedgerSurface),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Searching all transactions · ${monthTransactions.size} " +
+                            if (monthTransactions.size == 1) "match" else "matches",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                        color = LedgerTextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .widthIn(max = 760.dp)
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 6.dp)
+                            .testTag("tx_search_scope_label")
+                    )
+                }
+                HorizontalDivider(color = LedgerDivider.copy(alpha = 0.72f), thickness = 1.dp)
+            }
+
             // Main Transactions List (as presented in the standard daily-grouped ledger view)
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
                     .horizontalPeriodSwipe(
-                        enabled = !filter.txDateRangeActive,
+                        enabled = !filter.txDateRangeActive && !isSearching,
                         onSwipeNext = { viewModel.nextMonth() },
                         onSwipePrevious = { viewModel.previousMonth() }
                     )
@@ -802,6 +824,7 @@ fun TransactionsScreen(
                     compact = viewPrefs.txRowDensity == TxRowDensity.COMPACT,
                     hasAnyActiveFilter = hasAnyActiveFilter,
                     isDateRangeActive = filter.txDateRangeActive,
+                    isSearching = isSearching,
                     onResetFilters = { viewModel.resetTransactionsFilters() },
                     onEditTransaction = onEditTransaction
                 )
@@ -920,6 +943,7 @@ private fun DailyTransactionsList(
     compact: Boolean,
     hasAnyActiveFilter: Boolean,
     isDateRangeActive: Boolean,
+    isSearching: Boolean,
     onResetFilters: () -> Unit,
     onEditTransaction: (LedgerTransaction) -> Unit
 ) {
@@ -938,6 +962,7 @@ private fun DailyTransactionsList(
                 Spacer(modifier = Modifier.height(14.dp))
                 Text(
                     text = when {
+                        isSearching -> "No transactions match your search"
                         hasAnyActiveFilter && !isDateRangeActive -> "No matching transactions"
                         isDateRangeActive -> "No transactions in this date range"
                         else -> "No transactions for this month"
@@ -1048,54 +1073,65 @@ private fun DayGroupHeader(
     val dayNum = remember(group.epochDay) { LedgerFormatters.dayOfMonthPadded(group.epochDay) }
     val weekday = remember(group.epochDay) { LedgerFormatters.weekdayShort(group.epochDay) }
     val monthYear = remember(group.epochDay) { LedgerFormatters.monthYearDot(group.epochDay) }
-    val dow = remember(group.epochDay) { LedgerFormatters.dayOfWeekIndex(group.epochDay) }
     val isToday = remember(group.epochDay) { group.epochDay == LedgerFormatters.todayEpochDay() }
-    val accent = when {
-        isToday -> LedgerGreen
-        dow == Calendar.SUNDAY -> LedgerCoral
-        dow == Calendar.SATURDAY -> LedgerBlue
-        else -> LedgerAmber
-    }
     val hasIncome = group.dayIncome.roundToLong() > 0L
     val hasExpense = group.dayExpense.roundToLong() > 0L
+    // Every day heading uses the same calm tone, so the colour on screen belongs only to the
+    // three transaction types (income, expense, transfer).
+    val bandColor = LedgerSurfaceElevated
+    val badgeColor = LedgerSurfaceHighlight
+    val dayInk = LedgerTextPrimary
 
-    // Highlighted heading: tinted band, accent bar and a date badge, so each day stands out.
     Column(modifier = modifier) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(accent.copy(alpha = 0.09f))
-                .drawBehind {
-                    drawRect(accent, size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height))
-                }
-                .padding(start = 14.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+                .background(bandColor)
+                .padding(start = 12.dp, end = 14.dp, top = 9.dp, bottom = 9.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(accent.copy(alpha = 0.18f)),
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(badgeColor),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = dayNum,
                     style = TabularAmountStyle.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
-                    color = accent,
+                    color = dayInk,
                     maxLines = 1,
                     softWrap = false
                 )
             }
-            Spacer(modifier = Modifier.width(10.dp))
+            Spacer(modifier = Modifier.width(11.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = if (isToday) "Today · $weekday" else weekday,
-                    style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.5.sp),
-                    fontWeight = FontWeight.SemiBold,
-                    color = LedgerTextPrimary,
-                    maxLines = 1,
-                    softWrap = false
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = weekday,
+                        style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.5.sp, letterSpacing = 0.1.sp),
+                        fontWeight = FontWeight.SemiBold,
+                        color = dayInk,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                    if (isToday) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "TODAY",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, letterSpacing = 0.8.sp),
+                            fontWeight = FontWeight.SemiBold,
+                            color = LedgerTextSecondary,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(5.dp))
+                                .background(badgeColor)
+                                .padding(horizontal = 5.dp, vertical = 1.dp)
+                        )
+                    }
+                }
                 Text(
                     text = "$monthYear · ${group.transactions.size} ${if (group.transactions.size == 1) "entry" else "entries"}",
                     style = MaterialTheme.typography.labelSmall,
@@ -1127,7 +1163,7 @@ private fun DayGroupHeader(
                 }
             }
         }
-        HorizontalDivider(color = accent.copy(alpha = 0.22f), thickness = 1.dp)
+        HorizontalDivider(color = LedgerDivider, thickness = 0.75.dp)
     }
 }
 
@@ -1148,16 +1184,14 @@ fun TransactionRowItem(
         TransactionType.EXPENSE -> "Expense"
         TransactionType.TRANSFER -> "Transfer"
     }
+    // One colour per type, used for the rail and the type pill: income blue, expense coral,
+    // transfer green (the same colours as the Type filter).
     val typeAccent = when (txType) {
         TransactionType.INCOME -> LedgerBlue
         TransactionType.EXPENSE -> LedgerCoral
-        TransactionType.TRANSFER -> LedgerTextSecondary
+        TransactionType.TRANSFER -> LedgerGreen
     }
-    val leftRailColor = when (txType) {
-        TransactionType.INCOME -> LedgerBlue.copy(alpha = 0.75f)
-        TransactionType.EXPENSE -> LedgerCoral.copy(alpha = 0.75f)
-        TransactionType.TRANSFER -> LedgerBorder
-    }
+    val leftRailColor = typeAccent
 
     val showType = MainTransactionField.TYPE in selectedFields
     val showNote1 = MainTransactionField.NOTE_1 in selectedFields && tx.note.isNotBlank()
@@ -1254,9 +1288,9 @@ fun TransactionRowItem(
         // Subtle vertical direction indicator rail
         Box(
             modifier = Modifier
-                .width(3.dp)
-                .height(if (compact) 22.dp else 30.dp)
-                .clip(RoundedCornerShape(2.dp))
+                .width(3.5.dp)
+                .height(if (compact) 24.dp else 32.dp)
+                .clip(RoundedCornerShape(50))
                 .background(leftRailColor)
         )
         Spacer(modifier = Modifier.width(10.dp))
@@ -1335,10 +1369,7 @@ fun TransactionRowItem(
                                 modifier = Modifier
                                     .align(Alignment.CenterVertically)
                                     .clip(RoundedCornerShape(6.dp))
-                                    .background(
-                                        if (txType == TransactionType.TRANSFER) LedgerSurfaceHighlight
-                                        else typeAccent.copy(alpha = 0.13f)
-                                    )
+                                    .background(typeAccent.copy(alpha = 0.13f))
                                     .padding(horizontal = 6.dp, vertical = 2.dp)
                             ) {
                                 Text(

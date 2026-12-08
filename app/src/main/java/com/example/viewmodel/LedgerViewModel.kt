@@ -322,7 +322,11 @@ data class LedgerDataBundle(
                 .append(tx.subcategory.orEmpty()).append('\u0001')
                 .append(categoryById(tx.categoryId)?.name.orEmpty()).append('\u0001')
                 .append(accountName(tx.accountId)).append('\u0001')
-            tx.toAccountId?.let { sb.append(accountName(it)) }
+            tx.toAccountId?.let { sb.append(accountName(it)).append('\u0001') }
+            // Amount, so typing "1250" or "1250.50" finds the entry.
+            val whole = kotlin.math.round(tx.amount).toLong()
+            sb.append(whole).append('\u0001')
+            if (tx.amount != whole.toDouble()) sb.append(String.format(java.util.Locale.US, "%.2f", tx.amount))
             map[tx.id] = sb.toString().lowercase()
         }
         map
@@ -931,8 +935,11 @@ class LedgerViewModel(
         } else {
             LedgerFormatters.monthEpochBounds(filter.selectedYear, filter.selectedMonth)
         }
+        // A search looks through every transaction, not just the month or range on screen.
         return bundle.transactions.filter { tx ->
-            if (filter.txDateRangeActive) {
+            if (hasQuery) {
+                // no date restriction while searching
+            } else if (filter.txDateRangeActive) {
                 if (rangeStart != null && rangeEnd != null && tx.epochDay !in rangeStart..rangeEnd) {
                     return@filter false
                 }

@@ -44,3 +44,19 @@ jobs:
           gh release create latest MoneyLedger.apk \
             --title "MoneyLedger (latest build)" \
             --notes "Debug APK built from ${GITHUB_SHA}. Download MoneyLedger.apk on your Android phone and install it."
+
+      - name: Publish preview pre-release for this pull request
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk MoneyLedger-preview.apk
+          TAG="preview-pr-${PR_NUMBER}"
+          gh release delete "$TAG" --yes --cleanup-tag || true
+          gh release create "$TAG" MoneyLedger-preview.apk \
+            --prerelease \
+            --target "$HEAD_SHA" \
+            --title "MoneyLedger preview (PR #${PR_NUMBER})" \
+            --notes "Test build of pull request #${PR_NUMBER} (${HEAD_SHA}). Download MoneyLedger-preview.apk on your Android phone and install it."
