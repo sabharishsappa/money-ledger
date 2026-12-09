@@ -16,8 +16,10 @@ android {
     applicationId = "com.aistudio.moneyledger.vkpqzm"
     minSdk = 24
     targetSdk = 36
-    versionCode = 1
-    versionName = "1.0"
+    // CI passes a growing build number and a readable name (for example 1.57 or 1.57-pr14) so
+    // every published APK is a distinct, numbered version that installs over the previous one.
+    versionCode = providers.gradleProperty("moneyledger.versionCode").orNull?.toIntOrNull() ?: 1
+    versionName = providers.gradleProperty("moneyledger.versionName").orNull ?: "1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
