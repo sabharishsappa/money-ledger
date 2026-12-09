@@ -1,5 +1,6 @@
 package com.example.util
 
+import com.example.data.CategoryType
 import com.example.data.LedgerTransaction
 import com.example.data.RepeatFrequency
 import com.example.data.TransactionType
@@ -64,8 +65,12 @@ object LedgerExcelExporter {
      * - Expense:  From Account = Payment Account (From Tag = Account Tag), To Account = Expense Ledger (To Tag = Expense Tag)
      * - Income:   From Account = Income Ledger (From Tag = Income Tag),    To Account = Receiving Account (To Tag = Account Tag)
      * - Transfer: From Account = Source Account (From Tag = Source Tag),   To Account = Destination Account (To Tag = Dest Tag)
+     *
+     * Income / Expense ledgers are written by ledger name only (e.g. "Salary (A)", not "Salary Income / Salary (A)").
+     * When no ledger was picked, the sub group name is used as the ledger name.
      */
     fun buildExportRows(bundle: LedgerDataBundle): List<TransactionExportRow> {
+        val ledgerOwners = buildLedgerOwners(bundle)
         val sortedTx = bundle.transactions.sortedWith(
             compareBy<LedgerTransaction> { it.epochDay }.thenBy { it.timestampMillis }
         )
@@ -84,13 +89,10 @@ object LedgerExcelExporter {
             val fav = tx.favorite
 
             fun categoryLabel(fallback: String): String {
-                val catName = bundle.categoryById(tx.categoryId)?.name?.takeIf { it.isNotBlank() } ?: fallback
+                val cat = bundle.categoryById(tx.categoryId)
+                val catName = cat?.name?.trim()?.takeIf { it.isNotBlank() } ?: fallback
                 val sub = tx.subcategory?.trim().orEmpty()
-                return if (sub.isNotBlank() && bundle.settings.subcategoryEnabled) {
-                    "$catName / $sub"
-                } else {
-                    catName
-                }
+                return ledgerExportLabel(cat?.id, catName, sub.takeIf { bundle.settings.subcategoryEnabled }, cat?.type, ledgerOwners)
             }
 
             when (tx.txType()) {
@@ -162,6 +164,42 @@ object LedgerExcelExporter {
             }
         }
         return rows
+    }
+
+    /**
+     * Maps (type, lower-case name) to the ids of the sub groups that own a ledger or sub group by that name.
+     * Used to spot names that would be ambiguous on re-import.
+     */
+    internal fun buildLedgerOwners(bundle: LedgerDataBundle): Map<Pair<String, String>, Set<String>> {
+        val owners = HashMap<Pair<String, String>, MutableSet<String>>()
+        bundle.categories.forEach { cat ->
+            val type = cat.categoryType().name
+            val names = buildList {
+                cat.name.trim().takeIf { it.isNotEmpty() }?.let { add(it) }
+                cat.subcategories.forEach { sub -> sub.trim().takeIf { it.isNotEmpty() }?.let { add(it) } }
+            }
+            names.forEach { n -> owners.getOrPut(type to n.lowercase(Locale.US)) { HashSet() }.add(cat.id) }
+        }
+        return owners
+    }
+
+    /**
+     * Ledger-only label for the From/To Account column. Falls back to "Sub Group / Ledger" only when the ledger
+     * name alone would not lead a re-import back to this sub group: the same name exists under another sub group
+     * of that type, or the ledger is no longer in this sub group's list.
+     */
+    internal fun ledgerExportLabel(
+        subGroupId: String?,
+        subGroupName: String,
+        ledger: String?,
+        type: String?,
+        ledgerOwners: Map<Pair<String, String>, Set<String>>
+    ): String {
+        val cleanLedger = ledger?.trim().orEmpty()
+        if (cleanLedger.isEmpty() || cleanLedger.equals(subGroupName, ignoreCase = true)) return subGroupName
+        val key = CategoryType.safeValueOf(type ?: "").name to cleanLedger.lowercase(Locale.US)
+        val ambiguous = subGroupId != null && ledgerOwners[key] != setOf(subGroupId)
+        return if (ambiguous) "$subGroupName / $cleanLedger" else cleanLedger
     }
 
     fun buildCsv(bundle: LedgerDataBundle): String {
@@ -340,9 +378,9 @@ object LedgerExcelExporter {
         val guideRows = listOf(
             Triple("Date of Transaction", "Required", "dd/MM/yyyy or yyyy-MM-dd (e.g. 28/11/2026)"),
             Triple("Type", "Optional", "Expense, Income, or Transfer (auto-detected if left blank)"),
-            Triple("From Account", "Required", "Credit side: Payment Account (Expense), Income Category / Ledger (Income), or Source Account (Transfer)"),
+            Triple("From Account", "Required", "Credit side: Payment Account (Expense), Income Ledger name (Income), or Source Account (Transfer)"),
             Triple("From Tag", "Optional", "Tag for From Account (e.g. HM, OF, PR, TR, IN)"),
-            Triple("To Account", "Required", "Debit side: Expense Category / Ledger (Expense), Receiving Account (Income), or Destination Account (Transfer)"),
+            Triple("To Account", "Required", "Debit side: Expense Ledger name (Expense), Receiving Account (Income), or Destination Account (Transfer)"),
             Triple("To Tag", "Optional", "Tag for To Account / Expense or Income Type (e.g. HM, OF, PR)"),
             Triple("Note 1", "Optional", "Primary short note shown in transaction lists and reports"),
             Triple("Note 2", "Optional", "Secondary note (e.g. vendor, merchant, invoice number)"),
