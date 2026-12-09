@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.LedgerAccent
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -1029,7 +1030,7 @@ private fun EmptyBudgetHeroCard(
                     onClick = onQuickAdd,
                     shape = RoundedCornerShape(10.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = LedgerCoral,
+                        containerColor = LedgerAccent,
                         contentColor = Color.White
                     ),
                     modifier = Modifier
@@ -1679,7 +1680,7 @@ private fun SetBudgetLimitDialog(
                         val filtered = raw.filter { it.isDigit() || it == '.' }
                         if (filtered.count { it == '.' } <= 1) limitText = filtered.take(12)
                     },
-                    label = { Text("Monthly Spending Limit ($symbol)") },
+                    label = { Text("Monthly Spending Limit") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     visualTransformation = IndianNumberVisualTransformation,
                     singleLine = true,
@@ -1750,7 +1751,7 @@ private fun SetBudgetLimitDialog(
                 onClick = { onSave(parsedAmount) },
                 enabled = parsedAmount > 0.0,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = LedgerCoral,
+                    containerColor = LedgerAccent,
                     contentColor = Color.White
                 ),
                 modifier = Modifier.testTag("budget_save_button")
@@ -2147,7 +2148,7 @@ private fun BudgetPdfExportDialog(
                     enabled = !isExporting,
                     shape = RoundedCornerShape(10.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = LedgerCoral,
+                        containerColor = LedgerAccent,
                         contentColor = Color.White
                     ),
                     modifier = Modifier

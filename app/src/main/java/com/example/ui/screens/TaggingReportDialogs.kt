@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.LedgerAccent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -313,7 +314,7 @@ internal fun DateRangeFilterDialog(
         confirmButton = {
             Button(
                 onClick = { onApply(draftPreset, draftStart, draftEnd) },
-                colors = ButtonDefaults.buttonColors(containerColor = LedgerCoral),
+                colors = ButtonDefaults.buttonColors(containerColor = LedgerAccent),
                 modifier = Modifier.testTag("tag_report_date_apply_button")
             ) {
                 Text("Apply", color = Color.White)

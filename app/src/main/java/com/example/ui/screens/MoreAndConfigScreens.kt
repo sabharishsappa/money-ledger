@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.LedgerAccent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -380,7 +381,7 @@ fun MoreScreen(
             title = { Text("Quick Guide", color = LedgerTextPrimary) },
             text = {
                 Text(
-                    "• Trans.: Browse Daily, Calendar, Monthly, Total, and Notes views. Tap + to add Income, Expense, or Transfer entries.\n\n" +
+                    "• Transactions: Browse Daily, Calendar, Monthly, Total, and Notes views. Tap + to add Income, Expense, or Transfer entries.\n\n" +
                         "• Accounts: Track Assets, Liabilities, and Net Total across custom account groups. Tap any account for its full statement.\n\n" +
                         "• Reports: Open Stats, Net Worth, Monthly Budget, Income Analytics, Expense Analytics, and Transactions Details from one unified list.",
                     color = LedgerTextSecondary
@@ -671,7 +672,7 @@ private fun ConfigurationMenuScreen(
                 val appearance = LocalAppearancePreferences.current
                 ConfigRow(
                     title = "Theme & Display",
-                    value = "${appearance.themeMode.label} • ${appearance.textSize.label}",
+                    value = "${appearance.themeMode.label} • View ${com.example.util.AppearancePreferences.percent(appearance.displayScale)}",
                     valueColor = LedgerAmber,
                     onClick = { onNavigate(ConfigRoute.APPEARANCE) }
                 )
@@ -1978,7 +1979,7 @@ private fun TagSettingScreen(
                     },
                     enabled = trimmedNew.isNotEmpty() && trimmedNew != oldTag,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = LedgerCoral,
+                        containerColor = LedgerAccent,
                         contentColor = Color.White
                     ),
                     modifier = Modifier.testTag("rename_tag_save_button")
@@ -2056,7 +2057,7 @@ private fun RepeatSettingScreen(
                             onClick = onAddRecurringTransaction,
                             shape = RoundedCornerShape(10.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = LedgerCoral,
+                                containerColor = LedgerAccent,
                                 contentColor = Color.White
                             ),
                             modifier = Modifier
@@ -2116,7 +2117,7 @@ private fun RepeatSettingScreen(
         if (repeating.isNotEmpty()) {
             androidx.compose.material3.FloatingActionButton(
                 onClick = onAddRecurringTransaction,
-                containerColor = LedgerCoral,
+                containerColor = LedgerAccent,
                 contentColor = Color.White,
                 shape = CircleShape,
                 modifier = Modifier

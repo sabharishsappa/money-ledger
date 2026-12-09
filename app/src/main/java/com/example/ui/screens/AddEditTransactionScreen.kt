@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.LedgerAccent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -1644,12 +1645,6 @@ fun AddEditTransactionScreen(
                 } else null
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = bundle.settings.mainCurrencySymbol,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = LedgerTextSecondary,
-                        modifier = Modifier.padding(end = 6.dp)
-                    )
                     BasicTextField(
                         value = amountText,
                         onValueChange = { raw ->

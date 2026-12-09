@@ -30,9 +30,23 @@ enum class AppTextFormat(val label: String, val subtitle: String) {
 data class AppearancePreferences(
     val themeMode: AppThemeMode = AppThemeMode.DARK,
     val textSize: AppTextSize = AppTextSize.MEDIUM,
-    val textFormat: AppTextFormat = AppTextFormat.SYSTEM
+    val textFormat: AppTextFormat = AppTextFormat.SYSTEM,
+    /** Fine text scale chosen on the slider (1.0 = 100%). Presets above set it too. */
+    val textScale: Float = 1.0f,
+    /** Scales the whole layout (spacing, icons, cards and text) like Android's display size. */
+    val displayScale: Float = 1.0f
 ) {
-    fun summaryLabel(): String = "${themeMode.label} • ${textSize.label} • ${textFormat.label}"
+    fun summaryLabel(): String =
+        "${themeMode.label} • Text ${percent(textScale)} • View ${percent(displayScale)} • ${textFormat.label}"
+
+    companion object {
+        const val MIN_TEXT_SCALE = 0.80f
+        const val MAX_TEXT_SCALE = 1.40f
+        const val MIN_DISPLAY_SCALE = 0.80f
+        const val MAX_DISPLAY_SCALE = 1.30f
+
+        fun percent(scale: Float): String = "${(scale * 100f).toInt()}%"
+    }
 }
 
 object AppearanceManager {
@@ -40,6 +54,8 @@ object AppearanceManager {
     private const val KEY_THEME_MODE = "theme_mode"
     private const val KEY_TEXT_SIZE = "text_size"
     private const val KEY_TEXT_FORMAT = "text_format"
+    private const val KEY_TEXT_SCALE = "text_scale"
+    private const val KEY_DISPLAY_SCALE = "display_scale"
 
     private val _state = MutableStateFlow(AppearancePreferences())
     val state: StateFlow<AppearancePreferences> = _state.asStateFlow()
@@ -61,7 +77,17 @@ object AppearanceManager {
             val format = runCatching {
                 AppTextFormat.valueOf(prefs.getString(KEY_TEXT_FORMAT, AppTextFormat.SYSTEM.name) ?: AppTextFormat.SYSTEM.name)
             }.getOrDefault(AppTextFormat.SYSTEM)
-            _state.value = AppearancePreferences(themeMode = theme, textSize = size, textFormat = format)
+            val textScale = prefs.getFloat(KEY_TEXT_SCALE, size.scale)
+                .coerceIn(AppearancePreferences.MIN_TEXT_SCALE, AppearancePreferences.MAX_TEXT_SCALE)
+            val displayScale = prefs.getFloat(KEY_DISPLAY_SCALE, 1.0f)
+                .coerceIn(AppearancePreferences.MIN_DISPLAY_SCALE, AppearancePreferences.MAX_DISPLAY_SCALE)
+            _state.value = AppearancePreferences(
+                themeMode = theme,
+                textSize = size,
+                textFormat = format,
+                textScale = textScale,
+                displayScale = displayScale
+            )
             initialized = true
         }
     }
@@ -78,12 +104,44 @@ object AppearanceManager {
 
     fun setTextSize(context: Context, size: AppTextSize) {
         init(context)
-        if (_state.value.textSize == size) return
-        _state.value = _state.value.copy(textSize = size)
+        if (_state.value.textSize == size && _state.value.textScale == size.scale) return
+        _state.value = _state.value.copy(textSize = size, textScale = size.scale)
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putString(KEY_TEXT_SIZE, size.name)
+            .putFloat(KEY_TEXT_SCALE, size.scale)
             .apply()
+    }
+
+    /** Sets the text scale from the slider; snaps to 5% steps. */
+    fun setTextScale(context: Context, scale: Float) {
+        init(context)
+        val snapped = snap(scale, AppearancePreferences.MIN_TEXT_SCALE, AppearancePreferences.MAX_TEXT_SCALE)
+        if (_state.value.textScale == snapped) return
+        val nearest = AppTextSize.entries.minByOrNull { kotlin.math.abs(it.scale - snapped) } ?: AppTextSize.MEDIUM
+        _state.value = _state.value.copy(textScale = snapped, textSize = nearest)
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putFloat(KEY_TEXT_SCALE, snapped)
+            .putString(KEY_TEXT_SIZE, nearest.name)
+            .apply()
+    }
+
+    /** Sets the whole-view scale from the slider; snaps to 5% steps. */
+    fun setDisplayScale(context: Context, scale: Float) {
+        init(context)
+        val snapped = snap(scale, AppearancePreferences.MIN_DISPLAY_SCALE, AppearancePreferences.MAX_DISPLAY_SCALE)
+        if (_state.value.displayScale == snapped) return
+        _state.value = _state.value.copy(displayScale = snapped)
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putFloat(KEY_DISPLAY_SCALE, snapped)
+            .apply()
+    }
+
+    private fun snap(value: Float, min: Float, max: Float): Float {
+        val stepped = kotlin.math.round(value * 20f) / 20f
+        return stepped.coerceIn(min, max)
     }
 
     fun setTextFormat(context: Context, format: AppTextFormat) {
@@ -105,6 +163,8 @@ object AppearanceManager {
             .putString(KEY_THEME_MODE, defaults.themeMode.name)
             .putString(KEY_TEXT_SIZE, defaults.textSize.name)
             .putString(KEY_TEXT_FORMAT, defaults.textFormat.name)
+            .putFloat(KEY_TEXT_SCALE, defaults.textScale)
+            .putFloat(KEY_DISPLAY_SCALE, defaults.displayScale)
             .apply()
     }
 }

@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import androidx.compose.material.icons.filled.Search
+import com.example.ui.theme.LedgerAccent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -471,7 +473,7 @@ fun AccountsScreen(
                     Spacer(modifier = Modifier.height(16.dp))
                     Button(
                         onClick = { showAddChooserDialog = true },
-                        colors = ButtonDefaults.buttonColors(containerColor = LedgerCoral)
+                        colors = ButtonDefaults.buttonColors(containerColor = LedgerAccent)
                     ) {
                         Text("Add Account")
                     }
@@ -1366,6 +1368,14 @@ fun AccountDetailScreen(
     var sortLatestFirst by com.example.ui.components.rememberPersistedBoolean("stmt_sort_latest_first", true)
 
     var showEditDialog by remember { mutableStateOf(false) }
+    // Search looks through the whole statement (every date), whatever date filter is set.
+    var showStatementSearch by remember { mutableStateOf(false) }
+    var statementQuery by remember { mutableStateOf("") }
+    BackHandler(enabled = showStatementSearch) {
+        showStatementSearch = false
+        statementQuery = ""
+    }
+    val normalizedStatementQuery = statementQuery.trim().lowercase()
     var showDateDialog by remember { mutableStateOf(false) }
     var showTagDialog by remember { mutableStateOf(false) }
     var showTagBreakdown by remember { mutableStateOf(false) }
@@ -1412,6 +1422,7 @@ fun AccountDetailScreen(
         selectedTagKeys,
         dateBounds,
         sortLatestFirst,
+        normalizedStatementQuery,
         bundle.categories,
         bundle.accounts
     ) {
@@ -1525,9 +1536,18 @@ fun AccountDetailScreen(
 
         val startDay = dateBounds.first
         val endDay = dateBounds.second
-        val dateFiltered = withCumulative.filter { entry ->
-            (startDay == null || entry.tx.epochDay >= startDay) &&
-                (endDay == null || entry.tx.epochDay <= endDay)
+        val dateFiltered = if (normalizedStatementQuery.isNotEmpty()) {
+            withCumulative.filter { entry ->
+                val haystack = bundle.searchTextById[entry.tx.id]
+                (haystack != null && haystack.contains(normalizedStatementQuery)) ||
+                    entry.primaryTitle.lowercase().contains(normalizedStatementQuery) ||
+                    (entry.secondarySubtitle?.lowercase()?.contains(normalizedStatementQuery) == true)
+            }
+        } else {
+            withCumulative.filter { entry ->
+                (startDay == null || entry.tx.epochDay >= startDay) &&
+                    (endDay == null || entry.tx.epochDay <= endDay)
+            }
         }
 
         val periodInflow = dateFiltered.filter { it.signedDelta > 0.0 }.sumOf { it.signedDelta }
@@ -1574,6 +1594,21 @@ fun AccountDetailScreen(
             .navigationBarsPadding()
     ) {
         // Top Header Bar (Delete removed from top bar — moved inside Edit Account dialog)
+        if (showStatementSearch) {
+            InlineSearchHeader(
+                query = statementQuery,
+                onQueryChange = { statementQuery = it },
+                onClose = {
+                    showStatementSearch = false
+                    statementQuery = ""
+                },
+                resultCount = statementResult.filteredCount,
+                placeholder = "Search all dates in this account",
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(LedgerSurface)
+            )
+        } else {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1609,6 +1644,16 @@ fun AccountDetailScreen(
                 )
             }
             IconButton(
+                onClick = { showStatementSearch = true },
+                modifier = Modifier.testTag("account_detail_search")
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Search,
+                    contentDescription = "Search this account",
+                    tint = LedgerTextPrimary
+                )
+            }
+            IconButton(
                 onClick = {
                     LedgerHaptics.tap(haptics)
                     showStatementFieldsDialog = true
@@ -1631,6 +1676,7 @@ fun AccountDetailScreen(
                     tint = LedgerTextPrimary
                 )
             }
+        }
         }
         HorizontalDivider(color = LedgerDivider)
 
@@ -1676,37 +1722,6 @@ fun AccountDetailScreen(
                     softWrap = false,
                     modifier = Modifier.testTag("account_detail_hero_balance")
                 )
-
-                Spacer(modifier = Modifier.height(10.dp))
-                HorizontalDivider(color = LedgerDivider.copy(alpha = 0.7f))
-                Spacer(modifier = Modifier.height(8.dp))
-
-                // Compact Inflow / Outflow / Opening Strip
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    AccountMetricMini(
-                        label = "Opening",
-                        value = LedgerFormatters.formatSignedWhole(account.initialBalance, symbol),
-                        valueColor = if (account.initialBalance.roundToLong() < 0L) LedgerCoral else LedgerTextPrimary,
-                        modifier = Modifier.weight(1f)
-                    )
-                    AccountMetricMini(
-                        label = "Inflow",
-                        value = LedgerFormatters.formatWholeAmount(statementResult.periodInflow, symbol),
-                        valueColor = LedgerBlue,
-                        alignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.weight(1f)
-                    )
-                    AccountMetricMini(
-                        label = "Outflow",
-                        value = LedgerFormatters.formatWholeAmount(statementResult.periodOutflow, symbol),
-                        valueColor = LedgerCoral,
-                        alignment = Alignment.End,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
 
                 if (tagSplits.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(8.dp))
@@ -2030,7 +2045,7 @@ fun AccountDetailScreen(
         },
         interactionSource = addFabInteraction,
         shape = RoundedCornerShape(18.dp),
-        containerColor = LedgerCoral,
+        containerColor = LedgerAccent,
         contentColor = Color.White,
         modifier = Modifier
             .align(Alignment.BottomEnd)

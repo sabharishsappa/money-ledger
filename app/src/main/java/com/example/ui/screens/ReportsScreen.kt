@@ -1036,7 +1036,7 @@ private fun NetWorthChartCard(
                     )
                     if (niceNeg > 0.0) {
                         Text(
-                            text = "${symbol}0",
+                            text = "0",
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                             color = LedgerTextSecondary,
                             maxLines = 1,
@@ -1060,7 +1060,7 @@ private fun NetWorthChartCard(
                             modifier = Modifier.align(Alignment.CenterEnd)
                         )
                         Text(
-                            text = "${symbol}0",
+                            text = "0",
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                             color = LedgerTextSecondary,
                             maxLines = 1,

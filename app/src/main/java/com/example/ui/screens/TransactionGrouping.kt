@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.LedgerAccent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -804,7 +805,7 @@ fun GroupingPatternDialog(
             Button(
                 onClick = { onApply(workingOrder) },
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = LedgerCoral,
+                    containerColor = LedgerAccent,
                     contentColor = Color.White
                 ),
                 modifier = Modifier.testTag("tx_group_dialog_apply_button")

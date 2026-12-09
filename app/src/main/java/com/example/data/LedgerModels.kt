@@ -176,7 +176,7 @@ enum class RepeatFrequency(
 }
 
 enum class MainTab(val label: String) {
-    TRANSACTIONS("Trans."),
+    TRANSACTIONS("Transactions"),
     ACCOUNTS("Accounts"),
     REPORTS("Reports"),
     MORE("More")

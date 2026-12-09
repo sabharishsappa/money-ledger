@@ -1,5 +1,6 @@
 package com.example.auth
 
+import com.example.ui.theme.LedgerAccent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -224,7 +225,7 @@ fun AuthScreen(
                 enabled = !isSigningIn && !isCheckingSession,
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = LedgerCoral,
+                    containerColor = LedgerAccent,
                     contentColor = Color.White,
                     disabledContainerColor = LedgerCoral.copy(alpha = 0.45f)
                 ),
