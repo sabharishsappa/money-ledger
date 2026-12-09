@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.border
 import com.example.ui.theme.LedgerAccent
 import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.animation.core.animateFloatAsState
@@ -496,14 +497,19 @@ fun TaggingTransactionsReportContent(
                     }
                 }
 
-                HorizontalDivider(color = LedgerDivider)
-
-                // 3-Column Summary Strip: Inflow | Outflow | Accumulated (in L)
+                // 3-Column Summary card: Inflow | Outflow | Accumulated (in L)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(LedgerSurface)
-                        .padding(vertical = 10.dp, horizontal = 8.dp),
+                        .padding(horizontal = 14.dp, vertical = 6.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(
+                            androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                listOf(LedgerAccent.copy(alpha = 0.16f), LedgerSurface)
+                            )
+                        )
+                        .border(1.dp, LedgerBorder.copy(alpha = 0.45f), RoundedCornerShape(20.dp))
+                        .padding(vertical = 14.dp, horizontal = 8.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
                     SummaryMetricColumn(
@@ -529,8 +535,6 @@ fun TaggingTransactionsReportContent(
                         modifier = Modifier.weight(1f)
                     )
                 }
-
-                HorizontalDivider(color = LedgerDivider)
 
                 // Column Header Strip aligned with the currently ticked fields
                 if (chronologicalRows.isNotEmpty()) {

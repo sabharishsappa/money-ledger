@@ -76,9 +76,13 @@ class ScreenshotTour {
 
         step("dark_01_transactions") {}
         step("dark_02_add_entry") { clickText("New entry") }
-        step("dark_03_add_entry_after_back") { back() }
+        step("dark_03_add_entry_transfer") { clickTag("tx_type_transfer") }
+        back()
         step("dark_04_accounts") { clickTag("bottom_tab_accounts") }
-        step("dark_05_account_detail") { clickText("HDFC Bank") }
+        step("dark_05_account_detail") {
+            runCatching { clickText("Bank Accounts"); settle() }
+            clickText("HDFC Bank")
+        }
         back()
         step("dark_06_reports") { clickTag("bottom_tab_reports") }
         val reports = listOf(
@@ -96,8 +100,11 @@ class ScreenshotTour {
         step("light_02_transactions") { clickTag("bottom_tab_transactions") }
         step("light_03_accounts") { clickTag("bottom_tab_accounts") }
         step("light_04_reports") { clickTag("bottom_tab_reports") }
-        step("light_05_add_entry") {
+        step("light_05_report_stats") { clickTag("reports_list_item_stats") }
+        back()
+        step("light_06_add_entry") {
             clickTag("bottom_tab_transactions")
+            settle()
             clickText("New entry")
         }
 
