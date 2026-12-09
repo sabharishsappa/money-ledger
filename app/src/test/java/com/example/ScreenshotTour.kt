@@ -2,6 +2,11 @@ package com.example
 
 import android.graphics.Bitmap
 import android.os.Looper
+import android.graphics.Canvas
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasClickAction
 import org.robolectric.Shadows.shadowOf
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
@@ -112,22 +117,22 @@ class ScreenshotTour {
     }
 
     private fun capture(name: String) {
-        val roots = rule.onAllNodes(isRoot()).fetchSemanticsNodes()
-        val node = rule.onAllNodes(isRoot())[roots.size - 1]
-        val bitmap = node.captureToImage().asAndroidBitmap()
+        val view = rule.activity.window.decorView
+        val bitmap = Bitmap.createBitmap(view.width.coerceAtLeast(1), view.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+        rule.runOnUiThread { view.draw(Canvas(bitmap)) }
         File(outDir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
     private fun clickTag(tag: String) {
         val node = rule.onAllNodesWithTag(tag)[0]
         runCatching { node.performScrollTo() }
-        node.performClick()
+        node.performSemanticsAction(SemanticsActions.OnClick)
     }
 
     private fun clickText(text: String) {
-        val node = rule.onAllNodesWithText(text)[0]
+        val node = rule.onAllNodes(hasText(text) and hasClickAction())[0]
         runCatching { node.performScrollTo() }
-        node.performClick()
+        node.performSemanticsAction(SemanticsActions.OnClick)
     }
 
     private fun back() {
