@@ -108,6 +108,656 @@ private data class TransactionDetailRow(
 )
 
 @Composable
+fun TaggingTransactionsReportContent(
+    bundle: LedgerDataBundle,
+    onEditTransaction: (LedgerTransaction) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val symbol = bundle.settings.mainCurrencySymbol
+    val today = remember { LedgerFormatters.todayEpochDay() }
+    val defaultMonthStart = remember(today) {
+        LedgerFormatters.calendarToEpochDay(
+            LedgerFormatters.epochDayYear(today),
+            LedgerFormatters.epochDayMonth(today),
+            1
+        )
+    }
+
+    var datePreset by com.example.ui.components.rememberPersistedEnum("txdetails_preset", TagReportDatePreset.ALL)
+    var customStartEpochDay by com.example.ui.components.rememberPersistedLong("txdetails_start", defaultMonthStart)
+    var customEndEpochDay by com.example.ui.components.rememberPersistedLong("txdetails_end", today)
+
+    // Empty set means "All" (shows all transactions in the active date range).
+    var selectedTagKeys by com.example.ui.components.rememberPersistedStringSet("txdetails_tags")
+    // Selectable fields: only ticked fields appear in the report rows and column headers.
+    var selectedFields by com.example.ui.components.rememberPersistedEnumSet("txdetails_fields", DEFAULT_TRANSACTION_DETAIL_FIELDS)
+    // Default to Latest -> Oldest display order, while running accumulation stays chronological.
+    var newestFirst by com.example.ui.components.rememberPersistedBoolean("txdetails_newest_first", true)
+    // Grouping chosen by the person (up to 3 levels); default is Month › Date.
+    var groupLevels by com.example.ui.components.rememberPersistedState(
+        key = "txdetails_grouping",
+        default = DetailGroupLevel.DEFAULT,
+        encode = { DetailGroupLevel.encode(it) },
+        decode = { DetailGroupLevel.decode(it) }
+    )
+    // Top-level groups start closed (unless there is only one); inner groups start open.
+    var expandedTopKeys by remember { mutableStateOf(setOf<String>()) }
+    var collapsedInnerKeys by remember { mutableStateOf(setOf<String>()) }
+    var showGroupingDialog by remember { mutableStateOf(false) }
+
+    var showDateFilterDialog by remember { mutableStateOf(false) }
+    var showTagFilterDialog by remember { mutableStateOf(false) }
+    var showFieldsDialog by remember { mutableStateOf(false) }
+
+    val availableTags = bundle.allTaggings
+    val (startBound, endBound) = remember(datePreset, customStartEpochDay, customEndEpochDay) {
+        resolveDatePresetBounds(datePreset, customStartEpochDay, customEndEpochDay)
+    }
+
+    // Prepare chronological entries (oldest -> newest) using pre-sorted bundle transactions
+    val allChronologicalEntries = remember(bundle.transactionsSortedChronological, startBound, endBound, availableTags) {
+        val canonicalNameByKey = HashMap<String, String>(availableTags.size)
+        availableTags.forEach { tag ->
+            canonicalNameByKey[tag.lowercase()] = tag
+        }
+        fun canonical(raw: String): String =
+            canonicalNameByKey.getOrPut(raw.lowercase()) { raw }
+
+        val out = ArrayList<RawDetailEntry>(bundle.transactionsSortedChronological.size)
+        bundle.transactionsSortedChronological.forEach { tx ->
+            val afterStart = startBound == null || tx.epochDay >= startBound
+            val beforeEnd = endBound == null || tx.epochDay <= endBound
+            if (!afterStart || !beforeEnd) return@forEach
+
+            if (tx.txType() == TransactionType.TRANSFER) {
+                val rawFrom = tx.effectiveTagging()
+                val rawTo = tx.effectiveToTagging()
+                val fromKey = rawFrom?.lowercase() ?: UNTAGGED_KEY
+                val toKey = rawTo?.lowercase() ?: UNTAGGED_KEY
+                val isUntagged = rawFrom == null && rawTo == null
+                val display = when {
+                    isUntagged -> "Untagged"
+                    rawFrom != null && rawTo == null -> "${canonical(rawFrom)} → —"
+                    rawFrom == null && rawTo != null -> "— → ${canonical(rawTo)}"
+                    else -> "${canonical(rawFrom!!)} → ${canonical(rawTo!!)}"
+                }
+                out.add(
+                    RawDetailEntry(
+                        tx = tx,
+                        tagKeys = setOf(fromKey, toKey),
+                        fromTagKey = fromKey,
+                        toTagKey = toKey,
+                        tagDisplayName = display,
+                        isUntagged = isUntagged
+                    )
+                )
+            } else {
+                val rawTags = tx.allEffectivePrimaryTaggings()
+                val fromKey = tx.effectiveTagging()?.lowercase() ?: UNTAGGED_KEY
+                val keys = if (rawTags.isEmpty()) {
+                    setOf(UNTAGGED_KEY)
+                } else {
+                    rawTags.map { it.lowercase() }.toSet()
+                }
+                val display = if (rawTags.isEmpty()) {
+                    "Untagged"
+                } else {
+                    rawTags.joinToString(", ") { canonical(it) }
+                }
+                out.add(
+                    RawDetailEntry(
+                        tx = tx,
+                        tagKeys = keys,
+                        fromTagKey = fromKey,
+                        toTagKey = null,
+                        tagDisplayName = display,
+                        isUntagged = rawTags.isEmpty()
+                    )
+                )
+            }
+        }
+        out
+    }
+
+    val tagEntryCounts = remember(allChronologicalEntries) {
+        val counts = mutableMapOf<String, Int>()
+        allChronologicalEntries.forEach { entry ->
+            entry.tagKeys.forEach { key ->
+                counts[key] = (counts[key] ?: 0) + 1
+            }
+        }
+        counts
+    }
+    val hasUntaggedInRange = (tagEntryCounts[UNTAGGED_KEY] ?: 0) > 0
+
+    // Compute chronological running accumulated balance for the active filters
+    val chronologicalRows = remember(allChronologicalEntries, selectedTagKeys) {
+        val filtered = if (selectedTagKeys.isEmpty()) {
+            allChronologicalEntries
+        } else {
+            allChronologicalEntries.filter { entry ->
+                entry.tagKeys.any { it in selectedTagKeys }
+            }
+        }
+
+        var running = 0.0
+        filtered.mapIndexed { idx, entry ->
+            val tx = entry.tx
+            var isDirectionalTransfer = false
+            val signedDelta = when (tx.txType()) {
+                TransactionType.INCOME -> tx.amount
+                TransactionType.EXPENSE -> -tx.amount
+                TransactionType.TRANSFER -> {
+                    if (selectedTagKeys.isEmpty()) {
+                        val fromHasTag = entry.fromTagKey != UNTAGGED_KEY
+                        val toHasTag = (entry.toTagKey ?: UNTAGGED_KEY) != UNTAGGED_KEY
+                        when {
+                            toHasTag && !fromHasTag -> {
+                                isDirectionalTransfer = true
+                                tx.amount
+                            }
+                            fromHasTag && !toHasTag -> {
+                                isDirectionalTransfer = true
+                                -(tx.amount + tx.feeAmount)
+                            }
+                            else -> -tx.feeAmount
+                        }
+                    } else {
+                        val fromMatches = entry.fromTagKey in selectedTagKeys
+                        val toMatches = (entry.toTagKey ?: UNTAGGED_KEY) in selectedTagKeys
+                        when {
+                            toMatches && !fromMatches -> {
+                                isDirectionalTransfer = true
+                                tx.amount
+                            }
+                            fromMatches && !toMatches -> {
+                                isDirectionalTransfer = true
+                                -(tx.amount + tx.feeAmount)
+                            }
+                            else -> -tx.feeAmount
+                        }
+                    }
+                }
+            }
+            running += signedDelta
+            TransactionDetailRow(
+                rowKey = "${tx.id}_$idx",
+                tx = tx,
+                tagDisplayName = entry.tagDisplayName,
+                isUntagged = entry.isUntagged,
+                signedDelta = signedDelta,
+                isDirectionalTransfer = isDirectionalTransfer,
+                accumulatedBalance = running
+            )
+        }
+    }
+
+    // Group rows by the chosen levels, in the chosen display order (Latest -> Oldest by default).
+    val groupTree = remember(chronologicalRows, newestFirst, groupLevels, bundle.accounts, bundle.categories) {
+        val groupable = chronologicalRows.mapIndexed { idx, row ->
+            GroupableRow(
+                row = row,
+                tx = row.tx,
+                tagDisplayName = row.tagDisplayName,
+                signedDelta = row.signedDelta,
+                isNonDirectionalTransfer = row.tx.txType() == TransactionType.TRANSFER && !row.isDirectionalTransfer,
+                accumulated = row.accumulatedBalance,
+                chronoIndex = idx
+            )
+        }
+        val ordered = if (newestFirst) groupable.asReversed() else groupable
+        buildDetailGroupTree(ordered, groupLevels, bundle)
+    }
+    val displayRows = remember(chronologicalRows, newestFirst) {
+        if (newestFirst) chronologicalRows.asReversed() else chronologicalRows
+    }
+    val topGroupKeys = remember(groupTree) { groupTree.map { it.key } }
+
+    // Open the only group straight away so its entries are visible.
+    LaunchedEffect(topGroupKeys, datePreset) {
+        if (topGroupKeys.size == 1) expandedTopKeys = setOf(topGroupKeys.first())
+    }
+
+    val listItems = remember(groupTree, expandedTopKeys, collapsedInnerKeys) {
+        flattenDetailTree(groupTree, expandedTopKeys, collapsedInnerKeys) { it.rowKey }
+    }
+
+    val allMonthsExpanded = topGroupKeys.isNotEmpty() && topGroupKeys.all { it in expandedTopKeys }
+    val rowFields = remember(selectedFields, groupLevels) { fieldsUnderGrouping(selectedFields, groupLevels) }
+    val showRowDate = DetailGroupLevel.DATE !in groupLevels
+
+    val totalInflow = remember(chronologicalRows) {
+        chronologicalRows.filter { it.signedDelta > 0.0 }.sumOf { it.signedDelta }
+    }
+    val totalOutflow = remember(chronologicalRows) {
+        chronologicalRows.filter { it.signedDelta < 0.0 }.sumOf { abs(it.signedDelta) }
+    }
+    val totalAccumulated = remember(chronologicalRows) {
+        chronologicalRows.lastOrNull()?.accumulatedBalance ?: 0.0
+    }
+
+    val hasActiveFilter = datePreset != TagReportDatePreset.ALL ||
+        selectedTagKeys.isNotEmpty() ||
+        selectedFields != DEFAULT_TRANSACTION_DETAIL_FIELDS ||
+        groupLevels != DetailGroupLevel.DEFAULT
+
+    val tagChipLabel = remember(selectedTagKeys, availableTags) {
+        when {
+            selectedTagKeys.isEmpty() -> "Tag: All"
+            selectedTagKeys.size == 1 -> {
+                val single = selectedTagKeys.first()
+                val label = if (single == UNTAGGED_KEY) {
+                    "Untagged"
+                } else {
+                    availableTags.firstOrNull { it.equals(single, ignoreCase = true) } ?: single
+                }
+                "Tag: $label"
+            }
+            else -> "Tags (${selectedTagKeys.size})"
+        }
+    }
+
+    val fieldsChipLabel = remember(selectedFields) {
+        "Fields (${selectedFields.size})"
+    }
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .background(LedgerBackground)
+    ) {
+        val contentWidth = maxWidth.coerceAtMost(760.dp)
+        val valueColWidth = (contentWidth * 0.28f).coerceIn(98.dp, 132.dp)
+        val accColWidth = (contentWidth * 0.25f).coerceIn(88.dp, 116.dp)
+
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 760.dp)
+                    .fillMaxWidth()
+            ) {
+                // Interactive Filter Bar: Fields + Date Filter + Tag Filter + Sort Order + Expand All + Reset
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(LedgerSurface)
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    ReportFilterPill(
+                        icon = Icons.Filled.AccountTree,
+                        label = "Group: " + DetailGroupLevel.patternLabel(groupLevels),
+                        active = groupLevels != DetailGroupLevel.DEFAULT,
+                        accentColor = LedgerAccent,
+                        showDropdownChevron = true,
+                        onClick = { showGroupingDialog = true },
+                        modifier = Modifier.testTag("tx_details_grouping_chip")
+                    )
+
+                    ReportFilterPill(
+                        icon = Icons.Filled.Checklist,
+                        label = fieldsChipLabel,
+                        active = selectedFields != DEFAULT_TRANSACTION_DETAIL_FIELDS,
+                        accentColor = LedgerGreen,
+                        showDropdownChevron = true,
+                        onClick = { showFieldsDialog = true },
+                        modifier = Modifier.testTag("tx_details_fields_filter_chip")
+                    )
+
+                    ReportFilterPill(
+                        icon = Icons.Filled.DateRange,
+                        label = formatDateChipLabel(datePreset, customStartEpochDay, customEndEpochDay),
+                        active = datePreset != TagReportDatePreset.ALL,
+                        accentColor = LedgerCoral,
+                        showDropdownChevron = true,
+                        onClick = { showDateFilterDialog = true },
+                        modifier = Modifier.testTag("tag_report_date_filter_chip")
+                    )
+
+                    ReportFilterPill(
+                        icon = Icons.Filled.Label,
+                        label = tagChipLabel,
+                        active = selectedTagKeys.isNotEmpty(),
+                        accentColor = LedgerBlue,
+                        showDropdownChevron = true,
+                        onClick = { showTagFilterDialog = true },
+                        modifier = Modifier.testTag("tag_report_tag_filter_chip")
+                    )
+
+                    ReportFilterPill(
+                        icon = Icons.Filled.SwapVert,
+                        label = if (newestFirst) "Latest" else "Oldest",
+                        active = !newestFirst,
+                        accentColor = LedgerAmber,
+                        showDropdownChevron = false,
+                        onClick = { newestFirst = !newestFirst },
+                        modifier = Modifier.testTag("tag_report_sort_toggle")
+                    )
+
+                    if (topGroupKeys.isNotEmpty()) {
+                        ReportFilterPill(
+                            icon = if (allMonthsExpanded) Icons.Filled.UnfoldLess else Icons.Filled.UnfoldMore,
+                            label = if (allMonthsExpanded) "Collapse All" else "Expand All",
+                            active = allMonthsExpanded,
+                            accentColor = LedgerBlue,
+                            showDropdownChevron = false,
+                            onClick = {
+                                if (allMonthsExpanded) {
+                                    expandedTopKeys = emptySet()
+                                } else {
+                                    expandedTopKeys = topGroupKeys.toSet()
+                                    collapsedInnerKeys = emptySet()
+                                }
+                            },
+                            modifier = Modifier.testTag("tx_details_expand_all_months_chip")
+                        )
+                    }
+
+                    if (hasActiveFilter) {
+                        Surface(
+                            onClick = {
+                                datePreset = TagReportDatePreset.ALL
+                                selectedTagKeys = emptySet()
+                                selectedFields = DEFAULT_TRANSACTION_DETAIL_FIELDS
+                                groupLevels = DetailGroupLevel.DEFAULT
+                            },
+                            shape = RoundedCornerShape(8.dp),
+                            color = LedgerSurfaceElevated,
+                            border = BorderStroke(1.dp, LedgerBorder),
+                            modifier = Modifier
+                                .heightIn(min = 38.dp)
+                                .testTag("tag_report_clear_filters")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Close,
+                                    contentDescription = "Reset filters",
+                                    tint = LedgerTextSecondary,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = "Reset",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = LedgerTextSecondary,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = LedgerDivider)
+
+                // 3-Column Summary Strip: Inflow | Outflow | Accumulated (in L)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(LedgerSurface)
+                        .padding(vertical = 10.dp, horizontal = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    SummaryMetricColumn(
+                        label = "Inflow",
+                        value = LedgerFormatters.formatLakhs(totalInflow, symbol),
+                        valueColor = LedgerBlue,
+                        modifier = Modifier.weight(1f)
+                    )
+                    SummaryMetricColumn(
+                        label = "Outflow",
+                        value = LedgerFormatters.formatLakhs(totalOutflow, symbol),
+                        valueColor = LedgerCoral,
+                        modifier = Modifier.weight(1f)
+                    )
+                    SummaryMetricColumn(
+                        label = "Cumulative",
+                        value = LedgerFormatters.formatSignedLakhs(totalAccumulated, symbol, showPlus = false),
+                        valueColor = when {
+                            totalAccumulated.roundToLong() < 0L -> LedgerCoral
+                            totalAccumulated.roundToLong() > 0L -> LedgerGreen
+                            else -> LedgerTextPrimary
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                HorizontalDivider(color = LedgerDivider)
+
+                // Column Header Strip aligned with the currently ticked fields
+                if (chronologicalRows.isNotEmpty()) {
+                    DetailDateColumnHeader(
+                        entryCount = chronologicalRows.size,
+                        selectedFields = rowFields,
+                        valueColWidth = valueColWidth,
+                        accColWidth = accColWidth
+                    )
+                }
+            }
+
+            if (chronologicalRows.isEmpty()) {
+                val hasDataFilter = datePreset != TagReportDatePreset.ALL || selectedTagKeys.isNotEmpty()
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(32.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(
+                            imageVector = Icons.Filled.ReceiptLong,
+                            contentDescription = null,
+                            tint = LedgerAmber.copy(alpha = 0.7f),
+                            modifier = Modifier.size(48.dp)
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = if (hasDataFilter) "No transactions match these filters" else "No transactions recorded yet",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = LedgerTextPrimary,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = if (hasDataFilter) {
+                                "Try expanding the date range or adjusting the tag filter."
+                            } else {
+                                "Record Income, Expense, or Transfer entries in Trans. to inspect transaction details here."
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = LedgerTextSecondary,
+                            textAlign = TextAlign.Center
+                        )
+                        if (hasDataFilter) {
+                            Spacer(modifier = Modifier.height(14.dp))
+                            OutlinedButton(
+                                onClick = {
+                                    datePreset = TagReportDatePreset.ALL
+                                    selectedTagKeys = emptySet()
+                                },
+                                border = BorderStroke(1.dp, LedgerCoral),
+                                modifier = Modifier.testTag("tag_report_empty_reset_button")
+                            ) {
+                                Text("Reset Filters", color = LedgerCoral)
+                            }
+                        }
+                    }
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentPadding = PaddingValues(bottom = 28.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    if (groupLevels.isEmpty()) {
+                        items(
+                            items = displayRows,
+                            key = { it.rowKey },
+                            contentType = { "detail_tx_row" }
+                        ) { row ->
+                            Column(
+                                modifier = Modifier
+                                    .widthIn(max = 760.dp)
+                                    .fillMaxWidth()
+                                    .animateItem()
+                            ) {
+                                DetailTransactionRow(
+                                    row = row,
+                                    bundle = bundle,
+                                    symbol = symbol,
+                                    selectedFields = rowFields,
+                                    valueColWidth = valueColWidth,
+                                    accColWidth = accColWidth,
+                                    showDate = true,
+                                    onClick = { onEditTransaction(row.tx) }
+                                )
+                                HorizontalDivider(color = LedgerDivider.copy(alpha = 0.55f), thickness = 0.5.dp)
+                            }
+                        }
+                    } else {
+                        items(
+                            items = listItems,
+                            key = { it.key },
+                            contentType = { item ->
+                                when (item) {
+                                    is DetailListItem.Header -> "grp_hdr_${item.node.depth}"
+                                    is DetailListItem.Leaf -> "detail_tx_row"
+                                    is DetailListItem.Gap -> "grp_gap"
+                                }
+                            }
+                        ) { item ->
+                            when (item) {
+                                is DetailListItem.Header -> {
+                                    val node = item.node
+                                    DetailGroupHeaderRow(
+                                        node = node,
+                                        expanded = item.expanded,
+                                        showTotal = TransactionDetailField.VALUE in selectedFields,
+                                        showCumulative = TransactionDetailField.ACCUMULATED in selectedFields,
+                                        valueColWidth = valueColWidth,
+                                        accColWidth = accColWidth,
+                                        onToggle = {
+                                            if (node.depth == 0) {
+                                                expandedTopKeys = if (item.expanded) expandedTopKeys - node.key else expandedTopKeys + node.key
+                                            } else {
+                                                collapsedInnerKeys = if (item.expanded) collapsedInnerKeys + node.key else collapsedInnerKeys - node.key
+                                            }
+                                        },
+                                        modifier = Modifier
+                                            .widthIn(max = 760.dp)
+                                            .fillMaxWidth()
+                                            .animateItem()
+                                    )
+                                }
+                                is DetailListItem.Leaf -> {
+                                    val row = item.row
+                                    Column(
+                                        modifier = Modifier
+                                            .widthIn(max = 760.dp)
+                                            .fillMaxWidth()
+                                            .animateItem()
+                                    ) {
+                                        DetailTransactionRow(
+                                            row = row,
+                                            bundle = bundle,
+                                            symbol = symbol,
+                                            selectedFields = rowFields,
+                                            valueColWidth = valueColWidth,
+                                            accColWidth = accColWidth,
+                                            isNestedUnderMonth = true,
+                                            extraIndent = (14 * (groupLevels.size - 1)).dp,
+                                            showDate = showRowDate,
+                                            onClick = { onEditTransaction(row.tx) }
+                                        )
+                                        HorizontalDivider(
+                                            color = LedgerDivider.copy(alpha = 0.55f),
+                                            thickness = 0.5.dp
+                                        )
+                                    }
+                                }
+                                is DetailListItem.Gap -> {
+                                    Box(
+                                        modifier = Modifier
+                                            .widthIn(max = 760.dp)
+                                            .fillMaxWidth()
+                                            .height(6.dp)
+                                            .background(LedgerBackground)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showGroupingDialog) {
+        DetailGroupingDialog(
+            current = groupLevels,
+            onDismiss = { showGroupingDialog = false },
+            onApply = { chosen ->
+                groupLevels = chosen
+                expandedTopKeys = emptySet()
+                collapsedInnerKeys = emptySet()
+                showGroupingDialog = false
+            }
+        )
+    }
+
+    if (showFieldsDialog) {
+        FieldSelectionDialog(
+            selectedFields = selectedFields,
+            onDismiss = { showFieldsDialog = false },
+            onApply = { chosen ->
+                selectedFields = chosen.ifEmpty { DEFAULT_TRANSACTION_DETAIL_FIELDS }
+                showFieldsDialog = false
+            }
+        )
+    }
+
+    if (showDateFilterDialog) {
+        DateRangeFilterDialog(
+            currentPreset = datePreset,
+            currentCustomStart = customStartEpochDay,
+            currentCustomEnd = customEndEpochDay,
+            onDismiss = { showDateFilterDialog = false },
+            onApply = { preset, startDay, endDay ->
+                datePreset = preset
+                customStartEpochDay = startDay
+                customEndEpochDay = endDay
+                showDateFilterDialog = false
+            }
+        )
+    }
+
+    if (showTagFilterDialog) {
+        TagMultiSelectFilterDialog(
+            availableTags = availableTags,
+            hasUntaggedEntries = hasUntaggedInRange,
+            entryCountsByKey = tagEntryCounts,
+            initialSelectedKeys = selectedTagKeys,
+            onDismiss = { showTagFilterDialog = false },
+            onApply = { chosen ->
+                selectedTagKeys = chosen
+                showTagFilterDialog = false
+            }
+        )
+    }
+}
+
+@Composable
 private fun DetailDateColumnHeader(
     entryCount: Int,
     selectedFields: Set<TransactionDetailField>,

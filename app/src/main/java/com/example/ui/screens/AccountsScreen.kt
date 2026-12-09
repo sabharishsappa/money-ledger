@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.LedgerAccentDeep
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.material.icons.filled.Search
 import com.example.ui.theme.LedgerAccent
 import androidx.activity.compose.BackHandler
@@ -389,23 +391,26 @@ fun AccountsScreen(
                 label = "accounts_asset_ratio"
             )
             Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = LedgerSurfaceElevated,
-                border = BorderStroke(1.dp, LedgerDivider),
+                shape = RoundedCornerShape(22.dp),
+                color = Color.Transparent,
                 modifier = Modifier.fillMaxWidth().testTag("accounts_net_worth_card")
             ) {
-                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+                Column(
+                    modifier = Modifier
+                        .background(Brush.linearGradient(listOf(LedgerAccentDeep, LedgerAccent)))
+                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                ) {
                     Text(
                         text = "NET WORTH",
                         style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp),
                         fontWeight = FontWeight.SemiBold,
-                        color = LedgerTextMuted
+                        color = Color.White.copy(alpha = 0.72f)
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = LedgerFormatters.formatWholeAmount(rollingNet, symbol),
-                        style = TabularAmountStyle.copy(fontSize = 24.sp, fontWeight = FontWeight.SemiBold),
-                        color = if (bundle.netTotal.roundToLong() < 0L) LedgerCoral else LedgerTextPrimary,
+                        style = TabularAmountStyle.copy(fontSize = 26.sp, fontWeight = FontWeight.SemiBold),
+                        color = if (bundle.netTotal.roundToLong() < 0L) Color(0xFFFFC2CC) else Color.White,
                         maxLines = 1,
                         softWrap = false,
                         modifier = Modifier.testTag("accounts_net_total")
@@ -416,7 +421,7 @@ fun AccountsScreen(
                             .fillMaxWidth()
                             .height(6.dp)
                             .clip(RoundedCornerShape(3.dp))
-                            .background(LedgerCoral.copy(alpha = 0.85f))
+                            .background(LedgerCoral)
                     ) {
                         if (animatedAssetFraction > 0.005f) {
                             Box(
@@ -978,7 +983,7 @@ private fun NetWorthLegend(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
-                color = LedgerTextSecondary,
+                color = Color.White.copy(alpha = 0.75f),
                 maxLines = 1
             )
         }
@@ -986,7 +991,7 @@ private fun NetWorthLegend(
         Text(
             text = value,
             style = TabularAmountStyle.copy(fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold),
-            color = color,
+            color = Color.White,
             maxLines = 1,
             softWrap = false
         )
@@ -1465,8 +1470,7 @@ fun AccountDetailScreen(
                     signedDelta = tx.amount
                     sideTag = tx.effectiveTagging()
                     typeLabel = "Income"
-                    counterpartText = bundle.categories
-                        .firstOrNull { it.id == tx.categoryId }
+                    counterpartText = bundle.categoryById(tx.categoryId)
                         ?.name
                         ?.takeIf { it.isNotBlank() && it != "Uncategorized" }
                 }
@@ -1475,8 +1479,7 @@ fun AccountDetailScreen(
                     sideTag = tx.effectiveTagging()
                     typeLabel = "Expense"
                     counterpartText = tx.subcategory?.takeIf { it.isNotBlank() }
-                        ?: bundle.categories
-                            .firstOrNull { it.id == tx.categoryId }
+                        ?: bundle.categoryById(tx.categoryId)
                             ?.name
                             ?.takeIf { it.isNotBlank() && it != "Uncategorized" }
                 }

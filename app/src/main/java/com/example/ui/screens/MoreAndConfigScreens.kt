@@ -241,7 +241,7 @@ fun MoreScreen(
                     )
                     SettingsListRow(
                         icon = Icons.Filled.AccountBalanceWallet,
-                        iconTint = LedgerCoral,
+                        iconTint = LedgerAccent,
                         title = "Budgets",
                         subtitle = "Monthly spending limits by category",
                         onClick = onOpenBudgets,
@@ -369,7 +369,7 @@ fun MoreScreen(
                 )
             },
             confirmButton = {
-                TextButton(onClick = { showLocalDataDialog = false }) { Text("OK", color = LedgerCoral) }
+                TextButton(onClick = { showLocalDataDialog = false }) { Text("OK", color = LedgerAccent) }
             }
         )
     }
@@ -388,7 +388,7 @@ fun MoreScreen(
                 )
             },
             confirmButton = {
-                TextButton(onClick = { showHelpDialog = false }) { Text("Close", color = LedgerCoral) }
+                TextButton(onClick = { showHelpDialog = false }) { Text("Close", color = LedgerAccent) }
             }
         )
     }
@@ -628,7 +628,7 @@ private fun ConfigurationMenuScreen(
                 ConfigRow(
                     title = "Create Expense / Income Ledger",
                     value = "New Ledger",
-                    valueColor = LedgerCoral,
+                    valueColor = LedgerAccent,
                     onClick = { onCreateCategoryLedger(CategoryType.EXPENSE, null) }
                 )
                 ConfigRow("Income Category Setting", onClick = { onNavigate(ConfigRoute.INCOME_CATEGORIES) })
@@ -636,7 +636,7 @@ private fun ConfigurationMenuScreen(
                 ConfigRow(
                     title = "Subcategory",
                     value = if (settings.subcategoryEnabled) "ON" else "OFF",
-                    valueColor = if (settings.subcategoryEnabled) LedgerCoral else LedgerTextMuted,
+                    valueColor = if (settings.subcategoryEnabled) LedgerAccent else LedgerTextMuted,
                     onClick = {
                         viewModel.updateSettings(settings.copy(subcategoryEnabled = !settings.subcategoryEnabled))
                     }
@@ -650,20 +650,20 @@ private fun ConfigurationMenuScreen(
             item {
                 ConfigRow(
                     title = "Main Currency Setting",
-                    value = "${settings.mainCurrencyCode} (${settings.mainCurrencySymbol})",
-                    valueColor = LedgerCoral,
+                    value = settings.mainCurrencyCode,
+                    valueColor = LedgerAccent,
                     onClick = { showCurrencyDialog = true }
                 )
                 ConfigRow(
                     title = "Monthly Start Date",
                     value = "Every ${settings.monthlyStartDate}",
-                    valueColor = LedgerCoral,
+                    valueColor = LedgerAccent,
                     onClick = { showStartDayDialog = true }
                 )
                 ConfigRow(
                     title = "Weekly Start Day",
                     value = if (settings.weeklyStartDay == "SUNDAY") "Sunday" else "Monday",
-                    valueColor = LedgerCoral,
+                    valueColor = LedgerAccent,
                     onClick = {
                         val next = if (settings.weeklyStartDay == "SUNDAY") "MONDAY" else "SUNDAY"
                         viewModel.updateSettings(settings.copy(weeklyStartDay = next))
@@ -705,8 +705,8 @@ private fun ConfigurationMenuScreen(
                                 .padding(vertical = 12.dp),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text("$code ($sym)", color = if (settings.mainCurrencyCode == code) LedgerCoral else LedgerTextPrimary)
-                            if (settings.mainCurrencyCode == code) Text("Active", color = LedgerCoral, style = MaterialTheme.typography.labelSmall)
+                            Text(code, color = if (settings.mainCurrencyCode == code) LedgerAccent else LedgerTextPrimary)
+                            if (settings.mainCurrencyCode == code) Text("Active", color = LedgerAccent, style = MaterialTheme.typography.labelSmall)
                         }
                         HorizontalDivider(color = LedgerDivider, thickness = 0.5.dp)
                     }
@@ -737,7 +737,7 @@ private fun ConfigurationMenuScreen(
                                 .padding(vertical = 10.dp),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text("Every $day", color = if (settings.monthlyStartDate == day) LedgerCoral else LedgerTextPrimary)
+                            Text("Every $day", color = if (settings.monthlyStartDate == day) LedgerAccent else LedgerTextPrimary)
                         }
                         HorizontalDivider(color = LedgerDivider, thickness = 0.5.dp)
                     }
@@ -2093,7 +2093,7 @@ private fun RepeatSettingScreen(
                                     text = tx.repeatLabel(),
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Medium,
-                                    color = LedgerCoral
+                                    color = LedgerAccent
                                 )
                                 Text(
                                     text = LedgerFormatters.formatShortDate(tx.epochDay),
