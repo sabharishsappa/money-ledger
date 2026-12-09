@@ -1,5 +1,10 @@
 package com.example.ui.screens
 
+import androidx.compose.material.icons.filled.SwapHoriz
+import com.example.ui.components.LedgerAvatar
+import com.example.ui.components.MonthStrip
+import com.example.ui.components.HeaderActionButton
+import com.example.ui.components.LargeTitleHeader
 import androidx.compose.ui.graphics.Brush
 import com.example.ui.theme.LedgerAccentDeep
 import com.example.ui.theme.LedgerAccent
@@ -203,11 +208,11 @@ fun TransactionsScreen(
 
     Box(modifier = modifier.fillMaxSize().background(LedgerBackground)) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Top Header Bar (Month selector + Entry count + Fields & Search)
+            // Large-title header with a scrolling month strip (search replaces it while typing).
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(LedgerSurface),
+                    .background(LedgerBackground),
                 contentAlignment = Alignment.Center
             ) {
                 AnimatedContent(
@@ -230,140 +235,94 @@ fun TransactionsScreen(
                             .fillMaxWidth()
                     )
                 } else {
-                Row(
+                Column(
                     modifier = Modifier
                         .widthIn(max = 760.dp)
                         .fillMaxWidth()
-                        .padding(horizontal = 4.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(
-                        onClick = { viewModel.previousMonth() },
-                        modifier = Modifier.testTag("tx_prev_month_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                            contentDescription = "Previous month",
-                            tint = LedgerTextPrimary
-                        )
-                    }
-                    val periodHeaderText = LedgerFormatters.formatMonthYear(filter.selectedYear, filter.selectedMonth)
-                    val periodSortKey = filter.selectedYear * 12 + filter.selectedMonth
-                    AnimatedContent(
-                        targetState = periodSortKey to periodHeaderText,
-                        transitionSpec = {
-                            LedgerMotion.headerStepTransform(
-                                forward = targetState.first >= initialState.first
-                            )
-                        },
-                        label = "tx_period_header"
-                    ) { (_, labelText) ->
-                        Text(
-                            text = labelText,
-                            style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.5.sp),
-                            color = if (filter.txDateRangeActive) LedgerTextMuted else LedgerTextPrimary,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable { showDateRangeDialog = true }
-                                .padding(horizontal = 6.dp, vertical = 6.dp)
-                        )
-                    }
-                    IconButton(
-                        onClick = { viewModel.nextMonth() },
-                        modifier = Modifier.testTag("tx_next_month_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                            contentDescription = "Next month",
-                            tint = LedgerTextPrimary
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.weight(1f))
-
-                    if (monthTransactions.isNotEmpty() && LocalConfiguration.current.screenWidthDp >= 400) {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = LedgerSurfaceElevated,
-                            border = BorderStroke(0.75.dp, LedgerBorder.copy(alpha = 0.6f)),
-                            modifier = Modifier.padding(end = 2.dp)
-                        ) {
-                            Text(
-                                text = "${monthTransactions.size} ${if (monthTransactions.size == 1) "entry" else "entries"}",
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
-                                color = LedgerTextMuted,
-                                maxLines = 1,
-                                softWrap = false,
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
-                            )
-                        }
-                    }
-
                     val customFieldsActive = filter.selectedMainTxFields != MainTransactionField.DEFAULT ||
                         viewPrefs.txRowDensity != TxRowDensity.COMFORTABLE
-                    Surface(
-                        onClick = {
-                            LedgerHaptics.tap(haptics)
-                            showFieldsDialog = true
-                        },
-                        shape = RoundedCornerShape(10.dp),
-                        color = if (customFieldsActive) LedgerGreen.copy(alpha = 0.13f) else LedgerSurfaceElevated,
-                        border = BorderStroke(
-                            0.75.dp,
-                            if (customFieldsActive) LedgerGreen.copy(alpha = 0.5f) else LedgerBorder.copy(alpha = 0.6f)
-                        ),
-                        modifier = Modifier
-                            .padding(start = 4.dp)
-                            .heightIn(min = 32.dp)
-                            .testTag("tx_fields_button")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Tune,
-                                contentDescription = "View fields",
-                                tint = if (customFieldsActive) LedgerGreen else LedgerTextSecondary,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "Fields",
-                                style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp),
-                                color = if (customFieldsActive) LedgerGreen else LedgerTextPrimary,
-                                maxLines = 1,
-                                softWrap = false
-                            )
+                    LargeTitleHeader(
+                        title = "Transactions",
+                        subtitle = when {
+                            filter.txDateRangeActive -> activeDateRangeLabel
+                            else -> LedgerFormatters.formatMonthYear(filter.selectedYear, filter.selectedMonth) +
+                                if (monthTransactions.isNotEmpty()) " · ${monthTransactions.size} ${if (monthTransactions.size == 1) "entry" else "entries"}" else ""
                         }
-                    }
-                    IconButton(
-                        onClick = {
-                            showSearchBar = !showSearchBar
-                            if (!showSearchBar) viewModel.setSearchQuery("")
-                        },
-                        modifier = Modifier.testTag("tx_search_button")
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.Search,
+                        HeaderActionButton(
+                            icon = Icons.Filled.Search,
                             contentDescription = "Search transactions",
-                            tint = if (showSearchBar || filter.searchQuery.isNotEmpty()) LedgerAccent else LedgerTextSecondary
+                            active = filter.searchQuery.isNotEmpty(),
+                            onClick = { showSearchBar = true },
+                            modifier = Modifier.testTag("tx_search_button")
+                        )
+                        HeaderActionButton(
+                            icon = Icons.Filled.Tune,
+                            contentDescription = "View fields",
+                            active = customFieldsActive,
+                            onClick = {
+                                LedgerHaptics.tap(haptics)
+                                showFieldsDialog = true
+                            },
+                            modifier = Modifier.testTag("tx_fields_button")
+                        )
+                        HeaderActionButton(
+                            icon = Icons.Filled.DateRange,
+                            contentDescription = "Pick a date range",
+                            active = filter.txDateRangeActive,
+                            onClick = { showDateRangeDialog = true },
+                            modifier = Modifier.testTag("tx_header_calendar_button")
                         )
                     }
+                    MonthStrip(
+                        selectedYear = filter.selectedYear,
+                        selectedMonth = filter.selectedMonth,
+                        dimmed = filter.txDateRangeActive,
+                        onSelect = { y, m ->
+                            LedgerHaptics.tick(haptics)
+                            viewModel.selectMonth(y, m)
+                        },
+                        modifier = Modifier.padding(top = 4.dp, bottom = 6.dp)
+                    )
                 }
                 }
                 }
+            }
+
+            // Hero summary card: the month's net figure up front on the brand gradient, with
+            // income and expenses as two quiet stats below it. Amounts keep 2 decimals.
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(LedgerBackground),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                val rollingIncome by rememberRollingAmount(monthIncome)
+                val rollingExpense by rememberRollingAmount(monthExpense)
+                val rollingTotal by rememberRollingAmount(monthTotal)
+                TransactionsHeroCard(
+                    title = when {
+                        filter.searchQuery.isNotBlank() && !filter.txDateRangeActive -> "Search results · all months"
+                        filter.txDateRangeActive -> "Net for $activeDateRangeLabel"
+                        else -> "Net for " + LedgerFormatters.formatMonthYear(filter.selectedYear, filter.selectedMonth)
+                    },
+                    income = rollingIncome,
+                    expense = rollingExpense,
+                    total = rollingTotal,
+                    totalRounded = monthTotal.roundToLong(),
+                    modifier = Modifier
+                        .widthIn(max = 760.dp)
+                        .fillMaxWidth()
+                        .padding(start = 14.dp, end = 14.dp, top = 2.dp, bottom = 4.dp)
+                )
             }
 
             // Single-Line Filter Row: 1. Transaction Type (multi-select)  2. Date Range  3. Taggings
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(LedgerSurface),
+                    .background(LedgerBackground),
                 contentAlignment = Alignment.Center
             ) {
             Row(
@@ -396,7 +355,7 @@ fun TransactionsScreen(
                     }
                     Surface(
                         onClick = { showTypeDropdown = true },
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(50),
                         color = if (typeActive) typeAccent.copy(alpha = 0.13f) else LedgerSurfaceElevated,
                         border = BorderStroke(
                             1.dp,
@@ -535,7 +494,7 @@ fun TransactionsScreen(
                 // 2. Date Range Filter Pill
                 Surface(
                     onClick = { showDateRangeDialog = true },
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(50),
                     color = if (filter.txDateRangeActive) LedgerAccent.copy(alpha = 0.13f) else LedgerSurfaceElevated,
                     border = BorderStroke(
                         1.dp,
@@ -596,7 +555,7 @@ fun TransactionsScreen(
                     val tagActive = filter.selectedTagFilter != null
                     Surface(
                         onClick = { showTagDropdown = true },
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(50),
                         color = if (tagActive) LedgerAccent.copy(alpha = 0.13f) else LedgerSurfaceElevated,
                         border = BorderStroke(
                             1.dp,
@@ -725,37 +684,6 @@ fun TransactionsScreen(
             }
             }
 
-            HorizontalDivider(color = LedgerDivider.copy(alpha = 0.72f), thickness = 1.dp)
-
-            // Hero summary card: the month's net figure up front on the brand gradient, with
-            // income and expenses as two quiet stats below it. Amounts keep 2 decimals.
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(LedgerSurface),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                val rollingIncome by rememberRollingAmount(monthIncome)
-                val rollingExpense by rememberRollingAmount(monthExpense)
-                val rollingTotal by rememberRollingAmount(monthTotal)
-                TransactionsHeroCard(
-                    title = when {
-                        filter.searchQuery.isNotBlank() && !filter.txDateRangeActive -> "Search results · all months"
-                        filter.txDateRangeActive -> "Net for $activeDateRangeLabel"
-                        else -> "Net for " + LedgerFormatters.formatMonthYear(filter.selectedYear, filter.selectedMonth)
-                    },
-                    income = rollingIncome,
-                    expense = rollingExpense,
-                    total = rollingTotal,
-                    totalRounded = monthTotal.roundToLong(),
-                    modifier = Modifier
-                        .widthIn(max = 760.dp)
-                        .fillMaxWidth()
-                        .padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 10.dp)
-                )
-                HorizontalDivider(color = LedgerDivider.copy(alpha = 0.72f), thickness = 1.dp)
-            }
-
             // Main Transactions List (as presented in the standard daily-grouped ledger view)
             Box(
                 modifier = Modifier
@@ -781,29 +709,43 @@ fun TransactionsScreen(
             }
         }
 
-        // Coral Floating Action Button (+)
+        // Extended "New entry" button on the brand gradient.
         val fabInteraction = remember { MutableInteractionSource() }
-        FloatingActionButton(
+        Surface(
             onClick = {
                 LedgerHaptics.tap(haptics)
                 onAddTransaction()
             },
             interactionSource = fabInteraction,
-            shape = RoundedCornerShape(18.dp),
-            containerColor = LedgerAccent,
-            contentColor = Color.White,
+            shape = RoundedCornerShape(50),
+            color = Color.Transparent,
+            shadowElevation = 8.dp,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(end = 18.dp, bottom = 18.dp)
-                .size(56.dp)
-                .pressScale(fabInteraction, pressedScale = 0.94f)
+                .pressScale(fabInteraction, pressedScale = 0.95f)
                 .testTag("add_transaction_fab")
         ) {
-            Icon(
-                imageVector = Icons.Filled.Add,
-                contentDescription = "Add Transaction",
-                modifier = Modifier.size(26.dp)
-            )
+            Row(
+                modifier = Modifier
+                    .background(Brush.linearGradient(listOf(LedgerAccentDeep, LedgerAccent)))
+                    .padding(start = 16.dp, end = 20.dp, top = 14.dp, bottom = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Add,
+                    contentDescription = "Add Transaction",
+                    tint = Color.White,
+                    modifier = Modifier.size(22.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "New entry",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White
+                )
+            }
         }
     }
 
@@ -962,12 +904,7 @@ private fun DailyTransactionsList(
                         .widthIn(max = 760.dp)
                         .fillMaxWidth()
                         .animateItem()
-                        .padding(horizontal = 10.dp)
-                        .ledgerCardSegment(
-                            segment = if (rowCount == 0) CardSegment.SINGLE else CardSegment.TOP,
-                            background = cardBg,
-                            border = cardBorder
-                        )
+                        .padding(horizontal = 14.dp)
                 )
             }
             itemsIndexed(
@@ -981,9 +918,14 @@ private fun DailyTransactionsList(
                         .widthIn(max = 760.dp)
                         .fillMaxWidth()
                         .animateItem()
-                        .padding(horizontal = 10.dp)
+                        .padding(horizontal = 14.dp)
                         .ledgerCardSegment(
-                            segment = if (isLast) CardSegment.BOTTOM else CardSegment.MIDDLE,
+                            segment = when {
+                                rowCount == 1 -> CardSegment.SINGLE
+                                index == 0 -> CardSegment.TOP
+                                isLast -> CardSegment.BOTTOM
+                                else -> CardSegment.MIDDLE
+                            },
                             background = cardBg,
                             border = cardBorder
                         )
@@ -1000,13 +942,13 @@ private fun DailyTransactionsList(
                         HorizontalDivider(
                             color = LedgerDivider.copy(alpha = 0.7f),
                             thickness = 0.5.dp,
-                            modifier = Modifier.padding(start = 25.dp, end = 12.dp)
+                            modifier = Modifier.padding(start = 64.dp, end = 14.dp)
                         )
                     }
                 }
             }
             item(key = "spacer_${group.epochDay}", contentType = "day_spacer") {
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(6.dp))
             }
         }
     }
@@ -1020,79 +962,63 @@ private fun DayGroupHeader(
 ) {
     val dayNum = remember(group.epochDay) { LedgerFormatters.dayOfMonthPadded(group.epochDay) }
     val weekday = remember(group.epochDay) { LedgerFormatters.weekdayShort(group.epochDay) }
-    val monthYear = remember(group.epochDay) { LedgerFormatters.monthYearDot(group.epochDay) }
+    val monthYear = remember(group.epochDay) { LedgerFormatters.formatShortDate(group.epochDay).substringAfter(' ') }
     val isToday = remember(group.epochDay) { group.epochDay == LedgerFormatters.todayEpochDay() }
-    // One highlight colour for every day; "Today" is called out in words, not with a new colour.
-    val accent = LedgerAccent
     val hasIncome = group.dayIncome.roundToLong() > 0L
     val hasExpense = group.dayExpense.roundToLong() > 0L
 
-    // Highlighted heading: tinted band, accent bar and a date badge, so each day stands out.
-    Column(modifier = modifier) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(accent.copy(alpha = 0.08f))
-                .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Brush.linearGradient(listOf(LedgerAccentDeep, accent))),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = dayNum,
-                    style = TabularAmountStyle.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
-                    color = Color.White,
-                    maxLines = 1,
-                    softWrap = false
-                )
-            }
-            Spacer(modifier = Modifier.width(10.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = if (isToday) "Today · $weekday" else weekday,
-                    style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.5.sp),
-                    fontWeight = FontWeight.SemiBold,
-                    color = LedgerTextPrimary,
-                    maxLines = 1,
-                    softWrap = false
-                )
-                Text(
-                    text = "$monthYear · ${group.transactions.size} ${if (group.transactions.size == 1) "entry" else "entries"}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = LedgerTextMuted,
-                    maxLines = 1,
-                    softWrap = false
-                )
-            }
-            if (hasIncome || hasExpense) {
-                Column(horizontalAlignment = Alignment.End) {
-                    if (hasIncome) {
-                        Text(
-                            text = LedgerFormatters.formatAmount(group.dayIncome, symbol),
-                            style = TabularAmountStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
-                            color = LedgerBlue,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
-                    if (hasExpense) {
-                        Text(
-                            text = LedgerFormatters.formatAmount(group.dayExpense, symbol),
-                            style = TabularAmountStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
-                            color = LedgerCoral,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
+    // Section heading above each day's card: one highlight colour for every day.
+    Row(
+        modifier = modifier.padding(start = 6.dp, end = 6.dp, top = 12.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.Bottom
+    ) {
+        Text(
+            text = dayNum,
+            style = TabularAmountStyle.copy(fontSize = 26.sp, fontWeight = FontWeight.Bold),
+            color = LedgerAccent,
+            maxLines = 1,
+            softWrap = false
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Column(modifier = Modifier.weight(1f).padding(bottom = 3.dp)) {
+            Text(
+                text = if (isToday) "Today · $weekday" else weekday,
+                style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.sp),
+                fontWeight = FontWeight.SemiBold,
+                color = LedgerTextPrimary,
+                maxLines = 1,
+                softWrap = false
+            )
+            Text(
+                text = "$monthYear · ${group.transactions.size} ${if (group.transactions.size == 1) "entry" else "entries"}",
+                style = MaterialTheme.typography.labelSmall,
+                color = LedgerTextMuted,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
+        if (hasIncome || hasExpense) {
+            Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(bottom = 3.dp)) {
+                if (hasIncome) {
+                    Text(
+                        text = LedgerFormatters.formatAmount(group.dayIncome, symbol),
+                        style = TabularAmountStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
+                        color = LedgerBlue,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+                if (hasExpense) {
+                    Text(
+                        text = LedgerFormatters.formatAmount(group.dayExpense, symbol),
+                        style = TabularAmountStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
+                        color = LedgerCoral,
+                        maxLines = 1,
+                        softWrap = false
+                    )
                 }
             }
         }
-        HorizontalDivider(color = accent.copy(alpha = 0.18f), thickness = 1.dp)
     }
 }
 
@@ -1216,15 +1142,18 @@ fun TransactionRowItem(
             .testTag("tx_row_${tx.id}"),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Subtle vertical direction indicator rail
-        Box(
-            modifier = Modifier
-                .width(3.dp)
-                .height(if (compact) 22.dp else 30.dp)
-                .clip(RoundedCornerShape(2.dp))
-                .background(leftRailColor)
+        // Avatar: the category's colour and initial (a swap icon for transfers).
+        val avatarColor = when (txType) {
+            TransactionType.TRANSFER -> LedgerTextSecondary
+            else -> category?.colorHex?.let { LedgerFormatters.parseColorHex(it, typeAccent) } ?: typeAccent
+        }
+        LedgerAvatar(
+            text = category?.name ?: typeLabel,
+            color = avatarColor,
+            size = if (compact) 30.dp else 38.dp,
+            icon = if (txType == TransactionType.TRANSFER) Icons.Filled.SwapHoriz else null
         )
-        Spacer(modifier = Modifier.width(10.dp))
+        Spacer(modifier = Modifier.width(12.dp))
 
         // Main Details Column: aligned typography & pill hierarchy matching Reports
         if (showDetailsColumn) {

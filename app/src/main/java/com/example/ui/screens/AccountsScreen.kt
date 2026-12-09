@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import com.example.ui.components.LedgerAvatar
+import com.example.ui.components.HeaderActionButton
+import com.example.ui.components.LargeTitleHeader
 import com.example.ui.theme.LedgerAccentDeep
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.material.icons.filled.Search
@@ -244,51 +247,32 @@ fun AccountsScreen(
             .fillMaxSize()
             .background(LedgerBackground)
     ) {
-        // Top Header Bar
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(LedgerSurface)
-                .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
+        // Large-title header with round actions.
+        val ledgerCount = remember(bundle.accounts) { bundle.accounts.size }
+        LargeTitleHeader(
+            title = "Accounts",
+            subtitle = "$ledgerCount ${if (ledgerCount == 1) "ledger" else "ledgers"}"
         ) {
-            Text(
-                text = "Accounts",
-                style = MaterialTheme.typography.titleLarge,
-                color = LedgerTextPrimary,
-                modifier = Modifier.weight(1f)
-            )
-            IconButton(
+            HeaderActionButton(
+                icon = Icons.Filled.ShowChart,
+                contentDescription = "Net worth ratio",
+                active = showSummaryBreakdown,
                 onClick = { showSummaryBreakdown = !showSummaryBreakdown },
                 modifier = Modifier.testTag("accounts_trend_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.ShowChart,
-                    contentDescription = "Net worth ratio",
-                    tint = if (showSummaryBreakdown) LedgerBlue else LedgerTextSecondary
-                )
-            }
-            IconButton(
+            )
+            HeaderActionButton(
+                icon = Icons.Filled.Add,
+                contentDescription = "Add ledger, sub group, or group",
                 onClick = { showAddChooserDialog = true },
                 modifier = Modifier.testTag("accounts_add_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Add,
-                    contentDescription = "Add ledger, sub group, or group",
-                    tint = LedgerTextPrimary
-                )
-            }
+            )
             Box {
-                IconButton(
+                HeaderActionButton(
+                    icon = Icons.Filled.MoreVert,
+                    contentDescription = "Account options",
                     onClick = { showOverflowMenu = true },
                     modifier = Modifier.testTag("accounts_more_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.MoreVert,
-                        contentDescription = "Account options",
-                        tint = LedgerTextSecondary
-                    )
-                }
+                )
                 DropdownMenu(
                     expanded = showOverflowMenu,
                     onDismissRequest = { showOverflowMenu = false },
@@ -375,8 +359,8 @@ fun AccountsScreen(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(LedgerSurface)
-                .padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 10.dp)
+                .background(LedgerBackground)
+                .padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 10.dp)
         ) {
             val rollingAssets by rememberRollingAmount(bundle.totalAssets)
             val rollingLiabilities by rememberRollingAmount(bundle.totalLiabilities)
@@ -452,7 +436,6 @@ fun AccountsScreen(
             }
         }
 
-        HorizontalDivider(color = LedgerDivider, thickness = 1.dp)
 
         // Hierarchical Group-Level Accounts List (Assets/Liabilities -> Account Groups -> Expandable Ledgers)
         if (natureSections.isEmpty()) {
@@ -582,7 +565,7 @@ fun AccountsScreen(
                                         else -> CardSegment.MIDDLE
                                     }
                                     Modifier
-                                        .padding(horizontal = 10.dp)
+                                        .padding(horizontal = 14.dp)
                                         .ledgerCardSegment(seg, cardBg, cardBorder)
                                 }
                             }
@@ -831,15 +814,7 @@ fun AccountsScreen(
                                                             .heightIn(min = 48.dp)
                                                             .background(if (useCards) Color.Transparent else LedgerBackground)
                                                             .clickable { onSelectAccount(item.account) }
-                                                            .drawBehind {
-                                                                val stroke = 1.dp.toPx()
-                                                                val x1 = 22.dp.toPx()
-                                                                val x2 = 39.dp.toPx()
-                                                                drawLine(guideColor, Offset(x1, 0f), Offset(x1, size.height), strokeWidth = stroke)
-                                                                drawLine(guideColor, Offset(x2, 0f), Offset(x2, size.height), strokeWidth = stroke)
-                                                                drawLine(guideColor, Offset(x2, size.height / 2f), Offset(x2 + 9.dp.toPx(), size.height / 2f), strokeWidth = stroke)
-                                                            }
-                                                            .padding(start = 54.dp, end = 14.dp, top = 9.dp, bottom = 9.dp)
+                                                            .padding(start = 28.dp, end = 14.dp, top = 10.dp, bottom = 10.dp)
                                                             .testTag("account_row_${item.account.id}"),
                                                         horizontalArrangement = Arrangement.SpaceBetween,
                                                         verticalAlignment = Alignment.CenterVertically
@@ -848,11 +823,18 @@ fun AccountsScreen(
                                                             verticalAlignment = Alignment.CenterVertically,
                                                             modifier = Modifier.weight(1f).padding(end = 10.dp)
                                                         ) {
+                                                            LedgerAvatar(
+                                                                text = item.account.name,
+                                                                color = accentColor,
+                                                                size = 34.dp
+                                                            )
+                                                            Spacer(modifier = Modifier.width(12.dp))
                                                             Column {
                                                                 Text(
                                                                     text = item.account.name,
-                                                                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp),
-                                                                    color = LedgerTextSecondary,
+                                                                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                                                                    fontWeight = FontWeight.SemiBold,
+                                                                    color = LedgerTextPrimary,
                                                                     maxLines = 1,
                                                                     overflow = TextOverflow.Ellipsis
                                                                 )
@@ -869,7 +851,7 @@ fun AccountsScreen(
                                                         }
                                                         Text(
                                                             text = LedgerFormatters.formatSignedWhole(item.balance, symbol),
-                                                            style = TabularAmountStyle.copy(fontSize = 13.sp),
+                                                            style = TabularAmountStyle.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
                                                             color = if (item.balance.roundToLong() < 0L) LedgerCoral else LedgerBlue,
                                                             maxLines = 1,
                                                             softWrap = false
@@ -880,7 +862,7 @@ fun AccountsScreen(
                                                     HorizontalDivider(
                                                         color = LedgerDivider.copy(alpha = 0.45f),
                                                         thickness = 0.5.dp,
-                                                        modifier = Modifier.padding(start = if (showTagSplitColumns) 0.dp else 54.dp)
+                                                        modifier = Modifier.padding(start = if (showTagSplitColumns) 0.dp else 74.dp)
                                                     )
                                                 }
                                             }

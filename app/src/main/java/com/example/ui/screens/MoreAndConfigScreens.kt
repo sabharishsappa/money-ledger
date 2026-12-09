@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.LedgerAccentDeep
 import com.example.ui.theme.LedgerAccent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -173,39 +174,17 @@ fun MoreScreen(
             .fillMaxSize()
             .background(LedgerBackground)
     ) {
-        // Top Header
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(LedgerSurface)
-                .padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+        com.example.ui.components.LargeTitleHeader(
+            title = "Settings",
+            subtitle = "Local mode · v1.0"
         ) {
-            Text(
-                text = "Settings",
-                style = MaterialTheme.typography.titleLarge,
-                color = LedgerTextPrimary
+            com.example.ui.components.HeaderActionButton(
+                icon = Icons.AutoMirrored.Filled.HelpOutline,
+                contentDescription = "Help",
+                onClick = { showHelpDialog = true },
+                modifier = Modifier.testTag("more_help_tile")
             )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = "Local Mode v1.0",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = LedgerTextMuted
-                )
-                IconButton(
-                    onClick = { showHelpDialog = true },
-                    modifier = Modifier.testTag("more_help_tile")
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.HelpOutline,
-                        contentDescription = "Help",
-                        tint = LedgerTextSecondary
-                    )
-                }
-            }
         }
-        HorizontalDivider(color = LedgerDivider)
 
         // Scrollable Settings Body (fits compact phones, landscape & tablets)
         Column(
@@ -221,36 +200,81 @@ fun MoreScreen(
                     .fillMaxWidth()
                     .padding(bottom = 20.dp)
             ) {
-                // Uniformly aligned Settings Options List
+                // Summary card: what is stored on this device.
                 Column(
                     modifier = Modifier
+                        .padding(horizontal = 14.dp, vertical = 8.dp)
                         .fillMaxWidth()
-                        .background(LedgerSurface)
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(LedgerAccentDeep, LedgerAccent)))
+                        .clickable { showLocalDataDialog = true }
+                        .padding(16.dp)
+                        .testTag("more_local_data_tile")
                 ) {
+                    Text(
+                        text = "YOUR LEDGER",
+                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.1.sp),
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White.copy(alpha = 0.72f)
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        listOf(
+                            bundle.activeAccounts.size to "Accounts",
+                            bundle.transactions.size to "Entries",
+                            bundle.categories.size to "Categories"
+                        ).forEach { (count, label) ->
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = count.toString(),
+                                    style = MaterialTheme.typography.headlineMedium,
+                                    color = Color.White,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White.copy(alpha = 0.75f),
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = if (lastBackupMillis > 0L) {
+                            "Last backup: ${LedgerBackupManager.formatTimestamp(lastBackupMillis)}"
+                        } else {
+                            "Stored only on this device · no backup yet"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.8f)
+                    )
+                }
+
+                com.example.ui.components.SectionLabel("Manage")
+                SettingsGroupCard {
                     SettingsListRow(
                         icon = Icons.Filled.Settings,
-                        iconTint = LedgerTextPrimary,
+                        iconTint = LedgerAccent,
                         title = "Configuration",
                         subtitle = "Accounts, categories, currency & repeat rules",
                         onClick = onOpenConfiguration,
                         modifier = Modifier.testTag("more_configuration_tile")
                     )
-                    HorizontalDivider(
-                        color = LedgerDivider,
-                        modifier = Modifier.padding(start = 66.dp)
-                    )
+                    SettingsDivider()
                     SettingsListRow(
                         icon = Icons.Filled.AccountBalanceWallet,
-                        iconTint = LedgerAccent,
+                        iconTint = LedgerCoral,
                         title = "Budgets",
                         subtitle = "Monthly spending limits by category",
                         onClick = onOpenBudgets,
                         modifier = Modifier.testTag("more_budgets_tile")
                     )
-                    HorizontalDivider(
-                        color = LedgerDivider,
-                        modifier = Modifier.padding(start = 66.dp)
-                    )
+                }
+
+                com.example.ui.components.SectionLabel("Security & data")
+                SettingsGroupCard {
                     SettingsListRow(
                         icon = Icons.Filled.Lock,
                         iconTint = if (appLockEnabled) LedgerGreen else LedgerCoral,
@@ -263,10 +287,7 @@ fun MoreScreen(
                         onClick = onOpenAppLock,
                         modifier = Modifier.testTag("more_app_lock_tile")
                     )
-                    HorizontalDivider(
-                        color = LedgerDivider,
-                        modifier = Modifier.padding(start = 66.dp)
-                    )
+                    SettingsDivider()
                     SettingsListRow(
                         icon = Icons.Filled.Backup,
                         iconTint = LedgerBlue,
@@ -279,10 +300,7 @@ fun MoreScreen(
                         onClick = onOpenBackupRestore,
                         modifier = Modifier.testTag("more_backup_restore_tile")
                     )
-                    HorizontalDivider(
-                        color = LedgerDivider,
-                        modifier = Modifier.padding(start = 66.dp)
-                    )
+                    SettingsDivider()
                     SettingsListRow(
                         icon = Icons.Filled.FileDownload,
                         iconTint = LedgerAmber,
@@ -291,10 +309,7 @@ fun MoreScreen(
                         onClick = onMassExport,
                         modifier = Modifier.testTag("more_mass_export_tile")
                     )
-                    HorizontalDivider(
-                        color = LedgerDivider,
-                        modifier = Modifier.padding(start = 66.dp)
-                    )
+                    SettingsDivider()
                     SettingsListRow(
                         icon = Icons.Filled.FileUpload,
                         iconTint = LedgerAmber,
@@ -303,34 +318,27 @@ fun MoreScreen(
                         onClick = onMassImport,
                         modifier = Modifier.testTag("more_mass_import_tile")
                     )
-                    HorizontalDivider(
-                        color = LedgerDivider,
-                        modifier = Modifier.padding(start = 66.dp)
-                    )
-                    SettingsListRow(
-                        icon = Icons.Filled.Palette,
-                        iconTint = LedgerAmber,
-                        title = "Theme & Display",
-                        subtitle = appearance.summaryLabel(),
-                        onClick = onOpenAppearance,
-                        modifier = Modifier.testTag("more_style_tile")
-                    )
-                    HorizontalDivider(
-                        color = LedgerDivider,
-                        modifier = Modifier.padding(start = 66.dp)
-                    )
+                    SettingsDivider()
                     SettingsListRow(
                         icon = Icons.Filled.CloudDone,
                         iconTint = LedgerBlue,
                         title = "Local Data",
                         subtitle = "${bundle.activeAccounts.size} accounts • ${bundle.transactions.size} entries • ${bundle.categories.size} categories",
-                        onClick = { showLocalDataDialog = true },
-                        modifier = Modifier.testTag("more_local_data_tile")
+                        onClick = { showLocalDataDialog = true }
                     )
-                    HorizontalDivider(
-                        color = LedgerDivider,
-                        modifier = Modifier.padding(start = 66.dp)
+                }
+
+                com.example.ui.components.SectionLabel("Personalise")
+                SettingsGroupCard {
+                    SettingsListRow(
+                        icon = Icons.Filled.Palette,
+                        iconTint = LedgerAccent,
+                        title = "Theme & Display",
+                        subtitle = appearance.summaryLabel(),
+                        onClick = onOpenAppearance,
+                        modifier = Modifier.testTag("more_style_tile")
                     )
+                    SettingsDivider()
                     SettingsListRow(
                         icon = Icons.AutoMirrored.Filled.HelpOutline,
                         iconTint = LedgerTextSecondary,
@@ -340,7 +348,6 @@ fun MoreScreen(
                         modifier = Modifier.testTag("more_quick_guide_tile")
                     )
                 }
-                HorizontalDivider(color = LedgerDivider)
 
                 Text(
                     text = "Local Testing Mode • All data is saved locally on this device.",
@@ -395,6 +402,29 @@ fun MoreScreen(
 }
 
 @Composable
+private fun SettingsGroupCard(content: @Composable () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = LedgerSurface,
+        border = BorderStroke(1.dp, LedgerBorder.copy(alpha = 0.4f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp)
+    ) {
+        Column { content() }
+    }
+}
+
+@Composable
+private fun SettingsDivider() {
+    HorizontalDivider(
+        color = LedgerDivider.copy(alpha = 0.6f),
+        thickness = 0.5.dp,
+        modifier = Modifier.padding(start = 64.dp)
+    )
+}
+
+@Composable
 private fun SettingsListRow(
     icon: ImageVector,
     iconTint: Color,
@@ -408,13 +438,13 @@ private fun SettingsListRow(
             .fillMaxWidth()
             .heightIn(min = 60.dp)
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 11.dp),
+            .padding(horizontal = 14.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
-                .size(36.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .size(38.dp)
+                .clip(RoundedCornerShape(13.dp))
                 .background(iconTint.copy(alpha = 0.14f)),
             contentAlignment = Alignment.Center
         ) {
