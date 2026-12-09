@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.border
 import com.example.ui.components.LedgerAvatar
 import com.example.ui.components.HeaderActionButton
 import com.example.ui.components.LargeTitleHeader
@@ -479,7 +480,7 @@ fun AccountsScreen(
                     }
             ) {
                 val baseNameW = (maxWidth * 0.39f).coerceIn(124.dp, 210.dp)
-                val availRightW = (maxWidth - baseNameW - 1.dp).coerceAtLeast(160.dp)
+                val availRightW = (maxWidth - baseNameW - 31.dp).coerceAtLeast(160.dp)
                 val tagColCount = taggings.size + if (includeUntaggedCol) 1 else 0
                 val minTagW = (maxWidth * 0.24f).coerceIn(88.dp, 124.dp)
                 val minTotalW = (maxWidth * 0.27f).coerceIn(96.dp, 134.dp)
@@ -501,7 +502,13 @@ fun AccountsScreen(
 
                 Column(modifier = Modifier.fillMaxSize()) {
                     // Sticky Column Header + Tagging-Wise Totals Row on Top
-                    if (showTagSplitColumns) {
+                    if (showTagSplitColumns) Column(
+                        modifier = Modifier
+                            .padding(horizontal = 14.dp, vertical = 4.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(LedgerSurface)
+                            .border(1.dp, LedgerDivider, RoundedCornerShape(20.dp))
+                    ) {
                         TagSplitHeaderRow(
                             taggings = taggings,
                             includeUntagged = includeUntaggedCol,
@@ -525,13 +532,12 @@ fun AccountsScreen(
                             modifier = Modifier.testTag("accounts_grand_total_row"),
                             onClick = null
                         )
-                        HorizontalDivider(color = LedgerBorder, thickness = 1.dp)
                     }
 
                     val assetAccentBlue = LedgerBlue
                     val liabAccentCoral = LedgerCoral
                     // Simple view: every main group (Assets, Liabilities...) is its own outlined card.
-                    val useCards = !showTagSplitColumns
+                    val useCards = true
                     val cardBg = LedgerSurface
                     val cardBorder = LedgerDivider
 
@@ -1597,25 +1603,21 @@ fun AccountDetailScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(LedgerSurface)
-                .padding(start = 4.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            IconButton(
+            com.example.ui.components.HeaderActionButton(
+                icon = Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = "Back",
                 onClick = onBack,
                 modifier = Modifier.testTag("account_detail_back")
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back",
-                    tint = LedgerTextPrimary
-                )
-            }
-            Column(modifier = Modifier.weight(1f).padding(start = 4.dp, end = 8.dp)) {
+            )
+            Column(modifier = Modifier.weight(1f).padding(start = 4.dp, end = 4.dp)) {
                 Text(
                     text = account.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Medium,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
                     color = LedgerTextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -1628,42 +1630,31 @@ fun AccountDetailScreen(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            IconButton(
+            com.example.ui.components.HeaderActionButton(
+                icon = Icons.Filled.Search,
+                contentDescription = "Search this account",
                 onClick = { showStatementSearch = true },
                 modifier = Modifier.testTag("account_detail_search")
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Search,
-                    contentDescription = "Search this account",
-                    tint = LedgerTextPrimary
-                )
-            }
-            IconButton(
+            )
+            com.example.ui.components.HeaderActionButton(
+                icon = Icons.Filled.Tune,
+                contentDescription = "Choose fields to show",
                 onClick = {
                     LedgerHaptics.tap(haptics)
                     showStatementFieldsDialog = true
                 },
+                active = statementFields != com.example.util.StatementField.DEFAULT,
                 modifier = Modifier.testTag("account_detail_fields")
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Tune,
-                    contentDescription = "Choose fields to show",
-                    tint = if (statementFields != com.example.util.StatementField.DEFAULT) LedgerGreen else LedgerTextPrimary
-                )
-            }
-            IconButton(
+            )
+            com.example.ui.components.HeaderActionButton(
+                icon = Icons.Filled.Edit,
+                contentDescription = "Edit account",
                 onClick = { showEditDialog = true },
                 modifier = Modifier.testTag("account_detail_edit")
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Edit,
-                    contentDescription = "Edit account",
-                    tint = LedgerTextPrimary
-                )
-            }
+            )
         }
         }
-        HorizontalDivider(color = LedgerDivider)
+
 
         // Balance Summary Card
         Surface(

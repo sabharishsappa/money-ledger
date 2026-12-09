@@ -311,28 +311,12 @@ fun StatsScreen(
                     modifier = Modifier.fillMaxSize().padding(28.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(
-                            imageVector = Icons.Filled.PieChart,
-                            contentDescription = null,
-                            tint = LedgerTextMuted,
-                            modifier = Modifier.size(52.dp)
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Text(
-                            text = if (isExpense) "No expenses recorded in this period" else "No income recorded in this period",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = LedgerTextPrimary,
-                            textAlign = TextAlign.Center
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = "Add transactions or switch period to visualize your category breakdown.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = LedgerTextSecondary,
-                            textAlign = TextAlign.Center
-                        )
-                    }
+                    com.example.ui.components.LedgerEmptyState(
+                        icon = Icons.Filled.PieChart,
+                        title = if (isExpense) "No expenses in this period" else "No income in this period",
+                        message = "Add transactions or switch the period to see your category breakdown.",
+                        tint = if (isExpense) LedgerCoral else LedgerBlue
+                    )
                 }
             } else {
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -357,7 +341,7 @@ fun StatsScreen(
                                     .clip(RoundedCornerShape(24.dp))
                                     .background(LedgerSurface)
                                     .border(1.dp, LedgerBorder.copy(alpha = 0.45f), RoundedCornerShape(24.dp))
-                                    .height(chartHeight + 20.dp)
+                                    .height(chartHeight)
                             )
                             Spacer(modifier = Modifier.height(8.dp))
                         }

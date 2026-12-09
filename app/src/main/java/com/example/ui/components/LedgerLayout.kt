@@ -328,3 +328,76 @@ fun LedgerListRow(
 /** Card-surface helper colour for subtle inner panels. */
 val LedgerInnerPanel: Color
     @Composable get() = LedgerSurfaceElevated
+
+/**
+ * Friendly empty state: a glowing icon badge, a title, a hint and an optional action button.
+ */
+@Composable
+fun LedgerEmptyState(
+    icon: ImageVector,
+    title: String,
+    message: String,
+    modifier: Modifier = Modifier,
+    tint: Color = LedgerAccent,
+    actionLabel: String? = null,
+    actionTestTag: String? = null,
+    onAction: (() -> Unit)? = null
+) {
+    Column(
+        modifier = modifier.padding(horizontal = 32.dp, vertical = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            modifier = Modifier
+                .size(104.dp)
+                .clip(CircleShape)
+                .background(
+                    Brush.radialGradient(listOf(tint.copy(alpha = 0.22f), tint.copy(alpha = 0.0f)))
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(64.dp)
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(Brush.linearGradient(listOf(tint.copy(alpha = 0.30f), tint.copy(alpha = 0.12f)))),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(30.dp))
+            }
+        }
+        Spacer(modifier = Modifier.height(16.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = LedgerTextPrimary,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyMedium,
+            color = com.example.ui.theme.LedgerTextSecondary,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+        )
+        if (actionLabel != null && onAction != null) {
+            Spacer(modifier = Modifier.height(18.dp))
+            Surface(
+                onClick = onAction,
+                shape = RoundedCornerShape(50),
+                color = tint.copy(alpha = 0.16f),
+                border = BorderStroke(1.dp, tint.copy(alpha = 0.5f)),
+                modifier = if (actionTestTag != null) Modifier.testTag(actionTestTag) else Modifier
+            ) {
+                Text(
+                    text = actionLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = tint,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
+                )
+            }
+        }
+    }
+}

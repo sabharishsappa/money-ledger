@@ -843,45 +843,22 @@ private fun DailyTransactionsList(
             modifier = Modifier.fillMaxSize().padding(32.dp),
             contentAlignment = Alignment.Center
         ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(
-                    imageVector = Icons.Filled.ReceiptLong,
-                    contentDescription = null,
-                    tint = LedgerTextMuted,
-                    modifier = Modifier.size(56.dp)
-                )
-                Spacer(modifier = Modifier.height(14.dp))
-                Text(
-                    text = when {
-                        hasAnyActiveFilter && !isDateRangeActive -> "No matching transactions"
-                        isDateRangeActive -> "No transactions in this date range"
-                        else -> "No transactions for this month"
-                    },
-                    style = MaterialTheme.typography.titleMedium,
-                    color = LedgerTextPrimary,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = if (hasAnyActiveFilter) {
-                        "Try adjusting or clearing your filters, or tap + to add a new entry."
-                    } else {
-                        "Tap the + button to log an expense, income, or account transfer."
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = LedgerTextSecondary,
-                    textAlign = TextAlign.Center
-                )
-                if (hasAnyActiveFilter) {
-                    Spacer(modifier = Modifier.height(14.dp))
-                    TextButton(
-                        onClick = onResetFilters,
-                        modifier = Modifier.testTag("empty_clear_date_range_button")
-                    ) {
-                        Text("Reset Filters", color = LedgerAccent, fontWeight = FontWeight.Medium)
-                    }
-                }
-            }
+            com.example.ui.components.LedgerEmptyState(
+                icon = Icons.Filled.ReceiptLong,
+                title = when {
+                    hasAnyActiveFilter && !isDateRangeActive -> "No matching transactions"
+                    isDateRangeActive -> "No transactions in this date range"
+                    else -> "No transactions for this month"
+                },
+                message = if (hasAnyActiveFilter) {
+                    "Try adjusting or clearing your filters, or tap New entry to add one."
+                } else {
+                    "Tap New entry to log an expense, income, or account transfer."
+                },
+                actionLabel = if (hasAnyActiveFilter) "Reset filters" else null,
+                actionTestTag = "empty_clear_date_range_button",
+                onAction = if (hasAnyActiveFilter) onResetFilters else null
+            )
         }
         return
     }
