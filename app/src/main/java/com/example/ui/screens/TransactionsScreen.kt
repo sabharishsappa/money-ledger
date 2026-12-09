@@ -1112,7 +1112,7 @@ fun TransactionRowItem(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = if (compact) 42.dp else 52.dp)
-            .background(LedgerSurface)
+            .background(androidx.compose.ui.graphics.Color.Transparent)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = if (compact) 6.dp else 10.dp)
             .testTag("tx_row_${tx.id}"),

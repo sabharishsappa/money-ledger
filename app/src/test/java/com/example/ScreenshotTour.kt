@@ -92,7 +92,13 @@ class ScreenshotTour {
             "insights", "stats", "net_worth", "income_analytics", "expense_analytics", "transactions_details"
         )
         reports.forEachIndexed { i, key ->
-            step("dark_${"%02d".format(7 + i)}_report_$key") { clickTag("reports_list_item_$key") }
+            step("dark_${"%02d".format(7 + i)}_report_$key") {
+                clickTag("reports_list_item_$key")
+                if (key == "transactions_details") {
+                    settle()
+                    runCatching { clickText("Dec ${java.time.LocalDate.now().year}") }
+                }
+            }
             back()
         }
         step("dark_13_settings") { clickTag("bottom_tab_more") }
