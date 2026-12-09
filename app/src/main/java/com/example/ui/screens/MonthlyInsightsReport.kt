@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.LedgerAccent
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
@@ -131,10 +132,13 @@ fun MonthlyInsightsContent(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 6.dp)
+                .clip(RoundedCornerShape(50))
                 .background(LedgerSurface)
+                .border(1.dp, LedgerBorder.copy(alpha = 0.45f), RoundedCornerShape(50))
                 .padding(horizontal = 4.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
             IconButton(onClick = { monthIndex -= 1 }, modifier = Modifier.testTag("insights_prev_month")) {
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Previous month", tint = LedgerTextPrimary)
@@ -157,7 +161,6 @@ fun MonthlyInsightsContent(
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Next month", tint = LedgerTextPrimary)
             }
         }
-        HorizontalDivider(color = LedgerDivider)
 
         val data = insights
         if (data == null) {

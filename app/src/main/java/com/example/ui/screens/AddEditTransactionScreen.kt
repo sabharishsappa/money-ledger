@@ -1,5 +1,10 @@
 package com.example.ui.screens
 
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.shape.CircleShape
 import com.example.ui.theme.LedgerAccent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -332,7 +337,7 @@ fun AddEditTransactionScreen(
     val targetAccentColor = when (txType) {
         TransactionType.INCOME -> LedgerBlue
         TransactionType.EXPENSE -> LedgerCoral
-        TransactionType.TRANSFER -> LedgerTextPrimary
+        TransactionType.TRANSFER -> LedgerAccent
     }
     val accentColor by animateColorAsState(
         targetValue = targetAccentColor,
@@ -340,10 +345,7 @@ fun AddEditTransactionScreen(
         label = "tx_accent_color"
     )
 
-    val saveButtonTextColor = when (txType) {
-        TransactionType.TRANSFER -> LedgerBackground
-        else -> Color.White
-    }
+    val saveButtonTextColor = Color.White
 
     val filteredCategories = remember(bundle.categories, txType) {
         val catType = if (txType == TransactionType.INCOME) CategoryType.INCOME else CategoryType.EXPENSE
@@ -723,68 +725,106 @@ fun AddEditTransactionScreen(
                 .navigationBarsPadding()
                 .imePadding()
         ) {
-        // Top App Bar
+        // Top bar: round back / bookmark buttons around a centred title on the page background.
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(LedgerSurface)
-                .padding(horizontal = 4.dp, vertical = 4.dp),
+                .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = onBack, modifier = Modifier.testTag("tx_editor_back_button")) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back",
-                    tint = LedgerTextPrimary
-                )
-            }
-            Row(
+            Surface(
+                shape = CircleShape,
+                color = LedgerSurface,
+                border = BorderStroke(1.dp, LedgerBorder.copy(alpha = 0.6f)),
                 modifier = Modifier
-                    .weight(1f)
-                    .padding(start = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onBack)
+                    .testTag("tx_editor_back_button")
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back",
+                        tint = LedgerTextPrimary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
-                    text = when (txType) {
-                        TransactionType.INCOME -> "Income"
-                        TransactionType.EXPENSE -> "Expense"
-                        TransactionType.TRANSFER -> "Transfer"
+                    text = when {
+                        existing != null -> "Edit entry"
+                        isDraftCopy -> "Copy of entry"
+                        else -> "New entry"
                     },
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
                     color = LedgerTextPrimary,
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Ellipsis
                 )
-                if (isDraftCopy) {
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = LedgerAmber.copy(alpha = 0.16f),
-                        border = BorderStroke(1.dp, LedgerAmber.copy(alpha = 0.55f)),
-                        modifier = Modifier.testTag("tx_draft_badge")
-                    ) {
-                        Text(
-                            text = "Draft",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Medium,
-                            color = LedgerAmber,
-                            maxLines = 1,
-                            softWrap = false,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                        )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(accentColor)
+                    )
+                    Text(
+                        text = when (txType) {
+                            TransactionType.INCOME -> "Income"
+                            TransactionType.EXPENSE -> "Expense"
+                            TransactionType.TRANSFER -> "Transfer"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = LedgerTextSecondary,
+                        maxLines = 1
+                    )
+                    if (isDraftCopy) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = LedgerAmber.copy(alpha = 0.16f),
+                            modifier = Modifier.testTag("tx_draft_badge")
+                        ) {
+                            Text(
+                                text = "Draft",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Medium,
+                                color = LedgerAmber,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                            )
+                        }
                     }
                 }
             }
-            IconButton(
-                onClick = { favorite = !favorite },
-                modifier = Modifier.testTag("tx_editor_favorite_button")
+            Surface(
+                shape = CircleShape,
+                color = if (favorite) LedgerAmber.copy(alpha = 0.16f) else LedgerSurface,
+                border = BorderStroke(1.dp, if (favorite) LedgerAmber.copy(alpha = 0.5f) else LedgerBorder.copy(alpha = 0.6f)),
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .clickable { favorite = !favorite }
+                    .testTag("tx_editor_favorite_button")
             ) {
-                Icon(
-                    imageVector = if (favorite) Icons.Filled.Star else Icons.Outlined.StarBorder,
-                    contentDescription = "Toggle bookmark",
-                    tint = if (favorite) LedgerAmber else LedgerTextSecondary
-                )
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = if (favorite) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                        contentDescription = "Toggle bookmark",
+                        tint = if (favorite) LedgerAmber else LedgerTextSecondary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
             }
         }
 
@@ -836,23 +876,23 @@ fun AddEditTransactionScreen(
             }
             // 3-Segment Type Switcher (Income | Expense | Transfer)
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(LedgerSurface)
+                    .border(1.dp, LedgerBorder.copy(alpha = 0.5f), RoundedCornerShape(18.dp))
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 TransactionType.entries.forEach { option ->
                     val isSelected = txType == option
-                    val targetBorder = when {
-                        !isSelected -> LedgerBorder
-                        option == TransactionType.INCOME -> LedgerBlue
-                        option == TransactionType.EXPENSE -> LedgerCoral
-                        else -> LedgerTextPrimary
+                    val optionColor = when (option) {
+                        TransactionType.INCOME -> LedgerBlue
+                        TransactionType.EXPENSE -> LedgerCoral
+                        TransactionType.TRANSFER -> LedgerAccent
                     }
-                    val targetText = when {
-                        !isSelected -> LedgerTextSecondary
-                        option == TransactionType.INCOME -> LedgerBlue
-                        option == TransactionType.EXPENSE -> LedgerCoral
-                        else -> LedgerTextPrimary
-                    }
+                    val targetBorder = if (isSelected) optionColor.copy(alpha = 0.55f) else Color.Transparent
+                    val targetText = if (isSelected) optionColor else LedgerTextSecondary
                     val borderColor by animateColorAsState(
                         targetValue = targetBorder,
                         animationSpec = LedgerMotion.microTween(100),
@@ -864,7 +904,7 @@ fun AddEditTransactionScreen(
                         label = "seg_text_${option.name}"
                     )
                     val containerColor by animateColorAsState(
-                        targetValue = if (isSelected) LedgerSurfaceElevated else LedgerSurface,
+                        targetValue = if (isSelected) optionColor.copy(alpha = 0.16f) else Color.Transparent,
                         animationSpec = LedgerMotion.microTween(100),
                         label = "seg_bg_${option.name}"
                     )
@@ -874,12 +914,13 @@ fun AddEditTransactionScreen(
                         TransactionType.TRANSFER -> "Transfer"
                     }
                     Surface(
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RoundedCornerShape(14.dp),
                         color = containerColor,
-                        border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, borderColor),
+                        border = BorderStroke(1.dp, borderColor),
                         modifier = Modifier
                             .weight(1f)
-                            .height(42.dp)
+                            .height(44.dp)
+                            .clip(RoundedCornerShape(14.dp))
                             .clickable {
                                 txType = option
                                 dismissAllSuggestions()
@@ -901,7 +942,7 @@ fun AddEditTransactionScreen(
                                 text = label,
                                 style = MaterialTheme.typography.titleSmall,
                                 color = textColor,
-                                fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                                 maxLines = 1,
                                 softWrap = false,
                                 overflow = TextOverflow.Ellipsis
@@ -911,7 +952,112 @@ fun AddEditTransactionScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // Hero amount card: the number is the star of the screen.
+            val amountFocus = remember { FocusRequester() }
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = LedgerSurface,
+                border = BorderStroke(1.dp, accentColor.copy(alpha = 0.35f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(24.dp))
+                    .clickable {
+                        activePicker = ActivePicker.NONE
+                        runCatching { amountFocus.requestFocus() }
+                    }
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(accentColor.copy(alpha = 0.16f), accentColor.copy(alpha = 0.02f))
+                            )
+                        )
+                        .padding(horizontal = 18.dp, vertical = 18.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = "AMOUNT",
+                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.4.sp),
+                        fontWeight = FontWeight.SemiBold,
+                        color = accentColor
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    BasicTextField(
+                        value = amountText,
+                        onValueChange = { raw ->
+                            val filtered = raw.filter { it.isDigit() || it == '.' }
+                            if (filtered.count { it == '.' } <= 1) amountText = filtered.take(14)
+                        },
+                        textStyle = MaterialTheme.typography.displaySmall.copy(
+                            color = LedgerTextPrimary,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 40.sp,
+                            textAlign = TextAlign.Center
+                        ),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        visualTransformation = IndianNumberVisualTransformation,
+                        singleLine = true,
+                        cursorBrush = SolidColor(accentColor),
+                        decorationBox = { inner ->
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxWidth()) {
+                                if (amountText.isEmpty()) {
+                                    Text(
+                                        "0.00",
+                                        style = MaterialTheme.typography.displaySmall.copy(
+                                            fontSize = 40.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            textAlign = TextAlign.Center
+                                        ),
+                                        color = LedgerTextMuted.copy(alpha = 0.6f)
+                                    )
+                                }
+                                inner()
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(amountFocus)
+                            .onFocusChanged { if (it.isFocused) activePicker = ActivePicker.NONE }
+                            .testTag("tx_amount_input")
+                    )
+                    if (txType == TransactionType.TRANSFER) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = if (showFeeField) LedgerCoral.copy(alpha = 0.18f) else LedgerSurfaceElevated,
+                            border = BorderStroke(1.dp, if (showFeeField) LedgerCoral.copy(alpha = 0.7f) else LedgerBorder),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .clickable { showFeeField = !showFeeField }
+                                .testTag("tx_fees_toggle")
+                        ) {
+                            Text(
+                                text = if (showFeeField) "Fees added" else "+ Add fees",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (showFeeField) LedgerCoral else LedgerTextSecondary,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+            SectionCaption("Details")
+
+            // Details card: every field row sits on one rounded surface.
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(LedgerSurface)
+                    .border(1.dp, LedgerBorder.copy(alpha = 0.45f), RoundedCornerShape(22.dp))
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+            ) {
 
             // Date + Swap (Transfer) + Rep/Inst Row
             FormFieldRow(
@@ -1617,59 +1763,6 @@ fun AddEditTransactionScreen(
                 }
             }
 
-            // Amount Row (+ Fees pill for Transfer)
-            FormFieldRow(
-                label = "Amount",
-                labelWidth = labelWidth,
-                isActive = false,
-                activeAccent = accentColor,
-                onClick = { activePicker = ActivePicker.NONE },
-                trailing = if (txType == TransactionType.TRANSFER) {
-                    {
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = if (showFeeField) LedgerCoral.copy(alpha = 0.2f) else LedgerSurfaceElevated,
-                            border = BorderStroke(1.dp, if (showFeeField) LedgerCoral else LedgerBorder),
-                            modifier = Modifier
-                                .clickable { showFeeField = !showFeeField }
-                                .padding(horizontal = 10.dp, vertical = 4.dp)
-                                .testTag("tx_fees_toggle")
-                        ) {
-                            Text(
-                                text = "Fees",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (showFeeField) LedgerCoral else LedgerTextPrimary
-                            )
-                        }
-                    }
-                } else null
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                    BasicTextField(
-                        value = amountText,
-                        onValueChange = { raw ->
-                            val filtered = raw.filter { it.isDigit() || it == '.' }
-                            if (filtered.count { it == '.' } <= 1) amountText = filtered.take(14)
-                        },
-                        textStyle = MaterialTheme.typography.bodyLarge.copy(
-                            color = LedgerTextPrimary,
-                            fontWeight = FontWeight.Medium
-                        ),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        visualTransformation = IndianNumberVisualTransformation,
-                        singleLine = true,
-                        cursorBrush = SolidColor(accentColor),
-                        decorationBox = { inner ->
-                            if (amountText.isEmpty()) {
-                                Text("0.00", style = MaterialTheme.typography.bodyLarge, color = LedgerTextMuted)
-                            }
-                            inner()
-                        },
-                        modifier = Modifier.fillMaxWidth().testTag("tx_amount_input")
-                    )
-                }
-            }
-
             AnimatedVisibility(
                 visible = txType == TransactionType.TRANSFER && showFeeField,
                 enter = suggestionEnter,
@@ -1870,7 +1963,10 @@ fun AddEditTransactionScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+            SectionCaption("Description")
 
             // Description Field
             BasicTextField(
@@ -1881,16 +1977,19 @@ fun AddEditTransactionScreen(
                 maxLines = 4,
                 cursorBrush = SolidColor(accentColor),
                 decorationBox = { inner ->
-                    Column {
+                    Box {
                         if (descriptionText.isEmpty()) {
-                            Text("Description", style = MaterialTheme.typography.bodyMedium, color = LedgerTextMuted)
+                            Text("Add a longer description (optional)", style = MaterialTheme.typography.bodyMedium, color = LedgerTextMuted)
                         }
                         inner()
-                        Spacer(modifier = Modifier.height(8.dp))
-                        HorizontalDivider(color = LedgerDivider)
                     }
                 },
-                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(LedgerSurface)
+                    .border(1.dp, LedgerBorder.copy(alpha = 0.45f), RoundedCornerShape(22.dp))
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
             )
 
             AnimatedVisibility(
@@ -1909,43 +2008,53 @@ fun AddEditTransactionScreen(
             Spacer(modifier = Modifier.height(14.dp))
 
             // Save + Copy + Delete Equal-Size Buttons Row
+            Button(
+                onClick = { submit(keepOpen = false) },
+                shape = RoundedCornerShape(18.dp),
+                contentPadding = PaddingValues(horizontal = 6.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color.Transparent,
+                    contentColor = saveButtonTextColor
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(
+                        Brush.horizontalGradient(listOf(accentColor, accentColor.copy(alpha = 0.78f)))
+                    )
+                    .testTag("tx_save_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Check,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = if (existing != null) "Save changes" else "Save entry",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Button(
-                    onClick = { submit(keepOpen = false) },
-                    shape = RoundedCornerShape(8.dp),
-                    contentPadding = PaddingValues(horizontal = 6.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = accentColor,
-                        contentColor = saveButtonTextColor
-                    ),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .testTag("tx_save_button")
-                ) {
-                    Text(
-                        text = "Save",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
                 if (onCopy != null) {
                     OutlinedButton(
                         onClick = { startCopyFlow() },
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RoundedCornerShape(16.dp),
                         contentPadding = PaddingValues(horizontal = 6.dp),
-                        border = BorderStroke(1.dp, LedgerBorder),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = LedgerTextPrimary),
+                        border = BorderStroke(1.dp, LedgerBorder.copy(alpha = 0.6f)),
+                        colors = ButtonDefaults.outlinedButtonColors(containerColor = LedgerSurface, contentColor = LedgerTextPrimary),
                         modifier = Modifier
                             .weight(1f)
-                            .height(48.dp)
+                            .height(46.dp)
                             .testTag("tx_copy_button")
                     ) {
                         Icon(
@@ -1968,13 +2077,13 @@ fun AddEditTransactionScreen(
                 if (onDelete != null || existing == null) {
                     OutlinedButton(
                         onClick = { showDeleteConfirmDialog = true },
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RoundedCornerShape(16.dp),
                         contentPadding = PaddingValues(horizontal = 6.dp),
-                        border = BorderStroke(1.dp, LedgerCoral.copy(alpha = 0.65f)),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = LedgerCoral),
+                        border = BorderStroke(1.dp, LedgerCoral.copy(alpha = 0.45f)),
+                        colors = ButtonDefaults.outlinedButtonColors(containerColor = LedgerCoral.copy(alpha = 0.08f), contentColor = LedgerCoral),
                         modifier = Modifier
                             .weight(1f)
-                            .height(48.dp)
+                            .height(46.dp)
                             .testTag("tx_delete_button")
                     ) {
                         Icon(
@@ -2962,7 +3071,7 @@ private fun FormFieldRow(
     content: @Composable () -> Unit
 ) {
     val dividerColor by animateColorAsState(
-        targetValue = if (isActive) activeAccent else LedgerDivider,
+        targetValue = if (isActive) activeAccent else LedgerDivider.copy(alpha = 0.55f),
         animationSpec = LedgerMotion.microTween(100),
         label = "field_div_color_$label"
     )
@@ -2979,14 +3088,14 @@ private fun FormFieldRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 46.dp)
-                .padding(vertical = 9.dp),
+                .heightIn(min = 52.dp)
+                .padding(vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 text = label,
-                style = MaterialTheme.typography.bodyMedium,
-                color = LedgerTextSecondary,
+                style = MaterialTheme.typography.labelLarge,
+                color = LedgerTextMuted,
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis,
@@ -3016,6 +3125,17 @@ private fun FormFieldRow(
             }
         }
     }
+}
+
+@Composable
+private fun SectionCaption(text: String) {
+    Text(
+        text = text.uppercase(),
+        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp),
+        fontWeight = FontWeight.SemiBold,
+        color = LedgerTextMuted,
+        modifier = Modifier.padding(start = 6.dp, bottom = 8.dp)
+    )
 }
 
 private class FieldDropdownPositionProvider(

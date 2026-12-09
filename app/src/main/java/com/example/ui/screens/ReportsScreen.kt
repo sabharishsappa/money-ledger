@@ -233,37 +233,46 @@ fun ReportsScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(if (openedReport == null) LedgerBackground else LedgerSurface)
+                .background(LedgerBackground)
                 .padding(
-                    start = if (openedReport != null) 4.dp else 20.dp,
+                    start = if (openedReport != null) 12.dp else 20.dp,
                     end = 16.dp,
-                    top = if (openedReport != null) 6.dp else 10.dp,
+                    top = if (openedReport != null) 8.dp else 10.dp,
                     bottom = if (openedReport != null) 6.dp else 10.dp
                 ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             if (openedReport != null) {
-                IconButton(
-                    onClick = { openedReport = null },
-                    modifier = Modifier.testTag("reports_detail_back_button")
+                Surface(
+                    shape = CircleShape,
+                    color = LedgerSurface,
+                    border = BorderStroke(1.dp, LedgerBorder.copy(alpha = 0.6f)),
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(CircleShape)
+                        .clickable { openedReport = null }
+                        .testTag("reports_detail_back_button")
                 ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back to reports list",
-                        tint = LedgerTextPrimary
-                    )
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back to reports list",
+                            tint = LedgerTextPrimary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
             }
 
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(start = if (openedReport != null) 2.dp else 0.dp, end = 8.dp)
+                    .padding(start = if (openedReport != null) 12.dp else 0.dp, end = 8.dp)
             ) {
                 Text(
                     text = openedReport?.title ?: "Reports",
-                    style = if (openedReport == null) MaterialTheme.typography.displaySmall else MaterialTheme.typography.titleLarge,
+                    style = if (openedReport == null) MaterialTheme.typography.displaySmall else MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                     color = LedgerTextPrimary,
                     maxLines = 1,
                     softWrap = false,
@@ -364,7 +373,6 @@ fun ReportsScreen(
             }
         }
 
-        if (openedReport != null) HorizontalDivider(color = LedgerDivider, thickness = 1.dp)
 
         AnimatedContent(
             targetState = openedReport,
