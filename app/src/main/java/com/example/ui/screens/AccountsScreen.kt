@@ -375,62 +375,51 @@ fun AccountsScreen(
                 animationSpec = LedgerMotion.smoothSpring(),
                 label = "accounts_asset_ratio"
             )
-            Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = Color.Transparent,
-                modifier = Modifier.fillMaxWidth().testTag("accounts_net_worth_card")
+            // Slim one-line summary: Assets | Liabilities | Net worth, with a thin ratio bar.
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(LedgerSurface)
+                    .border(1.dp, LedgerBorder.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+                    .testTag("accounts_net_worth_card")
             ) {
-                Column(
-                    modifier = Modifier
-                        .background(Brush.linearGradient(listOf(LedgerAccentDeep, LedgerAccent)))
-                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "NET WORTH",
-                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp),
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color.White.copy(alpha = 0.72f)
+                    NetWorthLegend(
+                        label = if (showSummaryBreakdown) "Assets ${(targetAssetFraction * 100).toInt()}%" else "Assets",
+                        value = LedgerFormatters.formatWholeAmount(rollingAssets, symbol, includeSymbol = false),
+                        color = if (bundle.totalAssets.roundToLong() < 0L) LedgerCoral else LedgerBlue,
+                        modifier = Modifier.weight(1f)
                     )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = LedgerFormatters.formatWholeAmount(rollingNet, symbol),
-                        style = TabularAmountStyle.copy(fontSize = 26.sp, fontWeight = FontWeight.SemiBold),
-                        color = if (bundle.netTotal.roundToLong() < 0L) Color(0xFFFFC2CC) else Color.White,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier.testTag("accounts_net_total")
+                    NetWorthLegend(
+                        label = if (showSummaryBreakdown) "Liabilities ${((1f - targetAssetFraction) * 100).toInt()}%" else "Liabilities",
+                        value = LedgerFormatters.formatWholeAmount(rollingLiabilities, symbol, includeSymbol = false),
+                        color = LedgerCoral,
+                        modifier = Modifier.weight(1f)
                     )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp)
-                            .clip(RoundedCornerShape(3.dp))
-                            .background(LedgerCoral)
-                    ) {
-                        if (animatedAssetFraction > 0.005f) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth(animatedAssetFraction)
-                                    .height(6.dp)
-                                    .background(LedgerBlue)
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        NetWorthLegend(
-                            label = if (showSummaryBreakdown) "Assets ${(targetAssetFraction * 100).toInt()}%" else "Assets",
-                            value = LedgerFormatters.formatWholeAmount(rollingAssets, symbol, includeSymbol = false),
-                            color = if (bundle.totalAssets.roundToLong() < 0L) LedgerCoral else LedgerBlue,
-                            modifier = Modifier.weight(1f)
-                        )
-                        NetWorthLegend(
-                            label = if (showSummaryBreakdown) "Liabilities ${((1f - targetAssetFraction) * 100).toInt()}%" else "Liabilities",
-                            value = LedgerFormatters.formatWholeAmount(rollingLiabilities, symbol, includeSymbol = false),
-                            color = LedgerCoral,
-                            alignEnd = true,
-                            modifier = Modifier.weight(1f)
+                    NetWorthLegend(
+                        label = "Net worth",
+                        value = LedgerFormatters.formatWholeAmount(rollingNet, symbol),
+                        color = if (bundle.netTotal.roundToLong() < 0L) LedgerCoral else LedgerGreen,
+                        alignEnd = true,
+                        modifier = Modifier.weight(1f).testTag("accounts_net_total")
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .background(LedgerCoral.copy(alpha = 0.7f))
+                ) {
+                    if (animatedAssetFraction > 0.005f) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(animatedAssetFraction)
+                                .height(3.dp)
+                                .background(LedgerBlue)
                         )
                     }
                 }
@@ -960,26 +949,16 @@ private fun NetWorthLegend(
         modifier = modifier,
         horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .size(8.dp)
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(color)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = Color.White.copy(alpha = 0.75f),
-                maxLines = 1
-            )
-        }
-        Spacer(modifier = Modifier.height(2.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+            color = LedgerTextMuted,
+            maxLines = 1
+        )
         Text(
             text = value,
-            style = TabularAmountStyle.copy(fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold),
-            color = Color.White,
+            style = TabularAmountStyle.copy(fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold),
+            color = color,
             maxLines = 1,
             softWrap = false
         )

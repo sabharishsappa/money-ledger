@@ -203,52 +203,45 @@ fun LedgerEditorDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.verticalScroll(rememberScrollState())
             ) {
-                FieldLabel("Master")
+                // 1. Main Group: one list across Accounts and Income & Expenses, so a ledger can move
+                // from Assets to Income, Liabilities to Expenses and so on in a single tap.
+                FieldLabel("Main Group")
+                val allMains = remember(bundle) {
+                    bundle.mainGroupSuggestions(LedgerMaster.ACCOUNTS).map { it to LedgerMaster.ACCOUNTS } +
+                        INCOME_EXPENSE_MAIN_GROUPS.map { it to LedgerMaster.INCOME_EXPENSE }
+                }
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    LedgerMaster.entries.forEach { opt ->
-                        SuggestionChip(
-                            label = opt.label,
-                            selected = opt == master,
-                            accent = accent,
-                            modifier = Modifier.testTag("ledger_master_${opt.name.lowercase(Locale.US)}")
-                        ) {
-                            if (opt != master) {
-                                master = opt
-                                val mains = bundle.mainGroupSuggestions(opt)
-                                mainGroup = mains.firstOrNull { it.equals(mainGroup, ignoreCase = true) } ?: mains.firstOrNull().orEmpty()
-                                val subs = bundle.subGroupSuggestions(opt, mainGroup)
-                                subGroup = subs.firstOrNull { it.equals(subGroup, ignoreCase = true) } ?: subs.firstOrNull().orEmpty()
-                            }
+                    allMains.forEach { (mg, mgMaster) ->
+                        val chipAccent = when {
+                            mgMaster == LedgerMaster.INCOME_EXPENSE && mg == "Income" -> LedgerBlue
+                            mgMaster == LedgerMaster.INCOME_EXPENSE -> LedgerCoral
+                            com.example.util.LedgerWorkbookUtil.natureForMainGroupName(mg) == com.example.data.AccountNature.LIABILITY -> LedgerCoral
+                            else -> LedgerBlue
                         }
-                    }
-                }
-
-                // 1. Main Group
-                if (isIncomeExpense) {
-                    FieldLabel("Main Group")
-                } else {
-                    OutlinedTextField(
-                        value = mainGroup,
-                        onValueChange = { mainGroup = it.take(60) },
-                        label = { Text("Main Group") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth().testTag("ledger_main_group_input")
-                    )
-                }
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    mainSuggestions.forEach { mg ->
-                        SuggestionChip(mg, mg.equals(mainGroup.trim(), ignoreCase = true), accent) {
+                        SuggestionChip(
+                            label = mg,
+                            selected = master == mgMaster && mg.equals(mainGroup.trim(), ignoreCase = true),
+                            accent = chipAccent,
+                            modifier = Modifier.testTag("ledger_main_choice_${mg.lowercase(Locale.US).replace(' ', '_')}")
+                        ) {
+                            master = mgMaster
                             mainGroup = mg
-                            val subs = bundle.subGroupSuggestions(master, mg)
+                            val subs = bundle.subGroupSuggestions(mgMaster, mg)
                             if (subs.none { it.equals(subGroup, ignoreCase = true) }) subGroup = subs.firstOrNull().orEmpty()
                         }
                     }
+                }
+                if (!isIncomeExpense) {
+                    OutlinedTextField(
+                        value = mainGroup,
+                        onValueChange = { mainGroup = it.take(60) },
+                        label = { Text("Main Group (type to create new)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("ledger_main_group_input")
+                    )
                 }
 
                 // 2. Sub-Group

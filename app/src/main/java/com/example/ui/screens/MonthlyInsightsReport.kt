@@ -374,7 +374,7 @@ private fun SavingsRing(rate: Double?, color: Color, size: Dp) {
     val track = LedgerBorder.copy(alpha = 0.5f)
     Box(contentAlignment = Alignment.Center, modifier = Modifier.size(size)) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val stroke = 9.dp.toPx()
+            val stroke = if (size < 60.dp) 5.dp.toPx() else 9.dp.toPx()
             val inset = stroke / 2f
             val arcSize = Size(this.size.width - stroke, this.size.height - stroke)
             drawArc(track, -90f, 360f, false, topLeft = Offset(inset, inset), size = arcSize, style = Stroke(stroke))
@@ -390,13 +390,14 @@ private fun SavingsRing(rate: Double?, color: Color, size: Dp) {
                 )
             }
         }
+        val small = size < 60.dp
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 text = if (rate == null) "–" else "${abs(rate).roundToInt()}%",
-                style = TabularAmountStyle.copy(fontSize = 17.sp, fontWeight = FontWeight.SemiBold),
+                style = TabularAmountStyle.copy(fontSize = if (small) 11.sp else 17.sp, fontWeight = FontWeight.SemiBold),
                 color = if (rate == null) LedgerTextMuted else color
             )
-            Text(
+            if (!small) Text(
                 text = if (rate != null && rate < 0) "over" else "saved",
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                 color = LedgerTextMuted
@@ -979,72 +980,52 @@ fun MonthlyInsightsPreviewCard(
     val symbol = bundle.settings.mainCurrencySymbol
     val data = preview
     if (data == null) {
-        com.example.ui.components.ShimmerBlock(modifier.height(132.dp), cornerRadius = 22.dp)
+        com.example.ui.components.ShimmerBlock(modifier.height(66.dp), cornerRadius = 18.dp)
         return
     }
     val accent = netColor(data.net)
     val rolling by rememberRollingAmount(data.net)
-    val shape = RoundedCornerShape(22.dp)
-    Box(
+    val shape = RoundedCornerShape(18.dp)
+    // Slim one-line teaser: ring, label, saved amount.
+    Row(
         modifier = modifier
             .clip(shape)
-            .background(Brush.linearGradient(listOf(accent.copy(alpha = 0.22f), LedgerSurface, LedgerSurface)))
+            .background(Brush.horizontalGradient(listOf(accent.copy(alpha = 0.18f), LedgerSurface)))
             .border(1.dp, accent.copy(alpha = 0.28f), shape)
             .clickable(onClick = onOpen)
-            .padding(16.dp)
-            .testTag("reports_insights_hero")
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .testTag("reports_insights_hero"),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = accent, modifier = Modifier.size(15.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "Monthly Insights • ${data.label}",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = LedgerTextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = LedgerFormatters.formatLakhs(rolling, symbol),
-                    style = TabularAmountStyle.copy(fontSize = 26.sp, fontWeight = FontWeight.SemiBold),
-                    color = accent,
-                    maxLines = 1,
-                    softWrap = false
-                )
-                Text(
-                    text = when {
-                        !data.hasData -> "No entries yet this month"
-                        data.net.roundToLong() < 0L -> "Overspent so far • tap for details"
-                        else -> "Saved so far • tap for pace, movers & trends"
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = LedgerTextMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                val first = data.notes.firstOrNull { it.tone != InsightTone.NEUTRAL } ?: data.notes.firstOrNull()
-                if (first != null) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = first.title,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Medium,
-                        color = when (first.tone) {
-                            InsightTone.GOOD -> LedgerBlue
-                            InsightTone.BAD -> LedgerCoral
-                            InsightTone.NEUTRAL -> LedgerTextSecondary
-                        },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.width(12.dp))
-            SavingsRing(rate = data.savingsRate, color = accent, size = 74.dp)
+        SavingsRing(rate = data.savingsRate, color = accent, size = 46.dp)
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "Monthly Insights • ${data.label}",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = LedgerTextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = when {
+                    !data.hasData -> "No entries yet this month"
+                    data.net.roundToLong() < 0L -> "Overspent so far"
+                    else -> "Saved so far • pace, movers & trends"
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = LedgerTextMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
+        Text(
+            text = LedgerFormatters.formatLakhs(rolling, symbol),
+            style = TabularAmountStyle.copy(fontSize = 17.sp, fontWeight = FontWeight.Bold),
+            color = accent,
+            maxLines = 1,
+            softWrap = false
+        )
     }
 }

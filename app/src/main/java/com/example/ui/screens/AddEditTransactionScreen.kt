@@ -226,7 +226,7 @@ fun AddEditTransactionScreen(
         val catName = bundle.categoryById(initialCatId)?.name.orEmpty()
         val label = when {
             catName.isBlank() -> ""
-            initialSub.isNotBlank() && (bundle.settings.subcategoryEnabled || !prefillSubcategory.isNullOrBlank() || isDraftCopy) -> "$catName / $initialSub"
+            initialSub.isNotBlank() && (bundle.settings.subcategoryEnabled || !prefillSubcategory.isNullOrBlank() || isDraftCopy) -> initialSub
             else -> catName
         }
         mutableStateOf(label)
@@ -366,29 +366,31 @@ fun AddEditTransactionScreen(
     }
 
     val allCategorySuggestions = remember(filteredCategories, bundle.settings.subcategoryEnabled) {
+        // Only the final ledger is picked: a sub group appears on its own only when it has no ledgers.
         buildList {
             filteredCategories.forEach { cat ->
-                add(
-                    CategorySuggestionItem(
-                        categoryId = cat.id,
-                        categoryName = cat.name,
-                        subcategory = null,
-                        colorHex = cat.colorHex,
-                        displayLabel = cat.name
-                    )
-                )
-                if (bundle.settings.subcategoryEnabled) {
-                    cat.subcategories.forEach { sub ->
-                        add(
-                            CategorySuggestionItem(
-                                categoryId = cat.id,
-                                categoryName = cat.name,
-                                subcategory = sub,
-                                colorHex = cat.colorHex,
-                                displayLabel = "${cat.name} / $sub"
-                            )
+                val subs = if (bundle.settings.subcategoryEnabled) cat.subcategories.filter { it.isNotBlank() } else emptyList()
+                if (subs.isEmpty()) {
+                    add(
+                        CategorySuggestionItem(
+                            categoryId = cat.id,
+                            categoryName = cat.name,
+                            subcategory = null,
+                            colorHex = cat.colorHex,
+                            displayLabel = cat.name
                         )
-                    }
+                    )
+                }
+                subs.forEach { sub ->
+                    add(
+                        CategorySuggestionItem(
+                            categoryId = cat.id,
+                            categoryName = cat.name,
+                            subcategory = sub,
+                            colorHex = cat.colorHex,
+                            displayLabel = sub
+                        )
+                    )
                 }
             }
         }
@@ -422,18 +424,10 @@ fun AddEditTransactionScreen(
         val starts = ArrayList<CategorySuggestionItem>(6)
         val contains = ArrayList<CategorySuggestionItem>(6)
         for (item in allCategorySuggestions) {
-            if (item.displayLabel.startsWith(q, ignoreCase = true) ||
-                item.categoryName.startsWith(q, ignoreCase = true) ||
-                (item.subcategory?.startsWith(q, ignoreCase = true) == true)
-            ) {
+            if (item.displayLabel.startsWith(q, ignoreCase = true)) {
                 starts.add(item)
                 if (starts.size >= 6) break
-            } else if (contains.size < 6 && (
-                item.displayLabel.contains(q, ignoreCase = true) ||
-                    item.categoryName.contains(q, ignoreCase = true) ||
-                    (item.subcategory?.contains(q, ignoreCase = true) == true)
-                )
-            ) {
+            } else if (contains.size < 6 && item.displayLabel.contains(q, ignoreCase = true)) {
                 contains.add(item)
             }
         }
@@ -545,7 +539,7 @@ fun AddEditTransactionScreen(
         val name = bundle.categoryById(catId)?.name.orEmpty()
         return when {
             name.isBlank() -> ""
-            sub.isNotBlank() && bundle.settings.subcategoryEnabled -> "$name / $sub"
+            sub.isNotBlank() && bundle.settings.subcategoryEnabled -> sub
             else -> name
         }
     }
@@ -953,98 +947,6 @@ fun AddEditTransactionScreen(
             }
 
             Spacer(modifier = Modifier.height(14.dp))
-
-            // Hero amount card: the number is the star of the screen.
-            val amountFocus = remember { FocusRequester() }
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = LedgerSurface,
-                border = BorderStroke(1.dp, accentColor.copy(alpha = 0.35f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(24.dp))
-                    .clickable {
-                        activePicker = ActivePicker.NONE
-                        runCatching { amountFocus.requestFocus() }
-                    }
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(accentColor.copy(alpha = 0.16f), accentColor.copy(alpha = 0.02f))
-                            )
-                        )
-                        .padding(horizontal = 18.dp, vertical = 18.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = "AMOUNT",
-                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.4.sp),
-                        fontWeight = FontWeight.SemiBold,
-                        color = accentColor
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    BasicTextField(
-                        value = amountText,
-                        onValueChange = { raw ->
-                            val filtered = raw.filter { it.isDigit() || it == '.' }
-                            if (filtered.count { it == '.' } <= 1) amountText = filtered.take(14)
-                        },
-                        textStyle = MaterialTheme.typography.displaySmall.copy(
-                            color = LedgerTextPrimary,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 40.sp,
-                            textAlign = TextAlign.Center
-                        ),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        visualTransformation = IndianNumberVisualTransformation,
-                        singleLine = true,
-                        cursorBrush = SolidColor(accentColor),
-                        decorationBox = { inner ->
-                            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxWidth()) {
-                                if (amountText.isEmpty()) {
-                                    Text(
-                                        "0.00",
-                                        style = MaterialTheme.typography.displaySmall.copy(
-                                            fontSize = 40.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            textAlign = TextAlign.Center
-                                        ),
-                                        color = LedgerTextMuted.copy(alpha = 0.6f)
-                                    )
-                                }
-                                inner()
-                            }
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .focusRequester(amountFocus)
-                            .onFocusChanged { if (it.isFocused) activePicker = ActivePicker.NONE }
-                            .testTag("tx_amount_input")
-                    )
-                    if (txType == TransactionType.TRANSFER) {
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = if (showFeeField) LedgerCoral.copy(alpha = 0.18f) else LedgerSurfaceElevated,
-                            border = BorderStroke(1.dp, if (showFeeField) LedgerCoral.copy(alpha = 0.7f) else LedgerBorder),
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .clickable { showFeeField = !showFeeField }
-                                .testTag("tx_fees_toggle")
-                        ) {
-                            Text(
-                                text = if (showFeeField) "Fees added" else "+ Add fees",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (showFeeField) LedgerCoral else LedgerTextSecondary,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
-                            )
-                        }
-                    }
-                }
-            }
 
             Spacer(modifier = Modifier.height(14.dp))
             SectionCaption("Details")
@@ -1763,6 +1665,65 @@ fun AddEditTransactionScreen(
                 }
             }
 
+            // Amount row, right below the category / destination ledger.
+            FormFieldRow(
+                label = "Amount",
+                labelWidth = labelWidth,
+                isActive = false,
+                activeAccent = accentColor,
+                onClick = { activePicker = ActivePicker.NONE },
+                trailing = if (txType == TransactionType.TRANSFER) {
+                    {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = if (showFeeField) LedgerCoral.copy(alpha = 0.18f) else LedgerSurfaceElevated,
+                            border = BorderStroke(1.dp, if (showFeeField) LedgerCoral.copy(alpha = 0.7f) else LedgerBorder),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .clickable { showFeeField = !showFeeField }
+                                .testTag("tx_fees_toggle")
+                        ) {
+                            Text(
+                                text = "Fees",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (showFeeField) LedgerCoral else LedgerTextSecondary,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
+                } else null
+            ) {
+                BasicTextField(
+                    value = amountText,
+                    onValueChange = { raw ->
+                        val filtered = raw.filter { it.isDigit() || it == '.' }
+                        if (filtered.count { it == '.' } <= 1) amountText = filtered.take(14)
+                    },
+                    textStyle = MaterialTheme.typography.titleLarge.copy(
+                        color = accentColor,
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    visualTransformation = IndianNumberVisualTransformation,
+                    singleLine = true,
+                    cursorBrush = SolidColor(accentColor),
+                    decorationBox = { inner ->
+                        if (amountText.isEmpty()) {
+                            Text(
+                                "0.00",
+                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+                                color = LedgerTextMuted
+                            )
+                        }
+                        inner()
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onFocusChanged { if (it.isFocused) activePicker = ActivePicker.NONE }
+                        .testTag("tx_amount_input")
+                )
+            }
+
             AnimatedVisibility(
                 visible = txType == TransactionType.TRANSFER && showFeeField,
                 enter = suggestionEnter,
@@ -2008,18 +1969,22 @@ fun AddEditTransactionScreen(
             Spacer(modifier = Modifier.height(14.dp))
 
             // Save + Copy + Delete Equal-Size Buttons Row
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
             Button(
                 onClick = { submit(keepOpen = false) },
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(16.dp),
                 contentPadding = PaddingValues(horizontal = 6.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = Color.Transparent,
                     contentColor = saveButtonTextColor
                 ),
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp)
-                    .clip(RoundedCornerShape(18.dp))
+                    .weight(1.4f)
+                    .height(50.dp)
+                    .clip(RoundedCornerShape(16.dp))
                     .background(
                         Brush.horizontalGradient(listOf(accentColor, accentColor.copy(alpha = 0.78f)))
                     )
@@ -2028,11 +1993,11 @@ fun AddEditTransactionScreen(
                 Icon(
                     imageVector = Icons.Filled.Check,
                     contentDescription = null,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(18.dp)
                 )
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = if (existing != null) "Save changes" else "Save entry",
+                    text = "Save",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
@@ -2040,11 +2005,6 @@ fun AddEditTransactionScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
                 if (onCopy != null) {
                     OutlinedButton(
                         onClick = { startCopyFlow() },
@@ -2054,7 +2014,7 @@ fun AddEditTransactionScreen(
                         colors = ButtonDefaults.outlinedButtonColors(containerColor = LedgerSurface, contentColor = LedgerTextPrimary),
                         modifier = Modifier
                             .weight(1f)
-                            .height(46.dp)
+                            .height(50.dp)
                             .testTag("tx_copy_button")
                     ) {
                         Icon(
@@ -2083,7 +2043,7 @@ fun AddEditTransactionScreen(
                         colors = ButtonDefaults.outlinedButtonColors(containerColor = LedgerCoral.copy(alpha = 0.08f), contentColor = LedgerCoral),
                         modifier = Modifier
                             .weight(1f)
-                            .height(46.dp)
+                            .height(50.dp)
                             .testTag("tx_delete_button")
                     ) {
                         Icon(
@@ -2981,7 +2941,7 @@ fun AddEditTransactionScreen(
                     categoryId = createdCatId
                     subcategory = createdName
                     val catName = bundle.categoryById(createdCatId)?.name.orEmpty()
-                    categoryQuery = if (catName.isNotBlank()) "$catName / $createdName" else createdName
+                    categoryQuery = createdName
                     hasTypedCategoryQuery = false
                     showCategorySuggestions = false
                     activePicker = ActivePicker.NONE
@@ -3468,6 +3428,16 @@ private fun CategorySuggestionList(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f)
                             )
+                            if (item.subcategory != null) {
+                                Text(
+                                    text = item.categoryName,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = LedgerTextMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(start = 8.dp).widthIn(max = 120.dp)
+                                )
+                            }
                         }
                         if (idx < suggestions.lastIndex) {
                             HorizontalDivider(color = LedgerDivider, thickness = 0.5.dp)

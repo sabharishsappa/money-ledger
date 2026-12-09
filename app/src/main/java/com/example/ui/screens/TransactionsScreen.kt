@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.border
 import androidx.compose.material.icons.filled.SwapHoriz
 import com.example.ui.components.LedgerAvatar
 import com.example.ui.components.MonthStrip
@@ -890,22 +891,13 @@ private fun DailyTransactionsList(
                 contentType = { _, _ -> "tx_row" }
             ) { index, tx ->
                 val isLast = index == rowCount - 1
+                // Rows stay plain; the date heading above carries the highlight.
                 Column(
                     modifier = Modifier
                         .widthIn(max = 760.dp)
                         .fillMaxWidth()
                         .animateItem()
-                        .padding(horizontal = 14.dp)
-                        .ledgerCardSegment(
-                            segment = when {
-                                rowCount == 1 -> CardSegment.SINGLE
-                                index == 0 -> CardSegment.TOP
-                                isLast -> CardSegment.BOTTOM
-                                else -> CardSegment.MIDDLE
-                            },
-                            background = cardBg,
-                            border = cardBorder
-                        )
+                        .padding(horizontal = 4.dp)
                 ) {
                     TransactionRowItem(
                         tx = tx,
@@ -925,7 +917,7 @@ private fun DailyTransactionsList(
                 }
             }
             item(key = "spacer_${group.epochDay}", contentType = "day_spacer") {
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(4.dp))
             }
         }
     }
@@ -944,57 +936,68 @@ private fun DayGroupHeader(
     val hasIncome = group.dayIncome.roundToLong() > 0L
     val hasExpense = group.dayExpense.roundToLong() > 0L
 
-    // Section heading above each day's card: one highlight colour for every day.
+    // Highlighted date strip: the day stands out, the entries below stay calm.
     Row(
-        modifier = modifier.padding(start = 6.dp, end = 6.dp, top = 12.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.Bottom
+        modifier = modifier
+            .padding(top = 10.dp, bottom = 2.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(LedgerAccent.copy(alpha = if (isToday) 0.20f else 0.12f))
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            text = dayNum,
-            style = TabularAmountStyle.copy(fontSize = 26.sp, fontWeight = FontWeight.Bold),
-            color = LedgerAccent,
-            maxLines = 1,
-            softWrap = false
-        )
-        Spacer(modifier = Modifier.width(8.dp))
-        Column(modifier = Modifier.weight(1f).padding(bottom = 3.dp)) {
+        Box(
+            modifier = Modifier
+                .size(width = 38.dp, height = 32.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(LedgerAccent),
+            contentAlignment = Alignment.Center
+        ) {
             Text(
-                text = if (isToday) "Today · $weekday" else weekday,
-                style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.sp),
-                fontWeight = FontWeight.SemiBold,
-                color = LedgerTextPrimary,
-                maxLines = 1,
-                softWrap = false
-            )
-            Text(
-                text = "$monthYear · ${group.transactions.size} ${if (group.transactions.size == 1) "entry" else "entries"}",
-                style = MaterialTheme.typography.labelSmall,
-                color = LedgerTextMuted,
+                text = dayNum,
+                style = TabularAmountStyle.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold),
+                color = androidx.compose.ui.graphics.Color.White,
                 maxLines = 1,
                 softWrap = false
             )
         }
-        if (hasIncome || hasExpense) {
-            Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(bottom = 3.dp)) {
-                if (hasIncome) {
-                    Text(
-                        text = LedgerFormatters.formatAmount(group.dayIncome, symbol),
-                        style = TabularAmountStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
-                        color = LedgerBlue,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                }
-                if (hasExpense) {
-                    Text(
-                        text = LedgerFormatters.formatAmount(group.dayExpense, symbol),
-                        style = TabularAmountStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
-                        color = LedgerCoral,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                }
-            }
+        Spacer(modifier = Modifier.width(10.dp))
+        Text(
+            text = buildString {
+                append(if (isToday) "Today · $weekday" else weekday)
+                append("  ")
+            },
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = LedgerTextPrimary,
+            maxLines = 1,
+            softWrap = false
+        )
+        Text(
+            text = monthYear,
+            style = MaterialTheme.typography.labelMedium,
+            color = LedgerTextSecondary,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.weight(1f)
+        )
+        if (hasIncome) {
+            Text(
+                text = LedgerFormatters.formatAmount(group.dayIncome, symbol),
+                style = TabularAmountStyle.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Bold),
+                color = LedgerBlue,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
+        if (hasIncome && hasExpense) Spacer(modifier = Modifier.width(10.dp))
+        if (hasExpense) {
+            Text(
+                text = LedgerFormatters.formatAmount(group.dayExpense, symbol),
+                style = TabularAmountStyle.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Bold),
+                color = LedgerCoral,
+                maxLines = 1,
+                softWrap = false
+            )
         }
     }
 }
@@ -1516,93 +1519,57 @@ private fun TransactionsHeroCard(
     totalRounded: Long,
     modifier: Modifier = Modifier
 ) {
-    val gradient = Brush.linearGradient(listOf(LedgerAccentDeep, LedgerAccent))
-    Column(
+    // Slim one-line summary: Income | Expenses | Net, all on a single row.
+    Row(
         modifier = modifier
-            .clip(RoundedCornerShape(22.dp))
-            .background(gradient)
-            .padding(horizontal = 16.dp, vertical = 14.dp)
-            .testTag("tx_hero_card")
+            .clip(RoundedCornerShape(16.dp))
+            .background(LedgerSurface)
+            .border(1.dp, LedgerBorder.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+            .padding(horizontal = 14.dp, vertical = 9.dp)
+            .testTag("tx_hero_card"),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            text = title.uppercase(),
-            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.1.sp, fontSize = 10.5.sp),
-            fontWeight = FontWeight.SemiBold,
-            color = Color.White.copy(alpha = 0.72f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+        HeroStat(label = "Income", value = income, color = LedgerBlue, modifier = Modifier.weight(1f))
+        HeroDivider()
+        HeroStat(label = "Expenses", value = expense, color = LedgerCoral, modifier = Modifier.weight(1f))
+        HeroDivider()
+        HeroStat(
+            label = "Net",
+            value = total,
+            color = when {
+                totalRounded > 0L -> LedgerGreen
+                totalRounded < 0L -> LedgerCoral
+                else -> LedgerTextPrimary
+            },
+            modifier = Modifier.weight(1f)
         )
-        Spacer(modifier = Modifier.height(4.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = LedgerFormatters.formatAmount(total),
-                style = TabularAmountStyle.copy(fontSize = 26.sp, fontWeight = FontWeight.SemiBold),
-                color = Color.White,
-                maxLines = 1,
-                softWrap = false,
-                modifier = Modifier.weight(1f, fill = false)
-            )
-            if (totalRounded != 0L) {
-                Spacer(modifier = Modifier.width(8.dp))
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = Color.White.copy(alpha = 0.16f)
-                ) {
-                    Text(
-                        text = if (totalRounded > 0L) "Surplus" else "Deficit",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                        fontWeight = FontWeight.Medium,
-                        color = Color.White,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                    )
-                }
-            }
-        }
-        Spacer(modifier = Modifier.height(12.dp))
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(Color.Black.copy(alpha = 0.16f))
-                .padding(horizontal = 12.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            HeroStat(label = "Income", value = income, dot = LedgerBlue, modifier = Modifier.weight(1f))
-            Box(
-                modifier = Modifier
-                    .width(1.dp)
-                    .height(26.dp)
-                    .background(Color.White.copy(alpha = 0.18f))
-            )
-            Spacer(modifier = Modifier.width(12.dp))
-            HeroStat(label = "Expenses", value = expense, dot = LedgerCoral, modifier = Modifier.weight(1f))
-        }
     }
 }
 
 @Composable
-private fun HeroStat(label: String, value: Double, dot: Color, modifier: Modifier = Modifier) {
+private fun HeroDivider() {
+    Box(
+        modifier = Modifier
+            .padding(horizontal = 8.dp)
+            .width(1.dp)
+            .height(26.dp)
+            .background(LedgerDivider)
+    )
+}
+
+@Composable
+private fun HeroStat(label: String, value: Double, color: Color, modifier: Modifier = Modifier) {
     Column(modifier = modifier) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .size(7.dp)
-                    .clip(CircleShape)
-                    .background(dot)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                color = Color.White.copy(alpha = 0.75f),
-                maxLines = 1
-            )
-        }
-        Spacer(modifier = Modifier.height(2.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+            color = LedgerTextMuted,
+            maxLines = 1
+        )
         Text(
             text = LedgerFormatters.formatAmount(value),
-            style = TabularAmountStyle.copy(fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold),
-            color = Color.White,
+            style = TabularAmountStyle.copy(fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold),
+            color = color,
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Ellipsis
