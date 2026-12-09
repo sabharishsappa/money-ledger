@@ -76,9 +76,10 @@ fun buildLedgerTypography(format: AppTextFormat): Typography {
     return Typography(
         displaySmall = TextStyle(
             fontFamily = display,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Bold,
             fontSize = 28.sp,
-            lineHeight = 34.sp
+            lineHeight = 34.sp,
+            letterSpacing = (-0.4).sp
         ),
         headlineMedium = TextStyle(
             fontFamily = display,
@@ -94,13 +95,13 @@ fun buildLedgerTypography(format: AppTextFormat): Typography {
         ),
         titleLarge = TextStyle(
             fontFamily = display,
-            fontWeight = FontWeight.Medium,
+            fontWeight = FontWeight.SemiBold,
             fontSize = 18.sp,
             lineHeight = 24.sp
         ),
         titleMedium = TextStyle(
             fontFamily = display,
-            fontWeight = FontWeight.Medium,
+            fontWeight = FontWeight.SemiBold,
             fontSize = 15.sp,
             lineHeight = 20.sp
         ),

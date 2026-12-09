@@ -38,7 +38,7 @@ fun Modifier.ledgerCardSegment(
     segment: CardSegment,
     background: Color,
     border: Color,
-    radius: Dp = 14.dp,
+    radius: Dp = 20.dp,
     borderWidth: Dp = 1.dp
 ): Modifier {
     val shape = when (segment) {

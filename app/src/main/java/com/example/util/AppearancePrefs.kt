@@ -30,7 +30,7 @@ enum class AppTextFormat(val label: String, val subtitle: String) {
 data class AppearancePreferences(
     val themeMode: AppThemeMode = AppThemeMode.DARK,
     val textSize: AppTextSize = AppTextSize.MEDIUM,
-    val textFormat: AppTextFormat = AppTextFormat.SYSTEM,
+    val textFormat: AppTextFormat = AppTextFormat.MODERN,
     /** Fine text scale chosen on the slider (1.0 = 100%). Presets above set it too. */
     val textScale: Float = 1.0f,
     /** Scales the whole layout (spacing, icons, cards and text) like Android's display size. */
@@ -75,8 +75,8 @@ object AppearanceManager {
                 AppTextSize.valueOf(prefs.getString(KEY_TEXT_SIZE, AppTextSize.MEDIUM.name) ?: AppTextSize.MEDIUM.name)
             }.getOrDefault(AppTextSize.MEDIUM)
             val format = runCatching {
-                AppTextFormat.valueOf(prefs.getString(KEY_TEXT_FORMAT, AppTextFormat.SYSTEM.name) ?: AppTextFormat.SYSTEM.name)
-            }.getOrDefault(AppTextFormat.SYSTEM)
+                AppTextFormat.valueOf(prefs.getString(KEY_TEXT_FORMAT, AppTextFormat.MODERN.name) ?: AppTextFormat.MODERN.name)
+            }.getOrDefault(AppTextFormat.MODERN)
             val textScale = prefs.getFloat(KEY_TEXT_SCALE, size.scale)
                 .coerceIn(AppearancePreferences.MIN_TEXT_SCALE, AppearancePreferences.MAX_TEXT_SCALE)
             val displayScale = prefs.getFloat(KEY_DISPLAY_SCALE, 1.0f)

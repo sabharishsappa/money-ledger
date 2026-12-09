@@ -233,9 +233,9 @@ fun ReportsScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(LedgerSurface)
+                .background(if (openedReport == null) LedgerBackground else LedgerSurface)
                 .padding(
-                    start = if (openedReport != null) 4.dp else 16.dp,
+                    start = if (openedReport != null) 4.dp else 20.dp,
                     end = 16.dp,
                     top = if (openedReport != null) 6.dp else 10.dp,
                     bottom = if (openedReport != null) 6.dp else 10.dp
@@ -263,7 +263,7 @@ fun ReportsScreen(
             ) {
                 Text(
                     text = openedReport?.title ?: "Reports",
-                    style = MaterialTheme.typography.titleLarge,
+                    style = if (openedReport == null) MaterialTheme.typography.displaySmall else MaterialTheme.typography.titleLarge,
                     color = LedgerTextPrimary,
                     maxLines = 1,
                     softWrap = false,
@@ -364,7 +364,7 @@ fun ReportsScreen(
             }
         }
 
-        HorizontalDivider(color = LedgerDivider, thickness = 1.dp)
+        if (openedReport != null) HorizontalDivider(color = LedgerDivider, thickness = 1.dp)
 
         AnimatedContent(
             targetState = openedReport,
@@ -402,110 +402,75 @@ fun ReportsScreen(
                                         .fillMaxWidth()
                                         .padding(horizontal = 12.dp, vertical = 12.dp)
                                 )
-                                HorizontalDivider(color = LedgerDivider)
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .background(LedgerSurface)
-                                ) {
-                                    ReportListItemRow(
-                                        icon = Icons.Filled.AutoAwesome,
-                                        iconTint = LedgerBlue,
-                                        title = "Monthly Insights",
-                                        subtitle = "Savings rate, spending pace, movers & 12-month trend",
-                                        previewValue = null,
-                                        previewColor = LedgerBlue,
-                                        onClick = { openedReport = AvailableReport.INSIGHTS },
-                                        modifier = Modifier.testTag("reports_list_item_insights")
-                                    )
-                                    HorizontalDivider(
-                                        color = LedgerDivider,
-                                        modifier = Modifier.padding(start = 66.dp)
-                                    )
-                                    val statsPreviewAmount = if (filter.statsIsExpenseTab) {
-                                        statsPreview.second
-                                    } else {
-                                        statsPreview.first
-                                    }
-                                    ReportListItemRow(
-                                        icon = Icons.Filled.PieChart,
-                                        iconTint = LedgerAmber,
-                                        title = "Stats",
-                                        subtitle = "Income & expense pie chart by category",
-                                        previewValue = if (statsPreviewAmount > 0.0) {
-                                            LedgerFormatters.formatLakhs(statsPreviewAmount, symbol)
-                                        } else null,
+                                val statsPreviewAmount = if (filter.statsIsExpenseTab) {
+                                    statsPreview.second
+                                } else {
+                                    statsPreview.first
+                                }
+                                val entryCount = bundle.transactions.size
+                                val tiles = listOf(
+                                    ReportTileSpec(
+                                        icon = Icons.Filled.AutoAwesome, tint = LedgerAccent, title = "Monthly Insights",
+                                        subtitle = "Savings rate, pace, movers & trend", preview = null, previewColor = LedgerAccent,
+                                        tag = "reports_list_item_insights", onClick = { openedReport = AvailableReport.INSIGHTS }
+                                    ),
+                                    ReportTileSpec(
+                                        icon = Icons.Filled.PieChart, tint = LedgerAmber, title = "Stats",
+                                        subtitle = "Pie chart by category",
+                                        preview = if (statsPreviewAmount > 0.0) LedgerFormatters.formatLakhs(statsPreviewAmount, symbol) else null,
                                         previewColor = if (filter.statsIsExpenseTab) LedgerCoral else LedgerBlue,
-                                        onClick = { openedReport = AvailableReport.STATS },
-                                        modifier = Modifier.testTag("reports_list_item_stats")
-                                    )
-                                    HorizontalDivider(
-                                        color = LedgerDivider,
-                                        modifier = Modifier.padding(start = 66.dp)
-                                    )
-                                    ReportListItemRow(
-                                        icon = Icons.Filled.AccountBalance,
-                                        iconTint = LedgerBlue,
-                                        title = "Net Worth Report",
-                                        subtitle = "Assets vs Liabilities • Monthly & Yearly",
-                                        previewValue = if (bundle.activeAccounts.isNotEmpty() && latestNetWorth != null) {
+                                        tag = "reports_list_item_stats", onClick = { openedReport = AvailableReport.STATS }
+                                    ),
+                                    ReportTileSpec(
+                                        icon = Icons.Filled.AccountBalance, tint = LedgerBlue, title = "Net Worth",
+                                        subtitle = "Assets vs liabilities",
+                                        preview = if (bundle.activeAccounts.isNotEmpty() && latestNetWorth != null) {
                                             LedgerFormatters.formatLakhs(latestNetWorth, symbol, showNegativeSign = true)
                                         } else null,
                                         previewColor = latestNetColor,
-                                        onClick = { openedReport = AvailableReport.NET_WORTH },
-                                        modifier = Modifier.testTag("reports_list_item_net_worth")
-                                    )
-                                    HorizontalDivider(
-                                        color = LedgerDivider,
-                                        modifier = Modifier.padding(start = 66.dp)
-                                    )
-                                    ReportListItemRow(
-                                        icon = Icons.AutoMirrored.Filled.TrendingUp,
-                                        iconTint = LedgerBlue,
-                                        title = "Income Analytics",
-                                        subtitle = "Monthly income columns & category trends",
-                                        previewValue = if (incomeAnalyticsPreview > 0.0) {
-                                            LedgerFormatters.formatLakhs(incomeAnalyticsPreview, symbol)
-                                        } else null,
+                                        tag = "reports_list_item_net_worth", onClick = { openedReport = AvailableReport.NET_WORTH }
+                                    ),
+                                    ReportTileSpec(
+                                        icon = Icons.AutoMirrored.Filled.TrendingUp, tint = LedgerBlue, title = "Income Analytics",
+                                        subtitle = "Monthly columns & trends",
+                                        preview = if (incomeAnalyticsPreview > 0.0) LedgerFormatters.formatLakhs(incomeAnalyticsPreview, symbol) else null,
                                         previewColor = LedgerBlue,
-                                        onClick = { openedReport = AvailableReport.INCOME_ANALYTICS },
-                                        modifier = Modifier.testTag("reports_list_item_income_analytics")
-                                    )
-                                    HorizontalDivider(
-                                        color = LedgerDivider,
-                                        modifier = Modifier.padding(start = 66.dp)
-                                    )
-                                    ReportListItemRow(
-                                        icon = Icons.AutoMirrored.Filled.TrendingDown,
-                                        iconTint = LedgerCoral,
-                                        title = "Expense Analytics",
-                                        subtitle = "Monthly expense columns & category trends",
-                                        previewValue = if (expenseAnalyticsPreview > 0.0) {
-                                            LedgerFormatters.formatLakhs(expenseAnalyticsPreview, symbol)
-                                        } else null,
+                                        tag = "reports_list_item_income_analytics", onClick = { openedReport = AvailableReport.INCOME_ANALYTICS }
+                                    ),
+                                    ReportTileSpec(
+                                        icon = Icons.AutoMirrored.Filled.TrendingDown, tint = LedgerCoral, title = "Expense Analytics",
+                                        subtitle = "Monthly columns & trends",
+                                        preview = if (expenseAnalyticsPreview > 0.0) LedgerFormatters.formatLakhs(expenseAnalyticsPreview, symbol) else null,
                                         previewColor = LedgerCoral,
-                                        onClick = { openedReport = AvailableReport.EXPENSE_ANALYTICS },
-                                        modifier = Modifier.testTag("reports_list_item_expense_analytics")
-                                    )
-                                    HorizontalDivider(
-                                        color = LedgerDivider,
-                                        modifier = Modifier.padding(start = 66.dp)
-                                    )
-                                    val entryCount = bundle.transactions.size
-                                    ReportListItemRow(
-                                        icon = Icons.Filled.ReceiptLong,
-                                        iconTint = LedgerAmber,
-                                        title = "Transactions Details",
-                                        subtitle = "Detailed transactions & selectable fields",
-                                        previewValue = if (entryCount > 0) {
-                                            "$entryCount ${if (entryCount == 1) "entry" else "entries"}"
-                                        } else null,
+                                        tag = "reports_list_item_expense_analytics", onClick = { openedReport = AvailableReport.EXPENSE_ANALYTICS }
+                                    ),
+                                    ReportTileSpec(
+                                        icon = Icons.Filled.ReceiptLong, tint = LedgerAmber, title = "Transactions Details",
+                                        subtitle = "Entries, grouping & fields",
+                                        preview = if (entryCount > 0) "$entryCount ${if (entryCount == 1) "entry" else "entries"}" else null,
                                         previewColor = LedgerAmber,
-                                        onClick = { openedReport = AvailableReport.TAGGING_TRANSACTIONS },
-                                        modifier = Modifier.testTag("reports_list_item_transactions_details")
+                                        tag = "reports_list_item_transactions_details", onClick = { openedReport = AvailableReport.TAGGING_TRANSACTIONS }
                                     )
+                                )
+                                com.example.ui.components.SectionLabel(text = "All reports", trailing = "${tiles.size} reports")
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    tiles.chunked(2).forEach { pair ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                        ) {
+                                            pair.forEach { spec ->
+                                                ReportTile(spec = spec, modifier = Modifier.weight(1f))
+                                            }
+                                            if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
+                                        }
+                                    }
                                 }
-                                HorizontalDivider(color = LedgerDivider)
 
                                 Text(
                                     text = "Select a report to view charts and detailed breakdowns.",
@@ -1436,4 +1401,59 @@ private fun niceCeiling(value: Double): Double {
         else -> 10.0
     }
     return ceil(niceFraction * base)
+}
+
+
+private class ReportTileSpec(
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val tint: Color,
+    val title: String,
+    val subtitle: String,
+    val preview: String?,
+    val previewColor: Color,
+    val tag: String,
+    val onClick: () -> Unit
+)
+
+/** Square-ish report tile for the Reports grid: icon squircle, title, subtitle and a live figure. */
+@Composable
+private fun ReportTile(spec: ReportTileSpec, modifier: Modifier = Modifier) {
+    Surface(
+        onClick = spec.onClick,
+        shape = RoundedCornerShape(20.dp),
+        color = LedgerSurface,
+        border = BorderStroke(1.dp, LedgerBorder.copy(alpha = 0.4f)),
+        modifier = modifier
+            .heightIn(min = 150.dp)
+            .testTag(spec.tag)
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            com.example.ui.components.LedgerAvatar(text = spec.title, color = spec.tint, icon = spec.icon, size = 40.dp)
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = spec.title,
+                style = MaterialTheme.typography.titleMedium,
+                color = LedgerTextPrimary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = spec.subtitle,
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
+                color = LedgerTextMuted,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = spec.preview ?: "Open",
+                style = TabularAmountStyle.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold),
+                color = if (spec.preview != null) spec.previewColor else LedgerAccent,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
 }
