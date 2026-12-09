@@ -1068,11 +1068,7 @@ fun TransactionRowItem(
         else {
             val catName = category?.name?.trim().orEmpty()
             val sub = tx.subcategory?.trim().orEmpty()
-            when {
-                catName.isNotEmpty() && sub.isNotEmpty() -> "$catName / $sub"
-                catName.isNotEmpty() -> catName
-                else -> ""
-            }
+            sub.ifEmpty { catName }
         }
     }
 
