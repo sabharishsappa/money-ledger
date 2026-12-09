@@ -371,6 +371,16 @@ private fun LocalLedgerShell(
 
         is UiState.Success -> {
             val bundle = state.data
+            val massTransfer = remember(bundle) {
+                MassTransferActions(
+                    export = {
+                        pendingMassExportBundle = bundle
+                        massExportLauncher.launch(LedgerWorkbookUtil.defaultFileName())
+                    },
+                    import = { massImportOpenLauncher.launch(arrayOf("*/*")) }
+                )
+            }
+          androidx.compose.runtime.CompositionLocalProvider(LocalMassTransfer provides massTransfer) {
 
             // Lowest-priority Back handlers: screens register their own (closing a search, a report,
             // a picker...) later, so those run first. These only act when nothing else handles Back.
@@ -659,7 +669,8 @@ private fun LocalLedgerShell(
                 )
             }
         }
-    }
+      }
+        }
 }
 
 private fun resolveDocumentDisplayName(context: Context, uri: Uri): String {
@@ -862,3 +873,9 @@ private fun tabIcon(tab: MainTab, selected: Boolean) = when (tab) {
     MainTab.REPORTS -> if (selected) Icons.Filled.Assessment else Icons.Outlined.Assessment
     MainTab.MORE -> if (selected) Icons.Filled.MoreHoriz else Icons.Outlined.MoreHoriz
 }
+
+
+/** Mass Excel export / import actions, reachable from Backup & Restore. */
+class MassTransferActions(val export: () -> Unit, val import: () -> Unit)
+
+val LocalMassTransfer = androidx.compose.runtime.staticCompositionLocalOf<MassTransferActions?> { null }
