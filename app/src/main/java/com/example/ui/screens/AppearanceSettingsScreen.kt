@@ -1,5 +1,15 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.LedgerCoral
+import androidx.compose.ui.graphics.Color
+import kotlin.math.roundToInt
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Slider
+import com.example.util.AppearancePreferences
+import androidx.compose.material.icons.filled.ZoomIn
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
@@ -57,7 +67,7 @@ import com.example.ui.theme.LedgerAmber
 import com.example.ui.theme.LedgerBackground
 import com.example.ui.theme.LedgerBlue
 import com.example.ui.theme.LedgerBorder
-import com.example.ui.theme.LedgerCoral
+import com.example.ui.theme.LedgerAccent
 import com.example.ui.theme.LedgerDivider
 import com.example.ui.theme.LedgerGreen
 import com.example.ui.theme.LedgerMotion
@@ -176,7 +186,22 @@ fun AppearanceSettingsScreen(
                     }
                 }
 
-                // 2. Text Size Selector (Small / Medium / Large)
+                // 2. Display Scale: scales the whole view (spacing, icons, cards and text).
+                AppearanceSectionHeader(
+                    icon = Icons.Filled.ZoomIn,
+                    title = "Display Scale",
+                    subtitle = "Make everything bigger or smaller; the layout refits to the point you choose"
+                )
+                ScaleSliderCard(
+                    value = appearance.displayScale,
+                    min = AppearancePreferences.MIN_DISPLAY_SCALE,
+                    max = AppearancePreferences.MAX_DISPLAY_SCALE,
+                    presets = listOf(0.85f to "Compact", 1.0f to "Default", 1.1f to "Roomy", 1.2f to "Large"),
+                    onCommit = { AppearanceManager.setDisplayScale(context, it) },
+                    testTagPrefix = "display_scale"
+                )
+
+                // 3. Text Size: quick presets plus a fine slider.
                 AppearanceSectionHeader(
                     icon = Icons.Filled.FormatSize,
                     title = "Text Size",
@@ -187,7 +212,7 @@ fun AppearanceSettingsScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     AppTextSize.entries.forEach { size ->
-                        val selected = appearance.textSize == size
+                        val selected = kotlin.math.abs(appearance.textScale - size.scale) < 0.001f
                         TextSizeCard(
                             size = size,
                             selected = selected,
@@ -198,8 +223,16 @@ fun AppearanceSettingsScreen(
                         )
                     }
                 }
+                ScaleSliderCard(
+                    value = appearance.textScale,
+                    min = AppearancePreferences.MIN_TEXT_SCALE,
+                    max = AppearancePreferences.MAX_TEXT_SCALE,
+                    presets = emptyList(),
+                    onCommit = { AppearanceManager.setTextScale(context, it) },
+                    testTagPrefix = "text_scale"
+                )
 
-                // 3. Text Format (Font Style) Selector
+                // 4. Text Format (Font Style) Selector
                 AppearanceSectionHeader(
                     icon = Icons.Filled.TextFields,
                     title = "Text Format",
@@ -220,7 +253,8 @@ fun AppearanceSettingsScreen(
 
                 // Reset Button
                 val isDefault = appearance.themeMode == AppThemeMode.DARK &&
-                    appearance.textSize == AppTextSize.MEDIUM &&
+                    appearance.textScale == 1.0f &&
+                    appearance.displayScale == 1.0f &&
                     appearance.textFormat == AppTextFormat.SYSTEM
                 if (!isDefault) {
                     OutlinedButton(
@@ -272,7 +306,7 @@ private fun AppearanceLivePreviewCard(currencySymbol: String) {
                 Text(
                     text = "LIVE PREVIEW",
                     style = MaterialTheme.typography.labelSmall,
-                    color = LedgerCoral,
+                    color = LedgerAccent,
                     fontWeight = FontWeight.Medium
                 )
                 Surface(
@@ -299,7 +333,7 @@ private fun AppearanceLivePreviewCard(currencySymbol: String) {
                         color = LedgerTextSecondary
                     )
                     Text(
-                        text = "${currencySymbol}85,000",
+                        text = "85,000.00",
                         style = TabularAmountStyle.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium),
                         color = LedgerBlue
                     )
@@ -311,7 +345,7 @@ private fun AppearanceLivePreviewCard(currencySymbol: String) {
                         color = LedgerTextSecondary
                     )
                     Text(
-                        text = "${currencySymbol}12,450",
+                        text = "12,450.00",
                         style = TabularAmountStyle.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium),
                         color = LedgerCoral
                     )
@@ -323,7 +357,7 @@ private fun AppearanceLivePreviewCard(currencySymbol: String) {
                         color = LedgerTextSecondary
                     )
                     Text(
-                        text = "${currencySymbol}72,550",
+                        text = "72,550.00",
                         style = TabularAmountStyle.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium),
                         color = LedgerGreen
                     )
@@ -361,7 +395,7 @@ private fun AppearanceLivePreviewCard(currencySymbol: String) {
                     )
                 }
                 Text(
-                    text = "${currencySymbol}2,450",
+                    text = "2,450.00",
                     style = TabularAmountStyle,
                     color = LedgerCoral
                 )
@@ -383,7 +417,7 @@ private fun AppearanceSectionHeader(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = LedgerCoral,
+            tint = LedgerAccent,
             modifier = Modifier.size(18.dp)
         )
         Spacer(modifier = Modifier.width(8.dp))
@@ -411,12 +445,12 @@ private fun ThemeModeCard(
     modifier: Modifier = Modifier
 ) {
     val containerColor by animateColorAsState(
-        targetValue = if (selected) LedgerCoral.copy(alpha = 0.14f) else LedgerSurface,
+        targetValue = if (selected) LedgerAccent.copy(alpha = 0.14f) else LedgerSurface,
         animationSpec = LedgerMotion.microTween(110),
         label = "theme_card_bg"
     )
     val borderColor by animateColorAsState(
-        targetValue = if (selected) LedgerCoral else LedgerBorder,
+        targetValue = if (selected) LedgerAccent else LedgerBorder,
         animationSpec = LedgerMotion.microTween(110),
         label = "theme_card_border"
     )
@@ -439,14 +473,14 @@ private fun ThemeModeCard(
             Icon(
                 imageVector = icon,
                 contentDescription = mode.label,
-                tint = if (selected) LedgerCoral else LedgerTextSecondary,
+                tint = if (selected) LedgerAccent else LedgerTextSecondary,
                 modifier = Modifier.size(22.dp)
             )
             Text(
                 text = mode.label,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-                color = if (selected) LedgerCoral else LedgerTextPrimary,
+                color = if (selected) LedgerAccent else LedgerTextPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -469,12 +503,12 @@ private fun TextSizeCard(
     modifier: Modifier = Modifier
 ) {
     val containerColor by animateColorAsState(
-        targetValue = if (selected) LedgerBlue.copy(alpha = 0.14f) else LedgerSurface,
+        targetValue = if (selected) LedgerAccent.copy(alpha = 0.14f) else LedgerSurface,
         animationSpec = LedgerMotion.microTween(110),
         label = "size_card_bg"
     )
     val borderColor by animateColorAsState(
-        targetValue = if (selected) LedgerBlue else LedgerBorder,
+        targetValue = if (selected) LedgerAccent else LedgerBorder,
         animationSpec = LedgerMotion.microTween(110),
         label = "size_card_border"
     )
@@ -507,14 +541,14 @@ private fun TextSizeCard(
                     text = "Aa",
                     fontSize = sampleSp,
                     fontWeight = FontWeight.Medium,
-                    color = if (selected) LedgerBlue else LedgerTextPrimary
+                    color = if (selected) LedgerAccent else LedgerTextPrimary
                 )
             }
             Text(
                 text = size.label,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-                color = if (selected) LedgerBlue else LedgerTextPrimary,
+                color = if (selected) LedgerAccent else LedgerTextPrimary,
                 maxLines = 1
             )
             Text(
@@ -541,7 +575,7 @@ private fun TextFormatOptionCard(
         label = "format_card_bg"
     )
     val borderColor by animateColorAsState(
-        targetValue = if (selected) LedgerCoral else LedgerDivider,
+        targetValue = if (selected) LedgerAccent else LedgerDivider,
         animationSpec = LedgerMotion.microTween(110),
         label = "format_card_border"
     )
@@ -570,7 +604,7 @@ private fun TextFormatOptionCard(
                     fontFamily = displayFont,
                     fontWeight = FontWeight.Medium,
                     fontSize = 15.sp,
-                    color = if (selected) LedgerCoral else LedgerTextPrimary,
+                    color = if (selected) LedgerAccent else LedgerTextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -586,7 +620,7 @@ private fun TextFormatOptionCard(
             }
             Spacer(modifier = Modifier.width(10.dp))
             Text(
-                text = "${currencySymbol}1,25,000",
+                text = "1.25 L",
                 fontFamily = bodyFont,
                 fontWeight = FontWeight.Normal,
                 fontSize = 13.5.sp,
@@ -598,7 +632,7 @@ private fun TextFormatOptionCard(
                 modifier = Modifier
                     .size(22.dp)
                     .clip(CircleShape)
-                    .background(if (selected) LedgerCoral else LedgerSurfaceElevated),
+                    .background(if (selected) LedgerAccent else LedgerSurfaceElevated),
                 contentAlignment = Alignment.Center
             ) {
                 if (selected) {
@@ -608,6 +642,116 @@ private fun TextFormatOptionCard(
                         tint = androidx.compose.ui.graphics.Color.White,
                         modifier = Modifier.size(14.dp)
                     )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Slider from [min] to [max] in 5% steps. The value is applied when the finger lifts, so the
+ * screen doesn't re-layout under the finger while dragging.
+ */
+@Composable
+private fun ScaleSliderCard(
+    value: Float,
+    min: Float,
+    max: Float,
+    presets: List<Pair<Float, String>>,
+    onCommit: (Float) -> Unit,
+    testTagPrefix: String
+) {
+    var draft by remember(value) { mutableStateOf(value) }
+    val steps = (((max - min) * 20f).roundToInt() - 1).coerceAtLeast(0)
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = LedgerSurface,
+        border = BorderStroke(1.dp, LedgerBorder),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = AppearancePreferences.percent(min),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = LedgerTextMuted
+                )
+                Spacer(modifier = Modifier.weight(1f))
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = LedgerAccent.copy(alpha = 0.15f)
+                ) {
+                    Text(
+                        text = AppearancePreferences.percent(draft),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = LedgerAccent,
+                        modifier = Modifier
+                            .padding(horizontal = 12.dp, vertical = 4.dp)
+                            .testTag("${testTagPrefix}_value")
+                    )
+                }
+                Spacer(modifier = Modifier.weight(1f))
+                Text(
+                    text = AppearancePreferences.percent(max),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = LedgerTextMuted
+                )
+            }
+            Slider(
+                value = draft,
+                onValueChange = { draft = (it * 20f).roundToInt() / 20f },
+                onValueChangeFinished = { onCommit(draft) },
+                valueRange = min..max,
+                steps = steps,
+                colors = SliderDefaults.colors(
+                    thumbColor = LedgerAccent,
+                    activeTrackColor = LedgerAccent,
+                    inactiveTrackColor = LedgerSurfaceHighlight,
+                    activeTickColor = Color.White.copy(alpha = 0.5f),
+                    inactiveTickColor = LedgerTextMuted.copy(alpha = 0.4f)
+                ),
+                modifier = Modifier.testTag("${testTagPrefix}_slider")
+            )
+            if (presets.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    presets.forEach { (preset, label) ->
+                        val selected = kotlin.math.abs(value - preset) < 0.001f
+                        Surface(
+                            onClick = {
+                                draft = preset
+                                onCommit(preset)
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (selected) LedgerAccent.copy(alpha = 0.16f) else LedgerSurfaceElevated,
+                            border = BorderStroke(1.dp, if (selected) LedgerAccent else LedgerBorder.copy(alpha = 0.6f)),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("${testTagPrefix}_preset_${(preset * 100).roundToInt()}")
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(vertical = 7.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (selected) LedgerAccent else LedgerTextPrimary,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    text = AppearancePreferences.percent(preset),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = LedgerTextMuted,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }

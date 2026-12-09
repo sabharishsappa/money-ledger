@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.theme.LedgerAccentDeep
+import com.example.ui.theme.LedgerAccent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
@@ -163,7 +165,7 @@ fun LedgerLoadingScreen(modifier: Modifier = Modifier) {
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Spacer(modifier = Modifier.height(36.dp))
-        val coral = LedgerCoral
+        val coral = LedgerAccent
         Box(
             modifier = Modifier
                 .size(72.dp)
@@ -172,7 +174,7 @@ fun LedgerLoadingScreen(modifier: Modifier = Modifier) {
                     scaleY = pulse
                 }
                 .clip(RoundedCornerShape(22.dp))
-                .background(Brush.linearGradient(listOf(coral, LedgerCoralDark))),
+                .background(Brush.linearGradient(listOf(coral, LedgerAccentDeep))),
             contentAlignment = Alignment.Center
         ) {
             Icon(

@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.LedgerAccent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -257,10 +258,10 @@ internal fun DateRangeFilterDialog(
                         Surface(
                             onClick = { draftPreset = preset },
                             shape = RoundedCornerShape(8.dp),
-                            color = if (active) LedgerCoral.copy(alpha = 0.16f) else LedgerSurfaceElevated,
+                            color = if (active) LedgerAccent.copy(alpha = 0.16f) else LedgerSurfaceElevated,
                             border = BorderStroke(
                                 width = 1.dp,
-                                color = if (active) LedgerCoral else LedgerBorder
+                                color = if (active) LedgerAccent else LedgerBorder
                             ),
                             modifier = Modifier
                                 .heightIn(min = 38.dp)
@@ -274,7 +275,7 @@ internal fun DateRangeFilterDialog(
                                     text = preset.label,
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = if (active) FontWeight.Medium else FontWeight.Normal,
-                                    color = if (active) LedgerCoral else LedgerTextPrimary
+                                    color = if (active) LedgerAccent else LedgerTextPrimary
                                 )
                             }
                         }
@@ -305,7 +306,7 @@ internal fun DateRangeFilterDialog(
                             .align(Alignment.Start)
                             .testTag("date_filter_reset_default_button")
                     ) {
-                        Text(resetLabel, color = LedgerCoral, fontWeight = FontWeight.Medium)
+                        Text(resetLabel, color = LedgerAccent, fontWeight = FontWeight.Medium)
                     }
                 }
             }
@@ -313,7 +314,7 @@ internal fun DateRangeFilterDialog(
         confirmButton = {
             Button(
                 onClick = { onApply(draftPreset, draftStart, draftEnd) },
-                colors = ButtonDefaults.buttonColors(containerColor = LedgerCoral),
+                colors = ButtonDefaults.buttonColors(containerColor = LedgerAccent),
                 modifier = Modifier.testTag("tag_report_date_apply_button")
             ) {
                 Text("Apply", color = Color.White)
@@ -341,7 +342,7 @@ internal fun DateRangeFilterDialog(
                         }
                         pickingStartDate = false
                     }
-                ) { Text("OK", color = LedgerCoral) }
+                ) { Text("OK", color = LedgerAccent) }
             },
             dismissButton = {
                 TextButton(onClick = { pickingStartDate = false }) {
@@ -368,7 +369,7 @@ internal fun DateRangeFilterDialog(
                         }
                         pickingEndDate = false
                     }
-                ) { Text("OK", color = LedgerCoral) }
+                ) { Text("OK", color = LedgerAccent) }
             },
             dismissButton = {
                 TextButton(onClick = { pickingEndDate = false }) {
@@ -421,7 +422,7 @@ private fun DatePickerFieldRow(
                 Icon(
                     imageVector = Icons.Filled.DateRange,
                     contentDescription = "Pick $label",
-                    tint = LedgerCoral,
+                    tint = LedgerAccent,
                     modifier = Modifier.size(18.dp)
                 )
             }

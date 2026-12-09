@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.LedgerAccent
+import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -105,26 +107,6 @@ private data class TransactionDetailRow(
     val accumulatedBalance: Double
 )
 
-@Immutable
-private data class DetailDateGroup(
-    val epochDay: Long,
-    val entries: List<TransactionDetailRow>,
-    val dayNet: Double
-)
-
-@Immutable
-private data class DetailMonthGroup(
-    val monthKey: Int,
-    val year: Int,
-    val monthZeroBased: Int,
-    val label: String,
-    val dateGroups: List<DetailDateGroup>,
-    val entryCount: Int,
-    val monthNet: Double,
-    val closingAccumulated: Double,
-    val monthTransferVolume: Double = 0.0
-)
-
 @Composable
 fun TaggingTransactionsReportContent(
     bundle: LedgerDataBundle,
@@ -151,8 +133,17 @@ fun TaggingTransactionsReportContent(
     var selectedFields by com.example.ui.components.rememberPersistedEnumSet("txdetails_fields", DEFAULT_TRANSACTION_DETAIL_FIELDS)
     // Default to Latest -> Oldest display order, while running accumulation stays chronological.
     var newestFirst by com.example.ui.components.rememberPersistedBoolean("txdetails_newest_first", true)
-    // Track expanded monthly rows when period range is wide.
-    var expandedMonthKeys by remember { mutableStateOf(setOf<Int>()) }
+    // Grouping chosen by the person (up to 3 levels); default is Month › Date.
+    var groupLevels by com.example.ui.components.rememberPersistedState(
+        key = "txdetails_grouping",
+        default = DetailGroupLevel.DEFAULT,
+        encode = { DetailGroupLevel.encode(it) },
+        decode = { DetailGroupLevel.decode(it) }
+    )
+    // Top-level groups start closed (unless there is only one); inner groups start open.
+    var expandedTopKeys by remember { mutableStateOf(setOf<String>()) }
+    var collapsedInnerKeys by remember { mutableStateOf(setOf<String>()) }
+    var showGroupingDialog by remember { mutableStateOf(false) }
 
     var showDateFilterDialog by remember { mutableStateOf(false) }
     var showTagFilterDialog by remember { mutableStateOf(false) }
@@ -301,81 +292,39 @@ fun TaggingTransactionsReportContent(
         }
     }
 
-    // Group rows by date in the chosen display order (Latest -> Oldest by default)
-    val dateGroups = remember(chronologicalRows, newestFirst) {
-        val ordered = if (newestFirst) chronologicalRows.asReversed() else chronologicalRows
-        val grouped = LinkedHashMap<Long, MutableList<TransactionDetailRow>>()
-        ordered.forEach { row ->
-            grouped.getOrPut(row.tx.epochDay) { mutableListOf() }.add(row)
-        }
-        grouped.entries.map { (epochDay, rows) ->
-            DetailDateGroup(
-                epochDay = epochDay,
-                entries = rows,
-                dayNet = rows.sumOf { it.signedDelta }
+    // Group rows by the chosen levels, in the chosen display order (Latest -> Oldest by default).
+    val groupTree = remember(chronologicalRows, newestFirst, groupLevels, bundle.accounts, bundle.categories) {
+        val groupable = chronologicalRows.mapIndexed { idx, row ->
+            GroupableRow(
+                row = row,
+                tx = row.tx,
+                tagDisplayName = row.tagDisplayName,
+                signedDelta = row.signedDelta,
+                isNonDirectionalTransfer = row.tx.txType() == TransactionType.TRANSFER && !row.isDirectionalTransfer,
+                accumulated = row.accumulatedBalance,
+                chronoIndex = idx
             )
         }
+        val ordered = if (newestFirst) groupable.asReversed() else groupable
+        buildDetailGroupTree(ordered, groupLevels, bundle)
+    }
+    val displayRows = remember(chronologicalRows, newestFirst) {
+        if (newestFirst) chronologicalRows.asReversed() else chronologicalRows
+    }
+    val topGroupKeys = remember(groupTree) { groupTree.map { it.key } }
+
+    // Open the only group straight away so its entries are visible.
+    LaunchedEffect(topGroupKeys, datePreset) {
+        if (topGroupKeys.size == 1) expandedTopKeys = setOf(topGroupKeys.first())
     }
 
-    // Group into Monthly -> Date hierarchy (preserving true chronological month-end cumulative balance)
-    val monthGroups = remember(chronologicalRows, dateGroups) {
-        if (dateGroups.isEmpty()) return@remember emptyList<DetailMonthGroup>()
-
-        // True month-end closing accumulated balance comes from the latest chronological row in each month.
-        val closingAccByMonth = HashMap<Int, Double>()
-        chronologicalRows.forEach { row ->
-            val y = LedgerFormatters.epochDayYear(row.tx.epochDay)
-            val m = LedgerFormatters.epochDayMonth(row.tx.epochDay)
-            closingAccByMonth[y * 12 + m] = row.accumulatedBalance
-        }
-
-        val byMonth = LinkedHashMap<Int, MutableList<DetailDateGroup>>()
-        dateGroups.forEach { dayGroup ->
-            val y = LedgerFormatters.epochDayYear(dayGroup.epochDay)
-            val m = LedgerFormatters.epochDayMonth(dayGroup.epochDay)
-            byMonth.getOrPut(y * 12 + m) { mutableListOf() }.add(dayGroup)
-        }
-
-        byMonth.entries.map { (monthKey, days) ->
-            val year = monthKey / 12
-            val monthZeroBased = monthKey % 12
-            val transferVol = days.sumOf { day ->
-                day.entries.sumOf { row ->
-                    if (row.tx.txType() == TransactionType.TRANSFER && !row.isDirectionalTransfer) {
-                        row.tx.amount
-                    } else {
-                        0.0
-                    }
-                }
-            }
-            DetailMonthGroup(
-                monthKey = monthKey,
-                year = year,
-                monthZeroBased = monthZeroBased,
-                label = LedgerFormatters.formatMonthYear(year, monthZeroBased),
-                dateGroups = days,
-                entryCount = days.sumOf { it.entries.size },
-                monthNet = days.sumOf { it.dayNet },
-                closingAccumulated = closingAccByMonth[monthKey] ?: 0.0,
-                monthTransferVolume = transferVol
-            )
-        }
+    val listItems = remember(groupTree, expandedTopKeys, collapsedInnerKeys) {
+        flattenDetailTree(groupTree, expandedTopKeys, collapsedInnerKeys) { it.rowKey }
     }
 
-    // Always group Monthly -> Date so monthly totals & cumulative values appear across all date presets.
-    // Auto-expand when only a single month is shown so entries are immediately visible beneath the month total.
-    val singleMonthKey = remember(monthGroups) {
-        if (monthGroups.size == 1) monthGroups.first().monthKey else null
-    }
-    LaunchedEffect(singleMonthKey, datePreset) {
-        if (singleMonthKey != null) {
-            expandedMonthKeys = setOf(singleMonthKey)
-        }
-    }
-
-    val allMonthsExpanded = remember(monthGroups, expandedMonthKeys) {
-        monthGroups.isNotEmpty() && monthGroups.all { it.monthKey in expandedMonthKeys }
-    }
+    val allMonthsExpanded = topGroupKeys.isNotEmpty() && topGroupKeys.all { it in expandedTopKeys }
+    val rowFields = remember(selectedFields, groupLevels) { fieldsUnderGrouping(selectedFields, groupLevels) }
+    val showRowDate = DetailGroupLevel.DATE !in groupLevels
 
     val totalInflow = remember(chronologicalRows) {
         chronologicalRows.filter { it.signedDelta > 0.0 }.sumOf { it.signedDelta }
@@ -389,7 +338,8 @@ fun TaggingTransactionsReportContent(
 
     val hasActiveFilter = datePreset != TagReportDatePreset.ALL ||
         selectedTagKeys.isNotEmpty() ||
-        selectedFields != DEFAULT_TRANSACTION_DETAIL_FIELDS
+        selectedFields != DEFAULT_TRANSACTION_DETAIL_FIELDS ||
+        groupLevels != DetailGroupLevel.DEFAULT
 
     val tagChipLabel = remember(selectedTagKeys, availableTags) {
         when {
@@ -440,6 +390,16 @@ fun TaggingTransactionsReportContent(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     ReportFilterPill(
+                        icon = Icons.Filled.AccountTree,
+                        label = "Group: " + DetailGroupLevel.patternLabel(groupLevels),
+                        active = groupLevels != DetailGroupLevel.DEFAULT,
+                        accentColor = LedgerAccent,
+                        showDropdownChevron = true,
+                        onClick = { showGroupingDialog = true },
+                        modifier = Modifier.testTag("tx_details_grouping_chip")
+                    )
+
+                    ReportFilterPill(
                         icon = Icons.Filled.Checklist,
                         label = fieldsChipLabel,
                         active = selectedFields != DEFAULT_TRANSACTION_DETAIL_FIELDS,
@@ -479,7 +439,7 @@ fun TaggingTransactionsReportContent(
                         modifier = Modifier.testTag("tag_report_sort_toggle")
                     )
 
-                    if (monthGroups.isNotEmpty()) {
+                    if (topGroupKeys.isNotEmpty()) {
                         ReportFilterPill(
                             icon = if (allMonthsExpanded) Icons.Filled.UnfoldLess else Icons.Filled.UnfoldMore,
                             label = if (allMonthsExpanded) "Collapse All" else "Expand All",
@@ -487,10 +447,11 @@ fun TaggingTransactionsReportContent(
                             accentColor = LedgerBlue,
                             showDropdownChevron = false,
                             onClick = {
-                                expandedMonthKeys = if (allMonthsExpanded) {
-                                    emptySet()
+                                if (allMonthsExpanded) {
+                                    expandedTopKeys = emptySet()
                                 } else {
-                                    monthGroups.map { it.monthKey }.toSet()
+                                    expandedTopKeys = topGroupKeys.toSet()
+                                    collapsedInnerKeys = emptySet()
                                 }
                             },
                             modifier = Modifier.testTag("tx_details_expand_all_months_chip")
@@ -503,6 +464,7 @@ fun TaggingTransactionsReportContent(
                                 datePreset = TagReportDatePreset.ALL
                                 selectedTagKeys = emptySet()
                                 selectedFields = DEFAULT_TRANSACTION_DETAIL_FIELDS
+                                groupLevels = DetailGroupLevel.DEFAULT
                             },
                             shape = RoundedCornerShape(8.dp),
                             color = LedgerSurfaceElevated,
@@ -571,17 +533,17 @@ fun TaggingTransactionsReportContent(
                 HorizontalDivider(color = LedgerDivider)
 
                 // Column Header Strip aligned with the currently ticked fields
-                if (dateGroups.isNotEmpty()) {
+                if (chronologicalRows.isNotEmpty()) {
                     DetailDateColumnHeader(
                         entryCount = chronologicalRows.size,
-                        selectedFields = selectedFields,
+                        selectedFields = rowFields,
                         valueColWidth = valueColWidth,
                         accColWidth = accColWidth
                     )
                 }
             }
 
-            if (dateGroups.isEmpty()) {
+            if (chronologicalRows.isEmpty()) {
                 val hasDataFilter = datePreset != TagReportDatePreset.ALL || selectedTagKeys.isNotEmpty()
                 Box(
                     modifier = Modifier
@@ -638,53 +600,68 @@ fun TaggingTransactionsReportContent(
                     contentPadding = PaddingValues(bottom = 28.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    monthGroups.forEach { monthGroup ->
-                        val isExpanded = monthGroup.monthKey in expandedMonthKeys
-                        item(
-                            key = "month_hdr_${monthGroup.monthKey}",
-                            contentType = "detail_month_hdr"
-                        ) {
-                            DetailMonthGroupRow(
-                                group = monthGroup,
-                                symbol = symbol,
-                                valueColWidth = valueColWidth,
-                                accColWidth = accColWidth,
-                                expanded = isExpanded,
-                                onToggle = {
-                                    expandedMonthKeys = if (isExpanded) {
-                                        expandedMonthKeys - monthGroup.monthKey
-                                    } else {
-                                        expandedMonthKeys + monthGroup.monthKey
-                                    }
-                                },
+                    if (groupLevels.isEmpty()) {
+                        items(
+                            items = displayRows,
+                            key = { it.rowKey },
+                            contentType = { "detail_tx_row" }
+                        ) { row ->
+                            Column(
                                 modifier = Modifier
                                     .widthIn(max = 760.dp)
                                     .fillMaxWidth()
                                     .animateItem()
-                            )
+                            ) {
+                                DetailTransactionRow(
+                                    row = row,
+                                    bundle = bundle,
+                                    symbol = symbol,
+                                    selectedFields = rowFields,
+                                    valueColWidth = valueColWidth,
+                                    accColWidth = accColWidth,
+                                    showDate = true,
+                                    onClick = { onEditTransaction(row.tx) }
+                                )
+                                HorizontalDivider(color = LedgerDivider.copy(alpha = 0.55f), thickness = 0.5.dp)
+                            }
                         }
-
-                        if (isExpanded) {
-                            monthGroup.dateGroups.forEach { dayGroup ->
-                                item(
-                                    key = "month_${monthGroup.monthKey}_date_hdr_${dayGroup.epochDay}",
-                                    contentType = "detail_date_hdr"
-                                ) {
-                                    DetailDateGroupHeader(
-                                        group = dayGroup,
-                                        isNestedUnderMonth = true,
+                    } else {
+                        items(
+                            items = listItems,
+                            key = { it.key },
+                            contentType = { item ->
+                                when (item) {
+                                    is DetailListItem.Header -> "grp_hdr_${item.node.depth}"
+                                    is DetailListItem.Leaf -> "detail_tx_row"
+                                    is DetailListItem.Gap -> "grp_gap"
+                                }
+                            }
+                        ) { item ->
+                            when (item) {
+                                is DetailListItem.Header -> {
+                                    val node = item.node
+                                    DetailGroupHeaderRow(
+                                        node = node,
+                                        expanded = item.expanded,
+                                        showTotal = TransactionDetailField.VALUE in selectedFields,
+                                        showCumulative = TransactionDetailField.ACCUMULATED in selectedFields,
+                                        valueColWidth = valueColWidth,
+                                        accColWidth = accColWidth,
+                                        onToggle = {
+                                            if (node.depth == 0) {
+                                                expandedTopKeys = if (item.expanded) expandedTopKeys - node.key else expandedTopKeys + node.key
+                                            } else {
+                                                collapsedInnerKeys = if (item.expanded) collapsedInnerKeys + node.key else collapsedInnerKeys - node.key
+                                            }
+                                        },
                                         modifier = Modifier
                                             .widthIn(max = 760.dp)
                                             .fillMaxWidth()
                                             .animateItem()
                                     )
                                 }
-
-                                items(
-                                    items = dayGroup.entries,
-                                    key = { it.rowKey },
-                                    contentType = { "detail_tx_row" }
-                                ) { row ->
+                                is DetailListItem.Leaf -> {
+                                    val row = item.row
                                     Column(
                                         modifier = Modifier
                                             .widthIn(max = 760.dp)
@@ -695,10 +672,12 @@ fun TaggingTransactionsReportContent(
                                             row = row,
                                             bundle = bundle,
                                             symbol = symbol,
-                                            selectedFields = selectedFields,
+                                            selectedFields = rowFields,
                                             valueColWidth = valueColWidth,
                                             accColWidth = accColWidth,
                                             isNestedUnderMonth = true,
+                                            extraIndent = (14 * (groupLevels.size - 1)).dp,
+                                            showDate = showRowDate,
                                             onClick = { onEditTransaction(row.tx) }
                                         )
                                         HorizontalDivider(
@@ -707,25 +686,34 @@ fun TaggingTransactionsReportContent(
                                         )
                                     }
                                 }
-                            }
-
-                            item(
-                                key = "month_gap_${monthGroup.monthKey}",
-                                contentType = "date_gap"
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .widthIn(max = 760.dp)
-                                        .fillMaxWidth()
-                                        .height(6.dp)
-                                        .background(LedgerBackground)
-                                )
+                                is DetailListItem.Gap -> {
+                                    Box(
+                                        modifier = Modifier
+                                            .widthIn(max = 760.dp)
+                                            .fillMaxWidth()
+                                            .height(6.dp)
+                                            .background(LedgerBackground)
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
         }
+    }
+
+    if (showGroupingDialog) {
+        DetailGroupingDialog(
+            current = groupLevels,
+            onDismiss = { showGroupingDialog = false },
+            onApply = { chosen ->
+                groupLevels = chosen
+                expandedTopKeys = emptySet()
+                collapsedInnerKeys = emptySet()
+                showGroupingDialog = false
+            }
+        )
     }
 
     if (showFieldsDialog) {
@@ -840,253 +828,6 @@ private fun DetailDateColumnHeader(
     }
 }
 
-@Composable
-private fun DetailMonthGroupRow(
-    group: DetailMonthGroup,
-    symbol: String,
-    valueColWidth: Dp,
-    accColWidth: Dp,
-    expanded: Boolean,
-    onToggle: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val chevronRotation by animateFloatAsState(
-        targetValue = if (expanded) 90f else 0f,
-        animationSpec = LedgerMotion.microTween(),
-        label = "detail_month_chevron_${group.monthKey}"
-    )
-
-    val netRounded = group.monthNet.roundToLong()
-    val netColor = when {
-        netRounded > 0L -> LedgerBlue
-        netRounded < 0L -> LedgerCoral
-        else -> LedgerTextSecondary
-    }
-    val accRounded = group.closingAccumulated.roundToLong()
-    val accColor = when {
-        accRounded < 0L -> LedgerCoral
-        accRounded > 0L -> LedgerGreen
-        else -> LedgerTextPrimary
-    }
-
-    val entryWord = if (group.entryCount == 1) "entry" else "entries"
-    val monthTotalText = formatSignedLedgerAmount(group.monthNet, symbol, showPlus = true)
-    val monthTotalFontSize = if (monthTotalText.length > 11) 11.5.sp else 12.5.sp
-    val monthCumulativeText = LedgerFormatters.formatSignedLakhs(group.closingAccumulated, symbol, showPlus = false)
-    val monthCumulativeFontSize = if (monthCumulativeText.length > 10) 11.5.sp else 12.5.sp
-
-    Column(
-        modifier = modifier
-            .background(if (expanded) LedgerSurfaceElevated else LedgerSurface)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 58.dp)
-                .clickable(onClick = onToggle)
-                .padding(horizontal = 12.dp, vertical = 9.dp)
-                .testTag("detail_month_row_${group.year}_${group.monthZeroBased + 1}"),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .width(3.dp)
-                    .height(28.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(if (expanded) LedgerCoral else LedgerBorder)
-            )
-            Spacer(modifier = Modifier.width(5.dp))
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = if (expanded) "Collapse ${group.label}" else "Expand ${group.label}",
-                tint = if (expanded) LedgerCoral else LedgerTextSecondary,
-                modifier = Modifier
-                    .size(20.dp)
-                    .rotate(chevronRotation)
-            )
-            Spacer(modifier = Modifier.width(5.dp))
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(end = 6.dp)
-            ) {
-                Text(
-                    text = group.label,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Medium,
-                    color = LedgerTextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = "${group.entryCount} $entryWord",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = LedgerTextMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            // Month Total (Full value)
-            Column(
-                modifier = Modifier
-                    .width(valueColWidth)
-                    .testTag("detail_month_total_${group.year}_${group.monthZeroBased + 1}"),
-                horizontalAlignment = Alignment.End
-            ) {
-                Text(
-                    text = "Total",
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
-                    color = LedgerTextMuted,
-                    maxLines = 1,
-                    softWrap = false
-                )
-                Text(
-                    text = monthTotalText,
-                    style = TabularAmountStyle.copy(fontSize = monthTotalFontSize, fontWeight = FontWeight.Medium),
-                    color = netColor,
-                    textAlign = TextAlign.End,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (netRounded == 0L && group.monthTransferVolume.roundToLong() > 0L) {
-                    Text(
-                        text = "Xfer ${LedgerFormatters.formatWholeAmount(group.monthTransferVolume, symbol)}",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                        color = LedgerTextMuted,
-                        textAlign = TextAlign.End,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.width(6.dp))
-
-            // Cumulative for that month (in Lakhs)
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = if (expanded) LedgerSurfaceHighlight else LedgerSurfaceElevated,
-                border = BorderStroke(0.75.dp, LedgerBorder.copy(alpha = 0.6f)),
-                modifier = Modifier
-                    .width(accColWidth)
-                    .testTag("detail_month_cumulative_${group.year}_${group.monthZeroBased + 1}")
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 6.dp, vertical = 4.dp),
-                    horizontalAlignment = Alignment.End
-                ) {
-                    Text(
-                        text = "Cumulative",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                        color = LedgerTextMuted,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                    Text(
-                        text = monthCumulativeText,
-                        style = TabularAmountStyle.copy(fontSize = monthCumulativeFontSize, fontWeight = FontWeight.Medium),
-                        color = accColor,
-                        textAlign = TextAlign.End,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
-        HorizontalDivider(
-            color = LedgerDivider,
-            thickness = 0.75.dp
-        )
-    }
-}
-
-@Composable
-private fun DetailDateGroupHeader(
-    group: DetailDateGroup,
-    isNestedUnderMonth: Boolean = false,
-    modifier: Modifier = Modifier
-) {
-    val dayNum = remember(group.epochDay) { LedgerFormatters.dayOfMonthPadded(group.epochDay) }
-    val weekday = remember(group.epochDay) { LedgerFormatters.weekdayShort(group.epochDay) }
-    val monthYear = remember(group.epochDay) { LedgerFormatters.monthYearDot(group.epochDay) }
-    val dow = remember(group.epochDay) { LedgerFormatters.dayOfWeekIndex(group.epochDay) }
-    val badgeBg = when (dow) {
-        Calendar.SATURDAY -> LedgerBlue
-        Calendar.SUNDAY -> LedgerCoral
-        else -> LedgerSurfaceHighlight
-    }
-
-    Column(
-        modifier = modifier.background(
-            if (isNestedUnderMonth) LedgerSurfaceElevated.copy(alpha = 0.55f) else LedgerSurface
-        )
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(
-                    start = if (isNestedUnderMonth) 22.dp else 12.dp,
-                    end = 12.dp,
-                    top = 7.dp,
-                    bottom = 7.dp
-                ),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (isNestedUnderMonth) {
-                Box(
-                    modifier = Modifier
-                        .width(2.dp)
-                        .height(18.dp)
-                        .clip(RoundedCornerShape(1.dp))
-                        .background(LedgerBorder)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-            }
-            Text(
-                text = dayNum,
-                style = MaterialTheme.typography.titleLarge.copy(
-                    fontWeight = FontWeight.Medium,
-                    fontSize = if (isNestedUnderMonth) 15.5.sp else 17.sp
-                ),
-                color = LedgerTextPrimary,
-                maxLines = 1,
-                softWrap = false
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(badgeBg)
-                    .padding(horizontal = 5.dp, vertical = 2.dp)
-            ) {
-                Text(
-                    text = weekday,
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                    color = Color.White,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    softWrap = false
-                )
-            }
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = monthYear,
-                style = MaterialTheme.typography.labelSmall,
-                color = LedgerTextMuted,
-                maxLines = 1,
-                softWrap = false
-            )
-        }
-        HorizontalDivider(color = LedgerDivider, thickness = 0.75.dp)
-    }
-}
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DetailTransactionRow(
@@ -1097,9 +838,14 @@ private fun DetailTransactionRow(
     valueColWidth: Dp,
     accColWidth: Dp,
     isNestedUnderMonth: Boolean = false,
+    extraIndent: Dp = 0.dp,
+    showDate: Boolean = false,
     onClick: () -> Unit
 ) {
     val tx = row.tx
+    val dateText = remember(tx.epochDay, showDate) {
+        if (showDate) "${LedgerFormatters.formatShortDate(tx.epochDay)} · ${LedgerFormatters.weekdayShort(tx.epochDay)}" else ""
+    }
     val txType = tx.txType()
     val category = bundle.categoryById(tx.categoryId)
 
@@ -1170,7 +916,7 @@ private fun DetailTransactionRow(
             .background(LedgerSurface)
             .clickable(onClick = onClick)
             .padding(
-                start = if (isNestedUnderMonth) 22.dp else 12.dp,
+                start = (if (isNestedUnderMonth) 22.dp else 12.dp) + extraIndent,
                 end = 12.dp,
                 top = 10.dp,
                 bottom = 10.dp
@@ -1178,13 +924,23 @@ private fun DetailTransactionRow(
             .testTag("tag_report_row_${row.rowKey}"),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (hasAnyLeftSelected) {
+        if (hasAnyLeftSelected || showDate) {
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .padding(end = if (showValueCol || showAccCol) 8.dp else 0.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
+                if (showDate) {
+                    Text(
+                        text = dateText,
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                        fontWeight = FontWeight.Medium,
+                        color = LedgerAccent,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
                 if (showNote1) {
                     Text(
                         text = tx.note.trim(),
@@ -1300,7 +1056,7 @@ private fun DetailTransactionRow(
                     )
                 }
 
-                if (!hasAnyLeftContent) {
+                if (!hasAnyLeftContent && !showDate) {
                     Text(
                         text = "—",
                         style = MaterialTheme.typography.bodySmall,
@@ -1313,11 +1069,9 @@ private fun DetailTransactionRow(
         }
 
         if (showValueCol) {
-            val valueText = if (txType == TransactionType.TRANSFER && !row.isDirectionalTransfer) {
-                LedgerFormatters.formatWholeAmount(tx.amount, symbol)
-            } else {
-                formatSignedLedgerAmount(row.signedDelta, symbol, showPlus = true)
-            }
+            val valueText = LedgerFormatters.formatAmount(
+                if (txType == TransactionType.TRANSFER && !row.isDirectionalTransfer) tx.amount else row.signedDelta
+            )
             val valueFontSize = if (valueText.length > 11) 11.5.sp else 12.5.sp
             Column(
                 modifier = Modifier.width(valueColWidth),
@@ -1334,7 +1088,7 @@ private fun DetailTransactionRow(
                 )
                 if (txType == TransactionType.TRANSFER && tx.feeAmount > 0.0 && row.signedDelta <= 0.0) {
                     Text(
-                        text = "Fee ${LedgerFormatters.formatWholeAmount(tx.feeAmount, symbol)}",
+                        text = "Fee ${LedgerFormatters.formatAmount(tx.feeAmount)}",
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
                         color = LedgerTextMuted,
                         maxLines = 1,

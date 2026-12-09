@@ -550,7 +550,7 @@ fun IncomeExpenseAnalyticsContent(
                         text = if (selectedTagKeys.isNotEmpty() || monthSpan != AnalyticsMonthSpan.ACTIVE_SPAN) {
                             "Try expanding the month span or clearing the tag filter."
                         } else {
-                            "Add ${metricNoun.lowercase()} transactions in Trans. to compare monthly columns by category."
+                            "Add ${metricNoun.lowercase()} transactions in Transactions to compare monthly columns by category."
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = LedgerTextSecondary,
@@ -948,7 +948,7 @@ private fun MonthlyColumnsChartCard(
                             modifier = Modifier.align(Alignment.CenterEnd)
                         )
                         Text(
-                            text = "${symbol}0",
+                            text = "0",
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                             color = LedgerTextSecondary,
                             maxLines = 1,

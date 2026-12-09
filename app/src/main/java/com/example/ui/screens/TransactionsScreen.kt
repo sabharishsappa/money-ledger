@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import androidx.compose.ui.graphics.Brush
+import com.example.ui.theme.LedgerAccentDeep
+import com.example.ui.theme.LedgerAccent
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.ui.draw.drawBehind
@@ -348,7 +351,7 @@ fun TransactionsScreen(
                         Icon(
                             imageVector = Icons.Filled.Search,
                             contentDescription = "Search transactions",
-                            tint = if (showSearchBar || filter.searchQuery.isNotEmpty()) LedgerCoral else LedgerTextSecondary
+                            tint = if (showSearchBar || filter.searchQuery.isNotEmpty()) LedgerAccent else LedgerTextSecondary
                         )
                     }
                 }
@@ -388,7 +391,7 @@ fun TransactionsScreen(
                     val typeAccent = when {
                         selectedTypes.size == 1 && TransactionType.INCOME in selectedTypes -> LedgerBlue
                         selectedTypes.size == 1 && TransactionType.TRANSFER in selectedTypes -> LedgerGreen
-                        typeActive -> LedgerCoral
+                        typeActive -> LedgerAccent
                         else -> LedgerTextSecondary
                     }
                     Surface(
@@ -458,7 +461,7 @@ fun TransactionsScreen(
                             text = {
                                 Text(
                                     text = "All Types",
-                                    color = if (!typeActive) LedgerCoral else LedgerTextPrimary,
+                                    color = if (!typeActive) LedgerAccent else LedgerTextPrimary,
                                     fontWeight = if (!typeActive) FontWeight.Medium else FontWeight.Normal
                                 )
                             },
@@ -467,7 +470,7 @@ fun TransactionsScreen(
                                     Icon(
                                         imageVector = Icons.Filled.Check,
                                         contentDescription = null,
-                                        tint = LedgerCoral,
+                                        tint = LedgerAccent,
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
@@ -517,7 +520,7 @@ fun TransactionsScreen(
                             text = {
                                 Text(
                                     text = "Done",
-                                    color = LedgerCoral,
+                                    color = LedgerAccent,
                                     fontWeight = FontWeight.Medium,
                                     textAlign = TextAlign.End,
                                     modifier = Modifier.fillMaxWidth()
@@ -533,10 +536,10 @@ fun TransactionsScreen(
                 Surface(
                     onClick = { showDateRangeDialog = true },
                     shape = RoundedCornerShape(10.dp),
-                    color = if (filter.txDateRangeActive) LedgerCoral.copy(alpha = 0.13f) else LedgerSurfaceElevated,
+                    color = if (filter.txDateRangeActive) LedgerAccent.copy(alpha = 0.13f) else LedgerSurfaceElevated,
                     border = BorderStroke(
                         1.dp,
-                        if (filter.txDateRangeActive) LedgerCoral.copy(alpha = 0.48f) else LedgerBorder.copy(alpha = 0.72f)
+                        if (filter.txDateRangeActive) LedgerAccent.copy(alpha = 0.48f) else LedgerBorder.copy(alpha = 0.72f)
                     ),
                     modifier = Modifier
                         .weight(1f)
@@ -553,14 +556,14 @@ fun TransactionsScreen(
                         Icon(
                             imageVector = Icons.Filled.DateRange,
                             contentDescription = "Filter by date range",
-                            tint = if (filter.txDateRangeActive) LedgerCoral else LedgerTextSecondary,
+                            tint = if (filter.txDateRangeActive) LedgerAccent else LedgerTextSecondary,
                             modifier = Modifier.size(15.dp)
                         )
                         Text(
                             text = if (filter.txDateRangeActive) activeDateRangeLabel else "Date Range",
                             style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp),
                             fontWeight = if (filter.txDateRangeActive) FontWeight.Medium else FontWeight.Normal,
-                            color = if (filter.txDateRangeActive) LedgerCoral else LedgerTextPrimary,
+                            color = if (filter.txDateRangeActive) LedgerAccent else LedgerTextPrimary,
                             maxLines = 1,
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis,
@@ -570,7 +573,7 @@ fun TransactionsScreen(
                             Icon(
                                 imageVector = Icons.Filled.Close,
                                 contentDescription = "Clear date range",
-                                tint = LedgerCoral,
+                                tint = LedgerAccent,
                                 modifier = Modifier
                                     .size(15.dp)
                                     .clip(CircleShape)
@@ -594,10 +597,10 @@ fun TransactionsScreen(
                     Surface(
                         onClick = { showTagDropdown = true },
                         shape = RoundedCornerShape(10.dp),
-                        color = if (tagActive) LedgerCoral.copy(alpha = 0.13f) else LedgerSurfaceElevated,
+                        color = if (tagActive) LedgerAccent.copy(alpha = 0.13f) else LedgerSurfaceElevated,
                         border = BorderStroke(
                             1.dp,
-                            if (tagActive) LedgerCoral.copy(alpha = 0.48f) else LedgerBorder.copy(alpha = 0.72f)
+                            if (tagActive) LedgerAccent.copy(alpha = 0.48f) else LedgerBorder.copy(alpha = 0.72f)
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -614,14 +617,14 @@ fun TransactionsScreen(
                             Icon(
                                 imageVector = Icons.Filled.LocalOffer,
                                 contentDescription = "Filter by tagging",
-                                tint = if (tagActive) LedgerCoral else LedgerTextSecondary,
+                                tint = if (tagActive) LedgerAccent else LedgerTextSecondary,
                                 modifier = Modifier.size(15.dp)
                             )
                             Text(
                                 text = filter.selectedTagFilter ?: "Taggings",
                                 style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp),
                                 fontWeight = if (tagActive) FontWeight.Medium else FontWeight.Normal,
-                                color = if (tagActive) LedgerCoral else LedgerTextPrimary,
+                                color = if (tagActive) LedgerAccent else LedgerTextPrimary,
                                 maxLines = 1,
                                 softWrap = false,
                                 overflow = TextOverflow.Ellipsis,
@@ -631,7 +634,7 @@ fun TransactionsScreen(
                                 Icon(
                                     imageVector = Icons.Filled.Close,
                                     contentDescription = "Clear tagging filter",
-                                    tint = LedgerCoral,
+                                    tint = LedgerAccent,
                                     modifier = Modifier
                                         .size(15.dp)
                                         .clip(CircleShape)
@@ -658,7 +661,7 @@ fun TransactionsScreen(
                             text = {
                                 Text(
                                     text = "All Taggings",
-                                    color = if (filter.selectedTagFilter == null) LedgerCoral else LedgerTextPrimary,
+                                    color = if (filter.selectedTagFilter == null) LedgerAccent else LedgerTextPrimary,
                                     fontWeight = if (filter.selectedTagFilter == null) FontWeight.Medium else FontWeight.Normal
                                 )
                             },
@@ -667,7 +670,7 @@ fun TransactionsScreen(
                                     Icon(
                                         imageVector = Icons.Filled.Check,
                                         contentDescription = null,
-                                        tint = LedgerCoral,
+                                        tint = LedgerAccent,
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
@@ -696,7 +699,7 @@ fun TransactionsScreen(
                                     text = {
                                         Text(
                                             text = tagging,
-                                            color = if (selected) LedgerCoral else LedgerTextPrimary,
+                                            color = if (selected) LedgerAccent else LedgerTextPrimary,
                                             fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal
                                         )
                                     },
@@ -705,7 +708,7 @@ fun TransactionsScreen(
                                             Icon(
                                                 imageVector = Icons.Filled.Check,
                                                 contentDescription = null,
-                                                tint = LedgerCoral,
+                                                tint = LedgerAccent,
                                                 modifier = Modifier.size(16.dp)
                                             )
                                         }
@@ -724,62 +727,32 @@ fun TransactionsScreen(
 
             HorizontalDivider(color = LedgerDivider.copy(alpha = 0.72f), thickness = 1.dp)
 
-            // 3-Column Income / Expenses / Total Summary Strip (Whole amounts with currency symbol & sign)
+            // Hero summary card: the month's net figure up front on the brand gradient, with
+            // income and expenses as two quiet stats below it. Amounts keep 2 decimals.
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(LedgerSurface),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Row(
+                val rollingIncome by rememberRollingAmount(monthIncome)
+                val rollingExpense by rememberRollingAmount(monthExpense)
+                val rollingTotal by rememberRollingAmount(monthTotal)
+                TransactionsHeroCard(
+                    title = when {
+                        filter.searchQuery.isNotBlank() && !filter.txDateRangeActive -> "Search results · all months"
+                        filter.txDateRangeActive -> "Net for $activeDateRangeLabel"
+                        else -> "Net for " + LedgerFormatters.formatMonthYear(filter.selectedYear, filter.selectedMonth)
+                    },
+                    income = rollingIncome,
+                    expense = rollingExpense,
+                    total = rollingTotal,
+                    totalRounded = monthTotal.roundToLong(),
                     modifier = Modifier
                         .widthIn(max = 760.dp)
                         .fillMaxWidth()
-                        .padding(start = 10.dp, end = 10.dp, top = 2.dp, bottom = 8.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(LedgerSurfaceElevated)
-                        .padding(vertical = 10.dp, horizontal = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    val rollingIncome by rememberRollingAmount(monthIncome)
-                    val rollingExpense by rememberRollingAmount(monthExpense)
-                    val rollingTotal by rememberRollingAmount(monthTotal)
-                    SummaryMetricColumn(
-                        label = "Income",
-                        value = LedgerFormatters.formatWholeAmount(rollingIncome, symbol),
-                        valueColor = LedgerBlue,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Box(
-                        modifier = Modifier
-                            .width(1.dp)
-                            .height(26.dp)
-                            .background(LedgerDivider.copy(alpha = 0.8f))
-                    )
-                    SummaryMetricColumn(
-                        label = "Expenses",
-                        value = LedgerFormatters.formatWholeAmount(rollingExpense, symbol),
-                        valueColor = LedgerCoral,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Box(
-                        modifier = Modifier
-                            .width(1.dp)
-                            .height(26.dp)
-                            .background(LedgerDivider.copy(alpha = 0.8f))
-                    )
-                    val totalRounded = monthTotal.roundToLong()
-                    SummaryMetricColumn(
-                        label = "Total",
-                        value = formatSignedLedgerAmount(rollingTotal, symbol, showPlus = false),
-                        valueColor = when {
-                            totalRounded < 0L -> LedgerCoral
-                            totalRounded > 0L -> LedgerGreen
-                            else -> LedgerTextPrimary
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
+                        .padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 10.dp)
+                )
                 HorizontalDivider(color = LedgerDivider.copy(alpha = 0.72f), thickness = 1.dp)
             }
 
@@ -817,7 +790,7 @@ fun TransactionsScreen(
             },
             interactionSource = fabInteraction,
             shape = RoundedCornerShape(18.dp),
-            containerColor = LedgerCoral,
+            containerColor = LedgerAccent,
             contentColor = Color.White,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
@@ -963,7 +936,7 @@ private fun DailyTransactionsList(
                         onClick = onResetFilters,
                         modifier = Modifier.testTag("empty_clear_date_range_button")
                     ) {
-                        Text("Reset Filters", color = LedgerCoral, fontWeight = FontWeight.Medium)
+                        Text("Reset Filters", color = LedgerAccent, fontWeight = FontWeight.Medium)
                     }
                 }
             }
@@ -1048,14 +1021,9 @@ private fun DayGroupHeader(
     val dayNum = remember(group.epochDay) { LedgerFormatters.dayOfMonthPadded(group.epochDay) }
     val weekday = remember(group.epochDay) { LedgerFormatters.weekdayShort(group.epochDay) }
     val monthYear = remember(group.epochDay) { LedgerFormatters.monthYearDot(group.epochDay) }
-    val dow = remember(group.epochDay) { LedgerFormatters.dayOfWeekIndex(group.epochDay) }
     val isToday = remember(group.epochDay) { group.epochDay == LedgerFormatters.todayEpochDay() }
-    val accent = when {
-        isToday -> LedgerGreen
-        dow == Calendar.SUNDAY -> LedgerCoral
-        dow == Calendar.SATURDAY -> LedgerBlue
-        else -> LedgerAmber
-    }
+    // One highlight colour for every day; "Today" is called out in words, not with a new colour.
+    val accent = LedgerAccent
     val hasIncome = group.dayIncome.roundToLong() > 0L
     val hasExpense = group.dayExpense.roundToLong() > 0L
 
@@ -1064,24 +1032,21 @@ private fun DayGroupHeader(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(accent.copy(alpha = 0.09f))
-                .drawBehind {
-                    drawRect(accent, size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height))
-                }
-                .padding(start = 14.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+                .background(accent.copy(alpha = 0.08f))
+                .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(accent.copy(alpha = 0.18f)),
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Brush.linearGradient(listOf(LedgerAccentDeep, accent))),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = dayNum,
                     style = TabularAmountStyle.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
-                    color = accent,
+                    color = Color.White,
                     maxLines = 1,
                     softWrap = false
                 )
@@ -1108,7 +1073,7 @@ private fun DayGroupHeader(
                 Column(horizontalAlignment = Alignment.End) {
                     if (hasIncome) {
                         Text(
-                            text = LedgerFormatters.formatWholeAmount(group.dayIncome, symbol),
+                            text = LedgerFormatters.formatAmount(group.dayIncome, symbol),
                             style = TabularAmountStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
                             color = LedgerBlue,
                             maxLines = 1,
@@ -1117,7 +1082,7 @@ private fun DayGroupHeader(
                     }
                     if (hasExpense) {
                         Text(
-                            text = LedgerFormatters.formatWholeAmount(group.dayExpense, symbol),
+                            text = LedgerFormatters.formatAmount(group.dayExpense, symbol),
                             style = TabularAmountStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
                             color = LedgerCoral,
                             maxLines = 1,
@@ -1127,7 +1092,7 @@ private fun DayGroupHeader(
                 }
             }
         }
-        HorizontalDivider(color = accent.copy(alpha = 0.22f), thickness = 1.dp)
+        HorizontalDivider(color = accent.copy(alpha = 0.18f), thickness = 1.dp)
     }
 }
 
@@ -1236,9 +1201,9 @@ fun TransactionRowItem(
         TransactionType.TRANSFER -> LedgerTextPrimary
     }
     val formattedAmount = when (txType) {
-        TransactionType.INCOME -> LedgerFormatters.formatWholeAmount(tx.amount, symbol)
-        TransactionType.EXPENSE -> LedgerFormatters.formatWholeAmount(tx.amount, symbol)
-        TransactionType.TRANSFER -> LedgerFormatters.formatWholeAmount(tx.amount, symbol)
+        TransactionType.INCOME -> LedgerFormatters.formatAmount(tx.amount, symbol)
+        TransactionType.EXPENSE -> LedgerFormatters.formatAmount(tx.amount, symbol)
+        TransactionType.TRANSFER -> LedgerFormatters.formatAmount(tx.amount, symbol)
     }
 
     Row(
@@ -1487,7 +1452,7 @@ fun TransactionRowItem(
                 )
                 if (showFee && txType == TransactionType.TRANSFER && tx.feeAmount > 0.0) {
                     Text(
-                        text = "Fee ${LedgerFormatters.formatWholeAmount(tx.feeAmount, symbol)}",
+                        text = "Fee ${LedgerFormatters.formatAmount(tx.feeAmount, symbol)}",
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
                         color = LedgerTextMuted,
                         textAlign = TextAlign.End,
@@ -1536,7 +1501,7 @@ internal fun InlineSearchHeader(
     onClose: () -> Unit,
     resultCount: Int?,
     modifier: Modifier = Modifier,
-    placeholder: String = "Search notes, category, account, tag, amount"
+    placeholder: String = "Search all months: notes, account, tag, amount"
 ) {
     val focusRequester = remember { androidx.compose.ui.focus.FocusRequester() }
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
@@ -1558,7 +1523,7 @@ internal fun InlineSearchHeader(
         Surface(
             shape = RoundedCornerShape(12.dp),
             color = LedgerSurfaceElevated,
-            border = BorderStroke(1.dp, LedgerCoral.copy(alpha = 0.55f)),
+            border = BorderStroke(1.dp, LedgerAccent.copy(alpha = 0.55f)),
             modifier = Modifier
                 .weight(1f)
                 .heightIn(min = 40.dp)
@@ -1570,7 +1535,7 @@ internal fun InlineSearchHeader(
                 Icon(
                     imageVector = Icons.Filled.Search,
                     contentDescription = null,
-                    tint = LedgerCoral,
+                    tint = LedgerAccent,
                     modifier = Modifier.size(17.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
@@ -1589,7 +1554,7 @@ internal fun InlineSearchHeader(
                         onValueChange = onQueryChange,
                         singleLine = true,
                         textStyle = MaterialTheme.typography.bodyMedium.copy(color = LedgerTextPrimary),
-                        cursorBrush = androidx.compose.ui.graphics.SolidColor(LedgerCoral),
+                        cursorBrush = androidx.compose.ui.graphics.SolidColor(LedgerAccent),
                         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
                             imeAction = androidx.compose.ui.text.input.ImeAction.Search
                         ),
@@ -1629,5 +1594,112 @@ internal fun InlineSearchHeader(
                 }
             }
         }
+    }
+}
+
+/**
+ * Premium summary card for the Transactions tab: the net figure on the brand gradient, with
+ * income and expenses as two stats underneath. Amounts keep 2 decimals and no currency symbol.
+ */
+@Composable
+private fun TransactionsHeroCard(
+    title: String,
+    income: Double,
+    expense: Double,
+    total: Double,
+    totalRounded: Long,
+    modifier: Modifier = Modifier
+) {
+    val gradient = Brush.linearGradient(listOf(LedgerAccentDeep, LedgerAccent))
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(22.dp))
+            .background(gradient)
+            .padding(horizontal = 16.dp, vertical = 14.dp)
+            .testTag("tx_hero_card")
+    ) {
+        Text(
+            text = title.uppercase(),
+            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.1.sp, fontSize = 10.5.sp),
+            fontWeight = FontWeight.SemiBold,
+            color = Color.White.copy(alpha = 0.72f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = LedgerFormatters.formatAmount(total),
+                style = TabularAmountStyle.copy(fontSize = 26.sp, fontWeight = FontWeight.SemiBold),
+                color = Color.White,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.weight(1f, fill = false)
+            )
+            if (totalRounded != 0L) {
+                Spacer(modifier = Modifier.width(8.dp))
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = Color.White.copy(alpha = 0.16f)
+                ) {
+                    Text(
+                        text = if (totalRounded > 0L) "Surplus" else "Deficit",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                        fontWeight = FontWeight.Medium,
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(Color.Black.copy(alpha = 0.16f))
+                .padding(horizontal = 12.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            HeroStat(label = "Income", value = income, dot = LedgerBlue, modifier = Modifier.weight(1f))
+            Box(
+                modifier = Modifier
+                    .width(1.dp)
+                    .height(26.dp)
+                    .background(Color.White.copy(alpha = 0.18f))
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            HeroStat(label = "Expenses", value = expense, dot = LedgerCoral, modifier = Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun HeroStat(label: String, value: Double, dot: Color, modifier: Modifier = Modifier) {
+    Column(modifier = modifier) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(7.dp)
+                    .clip(CircleShape)
+                    .background(dot)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                color = Color.White.copy(alpha = 0.75f),
+                maxLines = 1
+            )
+        }
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(
+            text = LedgerFormatters.formatAmount(value),
+            style = TabularAmountStyle.copy(fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold),
+            color = Color.White,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }

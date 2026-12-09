@@ -114,36 +114,46 @@ object LedgerFormatters {
         return "${formatIndianIntegerDigits(intPart.toString())}.$decStr"
     }
 
-    fun formatAmount(amount: Double, symbol: String = "₹", includeSymbol: Boolean = true): String {
-        val formatted = formatIndianDecimal(abs(amount))
-        return if (includeSymbol) "$symbol $formatted" else formatted
-    }
+    // The app runs on a single currency, so amounts are shown as plain numbers: no currency
+    // symbol anywhere. Only scaled values carry a unit suffix (K = thousand, L = lakh, Cr = crore).
+    // The `symbol` parameters are kept so existing call sites keep compiling; they are ignored.
 
-    fun formatSignedCompact(amount: Double, symbol: String = "₹"): String {
-        val formatted = formatIndianDecimal(abs(amount))
-        return "$symbol $formatted"
-    }
+    fun formatAmount(amount: Double, symbol: String = "", includeSymbol: Boolean = true): String =
+        formatIndianDecimal(abs(amount))
 
-    fun formatWholeAmount(amount: Double, symbol: String = "₹", includeSymbol: Boolean = true): String {
+    fun formatSignedCompact(amount: Double, symbol: String = ""): String =
+        formatIndianDecimal(abs(amount))
+
+    fun formatWholeAmount(amount: Double, symbol: String = "", includeSymbol: Boolean = true): String {
         val rounded = abs(amount.roundToLong())
-        val formatted = formatIndianIntegerDigits(rounded.toString())
-        return if (includeSymbol) "$symbol $formatted" else formatted
+        return formatIndianIntegerDigits(rounded.toString())
     }
 
-    fun formatSignedWhole(amount: Double, symbol: String = "₹"): String {
+    fun formatSignedWhole(amount: Double, symbol: String = ""): String {
         val rounded = abs(amount.roundToLong())
-        val formatted = formatIndianIntegerDigits(rounded.toString())
-        return "$symbol $formatted"
+        return formatIndianIntegerDigits(rounded.toString())
     }
 
-    fun formatAxisWhole(amount: Double, symbol: String = "₹"): String {
+    fun formatAxisWhole(amount: Double, symbol: String = ""): String {
         val rounded = amount.roundToLong()
         val absVal = abs(rounded)
         return when {
-            absVal >= 1_000_000L -> "${symbol}${String.format(Locale.US, "%.1f", absVal / 1_000_000.0)}M"
-            absVal >= 10_000L -> "${symbol}${absVal / 1_000L}K"
-            absVal >= 1_000L -> "${symbol}${String.format(Locale.US, "%.1f", absVal / 1_000.0)}K"
-            else -> "${symbol}$absVal"
+            absVal >= 10_000_000L -> "${String.format(Locale.US, "%.1f", absVal / 10_000_000.0)}Cr"
+            absVal >= 100_000L -> "${String.format(Locale.US, "%.1f", absVal / 100_000.0)}L"
+            absVal >= 10_000L -> "${absVal / 1_000L}K"
+            absVal >= 1_000L -> "${String.format(Locale.US, "%.1f", absVal / 1_000.0)}K"
+            else -> "$absVal"
+        }
+    }
+
+    /** Short figure with a K / L / Cr unit for tight spaces (chips, chart labels). */
+    fun formatCompactUnit(amount: Double): String {
+        val absVal = abs(amount)
+        return when {
+            absVal >= 10_000_000.0 -> "${String.format(Locale.US, "%.2f", absVal / 10_000_000.0)} Cr"
+            absVal >= 100_000.0 -> "${String.format(Locale.US, "%.2f", absVal / 100_000.0)} L"
+            absVal >= 1_000.0 -> "${String.format(Locale.US, "%.1f", absVal / 1_000.0)} K"
+            else -> formatIndianDecimal(absVal)
         }
     }
 
@@ -162,41 +172,36 @@ object LedgerFormatters {
 
     fun formatLakhs(
         amount: Double,
-        symbol: String = "₹",
+        symbol: String = "",
         includeSymbol: Boolean = true,
         showNegativeSign: Boolean = false
     ): String {
-        val core = formatLakhsCore(abs(amount))
         // Signs are never shown in the app: colour tells negative (red) from positive.
-        val sign = ""
-        return if (includeSymbol) "$sign$symbol $core L" else "$sign$core L"
+        return "${formatLakhsCore(abs(amount))} L"
     }
 
     fun formatSignedLakhs(
         amount: Double,
-        symbol: String = "₹",
+        symbol: String = "",
         showPlus: Boolean = false
     ): String {
-        val core = formatLakhsCore(abs(amount))
-        val rounded = amount.roundToLong()
         // Signs are never shown in the app: colour tells negative (red) from positive.
-        val prefix = ""
-        return "$prefix$symbol $core L"
+        return "${formatLakhsCore(abs(amount))} L"
     }
 
-    fun formatAxisLakhs(amount: Double, symbol: String = "₹"): String {
-        if (abs(amount) < 0.5) return "${symbol}0"
+    fun formatAxisLakhs(amount: Double, symbol: String = ""): String {
+        if (abs(amount) < 0.5) return "0"
         val sign = if (amount < -0.5) "-" else ""
         val absLakhs = abs(amount) / 100_000.0
         return when {
             absLakhs >= 10.0 && abs(absLakhs - absLakhs.roundToLong()) < 0.05 -> {
-                "$sign${symbol}${formatIndianIntegerDigits(absLakhs.roundToLong().toString())}L"
+                "$sign${formatIndianIntegerDigits(absLakhs.roundToLong().toString())}L"
             }
             absLakhs >= 0.1 -> {
-                "$sign${symbol}${String.format(Locale.US, "%.1f", absLakhs)}L"
+                "$sign${String.format(Locale.US, "%.1f", absLakhs)}L"
             }
             else -> {
-                "$sign${symbol}${String.format(Locale.US, "%.2f", absLakhs)}L"
+                "$sign${String.format(Locale.US, "%.2f", absLakhs)}L"
             }
         }
     }

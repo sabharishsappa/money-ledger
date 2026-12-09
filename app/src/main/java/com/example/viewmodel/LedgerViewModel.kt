@@ -936,7 +936,8 @@ class LedgerViewModel(
                 if (rangeStart != null && rangeEnd != null && tx.epochDay !in rangeStart..rangeEnd) {
                     return@filter false
                 }
-            } else {
+            } else if (!hasQuery) {
+                // The list shows one month at a time, but a search looks through every month.
                 if (tx.epochDay !in monthStart..monthEnd) return@filter false
             }
             if (filter.favoritesOnly && !tx.favorite) return@filter false

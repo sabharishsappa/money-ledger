@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.layout.widthIn
+import com.example.ui.theme.LedgerAccent
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.platform.LocalHapticFeedback
 import com.example.ui.components.LedgerHaptics
@@ -549,11 +551,11 @@ private fun LocalLedgerShell(
                                             },
                                             label = { Text(tab.label, fontSize = 11.sp) },
                                             colors = NavigationRailItemDefaults.colors(
-                                                selectedIconColor = LedgerCoral,
-                                                selectedTextColor = LedgerCoral,
+                                                selectedIconColor = LedgerAccent,
+                                                selectedTextColor = LedgerAccent,
                                                 unselectedIconColor = LedgerTextMuted,
                                                 unselectedTextColor = LedgerTextMuted,
-                                                indicatorColor = LedgerCoral.copy(alpha = 0.14f)
+                                                indicatorColor = LedgerAccent.copy(alpha = 0.16f)
                                             )
                                         )
                                     }
@@ -741,95 +743,113 @@ private fun MainTabContent(
     }
 }
 
+/**
+ * Floating dock navigation: a rounded, softly elevated capsule that sits above the page with an
+ * accent pill behind the active tab. Icons and labels animate with the selection.
+ */
 @Composable
 private fun LedgerBottomBar(
     activeTab: MainTab,
     onSelectTab: (MainTab) -> Unit
 ) {
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .background(LedgerNavBar)
+            .background(LedgerBackground)
             .windowInsetsPadding(WindowInsets.navigationBars)
+            .padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 10.dp),
+        contentAlignment = Alignment.Center
     ) {
-        HorizontalDivider(color = LedgerDivider.copy(alpha = 0.68f), thickness = 1.dp)
-        Row(
+        Surface(
+            shape = RoundedCornerShape(26.dp),
+            color = LedgerNavBar,
+            border = BorderStroke(1.dp, LedgerBorder.copy(alpha = 0.55f)),
+            shadowElevation = 10.dp,
             modifier = Modifier
+                .widthIn(max = 560.dp)
                 .fillMaxWidth()
-                .height(60.dp),
-            verticalAlignment = Alignment.CenterVertically
         ) {
-            val haptics = LocalHapticFeedback.current
-            MainTab.entries.forEach { tab ->
-                val selected = activeTab == tab
-                val tint by animateColorAsState(
-                    targetValue = if (selected) LedgerCoral else LedgerTextMuted,
-                    animationSpec = LedgerMotion.microTween(120),
-                    label = "bottom_bar_tint_${tab.name}"
-                )
-                val pillWidth by animateDpAsState(
-                    targetValue = if (selected) 50.dp else 0.dp,
-                    animationSpec = LedgerMotion.quickSpring(),
-                    label = "bottom_bar_pill_${tab.name}"
-                )
-                val iconScale by animateFloatAsState(
-                    targetValue = if (selected) 1.05f else 1.0f,
-                    animationSpec = LedgerMotion.quickSpring(),
-                    label = "bottom_bar_scale_${tab.name}"
-                )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(64.dp)
+                    .padding(horizontal = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val haptics = LocalHapticFeedback.current
+                MainTab.entries.forEach { tab ->
+                    val selected = activeTab == tab
+                    val tint by animateColorAsState(
+                        targetValue = if (selected) LedgerAccent else LedgerTextMuted,
+                        animationSpec = LedgerMotion.microTween(140),
+                        label = "bottom_bar_tint_${tab.name}"
+                    )
+                    val pillAlpha by animateFloatAsState(
+                        targetValue = if (selected) 1f else 0f,
+                        animationSpec = LedgerMotion.microTween(160),
+                        label = "bottom_bar_pill_${tab.name}"
+                    )
+                    val iconScale by animateFloatAsState(
+                        targetValue = if (selected) 1.08f else 1.0f,
+                        animationSpec = LedgerMotion.quickSpring(),
+                        label = "bottom_bar_scale_${tab.name}"
+                    )
 
-                val interactionSource = remember { MutableInteractionSource() }
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .pressScale(interactionSource, pressedScale = 0.94f)
-                        .clickable(
-                            interactionSource = interactionSource,
-                            indication = LocalIndication.current
-                        ) {
-                            if (!selected) LedgerHaptics.tick(haptics)
-                            onSelectTab(tab)
-                        }
-                        .testTag("bottom_tab_${tab.name.lowercase()}"),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Box(
-                        modifier = Modifier.height(28.dp),
-                        contentAlignment = Alignment.Center
+                    val interactionSource = remember { MutableInteractionSource() }
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .padding(vertical = 6.dp, horizontal = 2.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .pressScale(interactionSource, pressedScale = 0.94f)
+                            .clickable(
+                                interactionSource = interactionSource,
+                                indication = LocalIndication.current
+                            ) {
+                                if (!selected) LedgerHaptics.tick(haptics)
+                                onSelectTab(tab)
+                            }
+                            .testTag("bottom_tab_${tab.name.lowercase()}"),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
                     ) {
-                        if (pillWidth > 1.dp) {
+                        Box(
+                            modifier = Modifier
+                                .width(54.dp)
+                                .height(28.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
                             Box(
                                 modifier = Modifier
-                                    .width(pillWidth)
-                                    .height(28.dp)
+                                    .matchParentSize()
+                                    .graphicsLayer { alpha = pillAlpha }
                                     .clip(RoundedCornerShape(14.dp))
-                                    .background(LedgerCoral.copy(alpha = 0.13f))
+                                    .background(LedgerAccent.copy(alpha = 0.16f))
+                            )
+                            Icon(
+                                imageVector = tabIcon(tab, selected),
+                                contentDescription = tab.label,
+                                tint = tint,
+                                modifier = Modifier
+                                    .size(21.dp)
+                                    .graphicsLayer {
+                                        scaleX = iconScale
+                                        scaleY = iconScale
+                                    }
                             )
                         }
-                        Icon(
-                            imageVector = tabIcon(tab, selected),
-                            contentDescription = tab.label,
-                            tint = tint,
-                            modifier = Modifier
-                                .size(21.dp)
-                                .graphicsLayer {
-                                    scaleX = iconScale
-                                    scaleY = iconScale
-                                }
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = tab.label,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                            color = tint,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = tab.label,
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
-                        color = tint,
-                        fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis
-                    )
                 }
             }
         }

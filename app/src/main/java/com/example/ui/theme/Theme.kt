@@ -20,9 +20,9 @@ import com.example.util.AppearancePreferences
 val LocalAppearancePreferences = staticCompositionLocalOf { AppearancePreferences() }
 
 private fun buildDarkScheme(p: LedgerColorPalette) = darkColorScheme(
-    primary = p.coral,
+    primary = p.accent,
     onPrimary = Color.White,
-    primaryContainer = p.coralDark,
+    primaryContainer = p.accentDeep,
     onPrimaryContainer = Color.White,
     secondary = p.blue,
     onSecondary = Color.White,
@@ -43,10 +43,10 @@ private fun buildDarkScheme(p: LedgerColorPalette) = darkColorScheme(
 )
 
 private fun buildLightScheme(p: LedgerColorPalette) = lightColorScheme(
-    primary = p.coral,
+    primary = p.accent,
     onPrimary = Color.White,
-    primaryContainer = p.coral.copy(alpha = 0.14f),
-    onPrimaryContainer = p.coralDark,
+    primaryContainer = p.accent.copy(alpha = 0.14f),
+    onPrimaryContainer = p.accentDeep,
     secondary = p.blue,
     onSecondary = Color.White,
     secondaryContainer = p.blue.copy(alpha = 0.14f),
@@ -70,10 +70,10 @@ private val LedgerLightColorScheme = buildLightScheme(LightLedgerPalette)
 
 val LedgerShapes = Shapes(
     extraSmall = RoundedCornerShape(10.dp),
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(22.dp),
-    extraLarge = RoundedCornerShape(28.dp)
+    small = RoundedCornerShape(14.dp),
+    medium = RoundedCornerShape(18.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(30.dp)
 )
 
 @Composable
@@ -98,10 +98,12 @@ fun MoneyLedgerTheme(
     }
 
     val baseDensity = LocalDensity.current
-    val scaledDensity = remember(baseDensity, appearance.textSize) {
+    // Display scale grows or shrinks the whole layout (like Android's "display size");
+    // text scale applies on top of it, only to text.
+    val scaledDensity = remember(baseDensity, appearance.textScale, appearance.displayScale) {
         Density(
-            density = baseDensity.density,
-            fontScale = (baseDensity.fontScale * appearance.textSize.scale).coerceIn(0.75f, 1.8f)
+            density = baseDensity.density * appearance.displayScale,
+            fontScale = (baseDensity.fontScale * appearance.textScale).coerceIn(0.7f, 2.0f)
         )
     }
 

@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.LedgerAccent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
@@ -337,7 +338,7 @@ fun ReportsScreen(
                                 text = {
                                     Text(
                                         text = mode.label,
-                                        color = if (active) LedgerCoral else LedgerTextPrimary,
+                                        color = if (active) LedgerAccent else LedgerTextPrimary,
                                         fontWeight = if (active) FontWeight.Medium else FontWeight.Normal
                                     )
                                 },
@@ -346,7 +347,7 @@ fun ReportsScreen(
                                         Icon(
                                             imageVector = Icons.Filled.Check,
                                             contentDescription = "Selected",
-                                            tint = LedgerCoral,
+                                            tint = LedgerAccent,
                                             modifier = Modifier.size(18.dp)
                                         )
                                     }
@@ -1036,7 +1037,7 @@ private fun NetWorthChartCard(
                     )
                     if (niceNeg > 0.0) {
                         Text(
-                            text = "${symbol}0",
+                            text = "0",
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                             color = LedgerTextSecondary,
                             maxLines = 1,
@@ -1060,7 +1061,7 @@ private fun NetWorthChartCard(
                             modifier = Modifier.align(Alignment.CenterEnd)
                         )
                         Text(
-                            text = "${symbol}0",
+                            text = "0",
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                             color = LedgerTextSecondary,
                             maxLines = 1,

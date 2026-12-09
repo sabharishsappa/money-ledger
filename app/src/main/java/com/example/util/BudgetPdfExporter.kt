@@ -255,7 +255,7 @@ object BudgetPdfExporter {
 
             c.drawText("Monthly Budget & Progress Report", MARGIN_X + 12f, y + 14f, titlePaint)
             c.drawText(
-                "Period: ${input.monthLabel}   •   Currency: ${input.currencyCode} ($sym)   •   Generated: $generatedAt",
+                "Period: ${input.monthLabel}   •   Generated: $generatedAt",
                 MARGIN_X + 12f,
                 y + 30f,
                 subtitlePaint

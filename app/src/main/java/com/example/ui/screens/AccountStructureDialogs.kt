@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.LedgerAccent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -166,7 +167,7 @@ fun MainGroupEditorDialog(
                     }
                 },
                 enabled = groupName.isNotBlank(),
-                colors = ButtonDefaults.buttonColors(containerColor = LedgerCoral),
+                colors = ButtonDefaults.buttonColors(containerColor = LedgerAccent),
                 modifier = Modifier.testTag("main_group_save_button")
             ) {
                 Text("Save", fontWeight = FontWeight.Medium)
@@ -297,7 +298,7 @@ fun SubGroupEditorDialog(
                     }
                 },
                 enabled = subGroupName.isNotBlank() && selectedMainGroup != null,
-                colors = ButtonDefaults.buttonColors(containerColor = LedgerCoral),
+                colors = ButtonDefaults.buttonColors(containerColor = LedgerAccent),
                 modifier = Modifier.testTag("sub_group_save_button")
             ) {
                 Text("Save", fontWeight = FontWeight.Medium)

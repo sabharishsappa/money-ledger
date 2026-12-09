@@ -22,53 +22,63 @@ data class LedgerColorPalette(
     val blueDark: Color,
     val green: Color,
     val amber: Color,
+    /** Brand accent: navigation, primary buttons, selection and focus. Never used for money direction. */
+    val accent: Color,
+    /** Second stop of the brand gradient used on hero cards. */
+    val accentDeep: Color,
     val textPrimary: Color,
     val textSecondary: Color,
     val textMuted: Color
 )
 
+// "Aurum" identity: deep ink surfaces, an indigo brand accent and soft jewel tones for money.
+// Income = teal, expense = rose, positive = mint, tags = gold.
 val DarkLedgerPalette = LedgerColorPalette(
     isDark = true,
-    background = Color(0xFF191B20),
-    surface = Color(0xFF202229),
-    surfaceElevated = Color(0xFF272A32),
-    surfaceHighlight = Color(0xFF30343E),
-    navBar = Color(0xFF16181D),
-    divider = Color(0xFF2A2E38),
-    border = Color(0xFF363B47),
-    coral = Color(0xFFF06C62),
-    coralDark = Color(0xFFD6544A),
-    blue = Color(0xFF639FF2),
-    blueDark = Color(0xFF457FD8),
-    green = Color(0xFF52C89D),
-    amber = Color(0xFFF0CB58),
-    textPrimary = Color(0xFFF2F4F8),
-    textSecondary = Color(0xFF9AA1AE),
-    textMuted = Color(0xFF707683)
+    background = Color(0xFF0D1015),
+    surface = Color(0xFF14181F),
+    surfaceElevated = Color(0xFF1A1F28),
+    surfaceHighlight = Color(0xFF232A35),
+    navBar = Color(0xFF161B23),
+    divider = Color(0xFF222833),
+    border = Color(0xFF2E3644),
+    coral = Color(0xFFFF6B81),
+    coralDark = Color(0xFFE04E66),
+    blue = Color(0xFF2FC7B2),
+    blueDark = Color(0xFF1FA593),
+    green = Color(0xFF6BDB97),
+    amber = Color(0xFFE9BE5C),
+    accent = Color(0xFF8C7BFF),
+    accentDeep = Color(0xFF5B45E0),
+    textPrimary = Color(0xFFF1F3F8),
+    textSecondary = Color(0xFFA0A8B8),
+    textMuted = Color(0xFF6E7687)
 )
 
 val LightLedgerPalette = LedgerColorPalette(
     isDark = false,
-    background = Color(0xFFF5F6FA),
-    surface = Color(0xFFFCFDFE),
-    surfaceElevated = Color(0xFFF1F4F9),
-    surfaceHighlight = Color(0xFFE7ECF5),
-    navBar = Color(0xFFFCFDFE),
-    divider = Color(0xFFE6EAF2),
-    border = Color(0xFFD5DCE8),
-    coral = Color(0xFFE05246),
-    coralDark = Color(0xFFC53E33),
-    blue = Color(0xFF2F6EEB),
-    blueDark = Color(0xFF2258CC),
-    green = Color(0xFF199B6F),
-    amber = Color(0xFFC2820A),
-    textPrimary = Color(0xFF181D27),
-    textSecondary = Color(0xFF576072),
-    textMuted = Color(0xFF7D8699)
+    background = Color(0xFFF4F5F9),
+    surface = Color(0xFFFFFFFF),
+    surfaceElevated = Color(0xFFF2F3F8),
+    surfaceHighlight = Color(0xFFE8EAF3),
+    navBar = Color(0xFFFFFFFF),
+    divider = Color(0xFFE7E9F1),
+    border = Color(0xFFD7DBE7),
+    coral = Color(0xFFE1405E),
+    coralDark = Color(0xFFC22F4B),
+    blue = Color(0xFF0E9A88),
+    blueDark = Color(0xFF0A7E6F),
+    green = Color(0xFF168A4E),
+    amber = Color(0xFFB27A12),
+    accent = Color(0xFF5B45E0),
+    accentDeep = Color(0xFF3A27B8),
+    textPrimary = Color(0xFF151923),
+    textSecondary = Color(0xFF555E70),
+    textMuted = Color(0xFF7E8698)
 )
 
 // Static fallback color for non-Composable utility defaults
-val DefaultLedgerCoral = Color(0xFFF06C62)
+val DefaultLedgerCoral = Color(0xFFFF6B81)
 
 val LocalLedgerColors = staticCompositionLocalOf { DarkLedgerPalette }
 
@@ -111,6 +121,12 @@ val LedgerGreen: Color
 
 val LedgerAmber: Color
     @Composable @ReadOnlyComposable get() = LocalLedgerColors.current.amber
+
+val LedgerAccent: Color
+    @Composable @ReadOnlyComposable get() = LocalLedgerColors.current.accent
+
+val LedgerAccentDeep: Color
+    @Composable @ReadOnlyComposable get() = LocalLedgerColors.current.accentDeep
 
 val LedgerTextPrimary: Color
     @Composable @ReadOnlyComposable get() = LocalLedgerColors.current.textPrimary

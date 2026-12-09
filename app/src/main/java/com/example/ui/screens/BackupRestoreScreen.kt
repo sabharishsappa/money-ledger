@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.LedgerAccent
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -698,7 +699,7 @@ fun BackupRestoreScreen(
                     },
                     enabled = !isWorking,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = LedgerCoral,
+                        containerColor = LedgerAccent,
                         contentColor = Color.White
                     ),
                     modifier = Modifier.testTag("confirm_restore_backup_button")
