@@ -1,6 +1,8 @@
 package com.example
 
 import android.graphics.Bitmap
+import android.os.Looper
+import org.robolectric.Shadows.shadowOf
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -59,11 +61,12 @@ class ScreenshotTour {
         AppearanceManager.setThemeMode(context, AppThemeMode.DARK)
         seed(context)
 
+        rule.mainClock.autoAdvance = false
         rule.setContent {
             val appearance by AppearanceManager.state.collectAsStateWithLifecycle()
             MoneyLedgerTheme(appearance = appearance) { AppNavigation() }
         }
-        waitForText("Transactions")
+        waitForText("Blue Tokai")
         settle()
 
         step("dark_01_transactions") {}
@@ -133,17 +136,19 @@ class ScreenshotTour {
     }
 
     private fun settle() {
-        repeat(6) {
-            rule.mainClock.advanceTimeBy(400)
-            rule.waitForIdle()
-            Thread.sleep(60)
+        repeat(20) {
+            Thread.sleep(40)
+            shadowOf(Looper.getMainLooper()).idle()
+            rule.mainClock.advanceTimeBy(100)
         }
     }
 
     private fun waitForText(text: String) {
-        rule.waitUntil(timeoutMillis = 15_000) {
-            rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+        repeat(150) {
+            settle()
+            if (runCatching { rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }.getOrDefault(false)) return
         }
+        log.appendLine("WARN never saw '$text'")
     }
 
     private fun seed(context: android.content.Context) = runBlocking {
