@@ -28,6 +28,14 @@ jobs:
       - name: Run unit tests
         run: ./gradlew --no-configuration-cache -Pmoneyledger.fastApk=true testDebugUnitTest
 
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: app/build/screenshots/
+          if-no-files-found: ignore
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
