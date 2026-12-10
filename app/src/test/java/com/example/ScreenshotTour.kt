@@ -1,5 +1,6 @@
 package com.example
 
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.hasScrollAction
 import com.example.data.CategoryType
@@ -173,7 +174,7 @@ class ScreenshotTour {
 
     private fun clickDesc(desc: String) {
         runCatching {
-            rule.onAllNodes(hasScrollAction())[0].performScrollToNode(hasContentDescription(desc))
+            rule.onNodeWithTag("classification_list").performScrollToNode(hasContentDescription(desc))
             settle()
         }
         val node = rule.onAllNodes(hasContentDescription(desc) and hasClickAction())[0]

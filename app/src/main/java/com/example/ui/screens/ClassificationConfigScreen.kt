@@ -170,7 +170,7 @@ fun ClassificationConfigScreen(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
         )
 
-        LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
+        LazyColumn(modifier = Modifier.fillMaxSize().testTag("classification_list"), contentPadding = PaddingValues(bottom = 32.dp)) {
             if (tab == 0) {
                 item(key = "add_main_group") {
                     AddRow("Add Main Group", LedgerBlue, Modifier.testTag("add_main_group_row")) {
