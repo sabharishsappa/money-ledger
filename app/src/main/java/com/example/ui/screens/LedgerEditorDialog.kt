@@ -180,7 +180,7 @@ fun LedgerEditorDialog(
     }
     val movesMaster = source != null && initial.master != master
     val mainValid = !isIncomeExpense || INCOME_EXPENSE_MAIN_GROUPS.any { it.equals(mainGroup.trim(), ignoreCase = true) }
-    val canSave = name.isNotBlank() && subGroup.isNotBlank() && mainGroup.isNotBlank() && mainValid
+    val canSave = name.isNotBlank() && mainGroup.isNotBlank() && mainValid
     val classificationChanged = source != null && (
         master != initial.master ||
             !mainGroup.trim().equals(initial.main, ignoreCase = true) ||
@@ -248,7 +248,7 @@ fun LedgerEditorDialog(
                 OutlinedTextField(
                     value = subGroup,
                     onValueChange = { subGroup = it.take(60) },
-                    label = { Text("Sub-Group") },
+                    label = { Text("Sub-Group (optional)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("ledger_sub_group_input")
                 )
@@ -263,7 +263,7 @@ fun LedgerEditorDialog(
                     }
                 }
                 Text(
-                    text = if (isIncomeExpense) "Type a new name to create a Sub-Group." else "Type a new name to create a Main Group or Sub-Group.",
+                    text = "Type a new name to create one. Leave Sub-Group blank to use the ledger itself as its Sub-Group.",
                     style = MaterialTheme.typography.labelSmall,
                     color = LedgerTextMuted
                 )

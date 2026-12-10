@@ -71,6 +71,7 @@ import com.example.viewmodel.LedgerDataBundle
 import com.example.viewmodel.LedgerEditSource
 import com.example.viewmodel.LedgerMaster
 import com.example.viewmodel.LedgerViewModel
+import com.example.viewmodel.ReclassSource
 import java.util.Locale
 
 private sealed interface ClassDialog {
@@ -85,6 +86,7 @@ private sealed interface ClassDialog {
         val subGroup: String?
     ) : ClassDialog
     data class Delete(val title: String, val message: String, val onConfirm: () -> Unit) : ClassDialog
+    data class Reclass(val source: ReclassSource) : ClassDialog
 }
 
 /**
@@ -161,6 +163,12 @@ fun ClassificationConfigScreen(
             }
         }
         HorizontalDivider(color = LedgerDivider)
+        Text(
+            text = "Tap ✎ on any group, sub-group or ledger to change its level or Main Group. It moves to the right tab and its entries follow.",
+            style = MaterialTheme.typography.labelSmall,
+            color = LedgerTextMuted,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+        )
 
         LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
             if (tab == 0) {
@@ -181,7 +189,7 @@ fun ClassificationConfigScreen(
                             accent = if (mg.accountNature() == AccountNature.LIABILITY) LedgerCoral else LedgerBlue,
                             expanded = mgKey !in collapsed,
                             onToggle = { toggle(mgKey) },
-                            onEdit = { dialog = ClassDialog.MainGroupEdit(mg) },
+                            onEdit = { dialog = ClassDialog.Reclass(ReclassSource.AccountMainGroup(mg)) },
                             onDelete = if (groups.isEmpty()) {
                                 {
                                     dialog = ClassDialog.Delete("Delete main group?", "Delete \"${mg.name}\"?") {
@@ -201,11 +209,11 @@ fun ClassificationConfigScreen(
                             ClassRow(
                                 level = 1,
                                 title = grp.name,
-                                subtitle = "${ledgers.size} ledgers",
+                                subtitle = if (ledgers.isEmpty()) "No ledgers" else "${ledgers.size} ledgers",
                                 accent = LedgerTextSecondary,
                                 expanded = grpKey !in collapsed,
                                 onToggle = { toggle(grpKey) },
-                                onEdit = { dialog = ClassDialog.AccountSubGroupEdit(grp, mg.id) },
+                                onEdit = { dialog = ClassDialog.Reclass(ReclassSource.AccountSubGroup(grp)) },
                                 onDelete = if (!hasAnyLedger) {
                                     {
                                         dialog = ClassDialog.Delete("Delete sub-group?", "Delete \"${grp.name}\"?") {
@@ -225,7 +233,7 @@ fun ClassificationConfigScreen(
                                     title = acc.name,
                                     subtitle = entriesLabel(n),
                                     accent = LedgerTextMuted,
-                                    onEdit = { dialog = ClassDialog.LedgerEdit(LedgerEditSource.AccountLedger(acc), LedgerMaster.ACCOUNTS, null, null) },
+                                    onEdit = { dialog = ClassDialog.Reclass(ReclassSource.AccountLedger(acc)) },
                                     onDelete = if (n == 0) {
                                         {
                                             dialog = ClassDialog.Delete("Delete ledger?", "Delete \"${acc.name}\"? It has no entries.") {
@@ -261,11 +269,13 @@ fun ClassificationConfigScreen(
                             ClassRow(
                                 level = 1,
                                 title = cat.name,
-                                subtitle = "${cat.subcategories.size} ledgers",
+                                subtitle = if (cat.subcategories.isEmpty()) {
+                                    "Used as its own ledger • ${entriesLabel(categoryEntries[cat.id] ?: 0)}"
+                                } else "${cat.subcategories.size} ledgers",
                                 accent = LedgerTextSecondary,
                                 expanded = catKey !in collapsed,
                                 onToggle = { toggle(catKey) },
-                                onEdit = { dialog = ClassDialog.IncomeExpenseSubGroupEdit(cat, type) },
+                                onEdit = { dialog = ClassDialog.Reclass(ReclassSource.IncomeExpenseSubGroup(cat)) },
                                 onDelete = if (cat.subcategories.isEmpty() && !catUsed) {
                                     {
                                         dialog = ClassDialog.Delete("Delete sub-group?", "Delete \"${cat.name}\"?") {
@@ -285,11 +295,7 @@ fun ClassificationConfigScreen(
                                     title = ledger,
                                     subtitle = entriesLabel(n),
                                     accent = LedgerTextMuted,
-                                    onEdit = {
-                                        dialog = ClassDialog.LedgerEdit(
-                                            LedgerEditSource.CategoryLedger(cat.id, ledger), LedgerMaster.INCOME_EXPENSE, null, null
-                                        )
-                                    },
+                                    onEdit = { dialog = ClassDialog.Reclass(ReclassSource.IncomeExpenseLedger(cat.id, ledger)) },
                                     onDelete = if (n == 0) {
                                         {
                                             dialog = ClassDialog.Delete("Delete ledger?", "Delete \"$ledger\"? It has no entries.") {
@@ -411,6 +417,15 @@ fun ClassificationConfigScreen(
             onSave = { request ->
                 dialog = null
                 viewModel.saveLedgerEdit(bundle, d.source, request)
+            }
+        )
+        is ClassDialog.Reclass -> ReclassifyDialog(
+            bundle = bundle,
+            source = d.source,
+            onDismiss = { dialog = null },
+            onSave = { target ->
+                dialog = null
+                viewModel.reclassify(bundle, d.source, target)
             }
         )
         is ClassDialog.Delete -> ConfirmDestructiveDialog(

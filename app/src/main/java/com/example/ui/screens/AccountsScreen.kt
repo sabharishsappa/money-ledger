@@ -2055,15 +2055,17 @@ fun AccountDetailScreen(
     }
 
     if (showEditDialog) {
-        LedgerEditorDialog(
+        ReclassifyDialog(
             bundle = bundle,
-            source = LedgerEditSource.AccountLedger(account),
+            source = com.example.viewmodel.ReclassSource.AccountLedger(account),
             onDismiss = { showEditDialog = false },
-            onSave = { request ->
+            onSave = { target ->
                 showEditDialog = false
-                viewModel.saveLedgerEdit(bundle, LedgerEditSource.AccountLedger(account), request) { ok ->
-                    // A ledger moved to Expenses / Income is no longer an account: leave its statement.
-                    if (ok && request.master != com.example.viewmodel.LedgerMaster.ACCOUNTS && request.applyToExisting) onBack()
+                val leavesAccounts = target.level != com.example.viewmodel.ClassLevel.LEDGER ||
+                    target.mainGroup.trim().lowercase() in setOf("income", "expenses")
+                viewModel.reclassify(bundle, com.example.viewmodel.ReclassSource.AccountLedger(account), target) { ok ->
+                    // A ledger moved to Expenses / Income (or merged elsewhere) leaves this statement.
+                    if (ok && leavesAccounts) onBack()
                 }
             },
             onDelete = {

@@ -1942,8 +1942,29 @@ class LedgerViewModel(
         request: LedgerEditRequest,
         onComplete: (Boolean) -> Unit = {}
     ) {
+        if (source != null && request.applyToExisting) {
+            val reSource = when (source) {
+                is LedgerEditSource.AccountLedger -> ReclassSource.AccountLedger(source.account)
+                is LedgerEditSource.CategoryLedger -> ReclassSource.IncomeExpenseLedger(source.categoryId, source.ledgerName)
+            }
+            reclassify(
+                bundle,
+                reSource,
+                ReclassTarget(
+                    level = ClassLevel.LEDGER,
+                    mainGroup = request.mainGroup,
+                    name = request.name,
+                    subGroup = request.subGroup,
+                    openingBalance = if (request.master == LedgerMaster.ACCOUNTS) request.openingBalance else null,
+                    includeInNetWorth = if (request.master == LedgerMaster.ACCOUNTS) request.includeInNetWorth else null
+                ),
+                onComplete
+            )
+            return
+        }
         val cleanName = request.name.trim().take(60)
-        val cleanSub = request.subGroup.trim().take(60)
+        // No sub-group given: the ledger stands in as its own sub-group.
+        val cleanSub = request.subGroup.trim().take(60).ifEmpty { cleanName }
         if (cleanName.isEmpty() || cleanSub.isEmpty()) {
             _toastMessage.tryEmit("Ledger name and Sub Group are required")
             onComplete(false)
@@ -2210,6 +2231,80 @@ class LedgerViewModel(
                 _toastMessage.tryEmit(e.localizedMessage ?: "Failed to save ledger")
                 onComplete(false)
             }
+        }
+    }
+
+    /**
+     * Moves any main group, sub-group or ledger to any level and main group, across Accounts and
+     * Income & Expenses, converting its entries. Works out every change first, so a move that is
+     * blocked changes nothing.
+     */
+    fun reclassify(
+        bundle: LedgerDataBundle,
+        source: ReclassSource,
+        target: ReclassTarget,
+        onComplete: (Boolean) -> Unit = {}
+    ) {
+        val plan = try {
+            ReclassPlanner(bundle).plan(source, target)
+        } catch (e: Exception) {
+            Log.w(TAG, "Reclassify plan failed", e)
+            ReclassPlan(error = e.localizedMessage ?: "Couldn't work out the move")
+        }
+        plan.error?.let {
+            _toastMessage.tryEmit(it)
+            onComplete(false)
+            return
+        }
+        viewModelScope.launch {
+            try {
+                applyReclassPlan(bundle, plan)
+                _toastMessage.tryEmit(plan.summary)
+                onComplete(true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Reclassify failed", e)
+                _toastMessage.tryEmit(e.localizedMessage ?: "Failed to move")
+                onComplete(false)
+            }
+        }
+    }
+
+    private suspend fun applyReclassPlan(bundle: LedgerDataBundle, plan: ReclassPlan) {
+        val uid = currentUserId
+        plan.mainGroups.forEach { repository.saveMainGroup(uid, it.id, it.name, it.accountNature(), it.sortOrder).getOrThrow() }
+        plan.groups.forEach {
+            repository.saveAccountGroup(uid, it.id, it.name, it.nature(), it.sortOrder, it.mainGroupId).getOrThrow()
+        }
+        plan.accounts.forEach {
+            repository.saveAccount(
+                uid, it.id, it.groupId, it.name, it.initialBalance, it.nature(), it.note, it.sortOrder, it.includeInNetWorth
+            ).getOrThrow()
+            if (it.archived.not() && bundle.accounts.firstOrNull { a -> a.id == it.id }?.archived == true) {
+                repository.setAccountArchived(uid, it.id, false).getOrThrow()
+            }
+        }
+        plan.categories.forEach {
+            repository.saveCategory(uid, it.id, it.name, it.categoryType(), it.colorHex, it.subcategories, it.sortOrder, it.mainGroup)
+                .getOrThrow()
+        }
+        plan.transactions.forEach { repository.saveTransaction(uid, it.id, it).getOrThrow() }
+        plan.deleteAccounts.forEach { repository.deleteAccount(uid, it).getOrThrow() }
+        plan.deleteGroups.forEach { repository.deleteAccountGroup(uid, it).getOrThrow() }
+        plan.deleteMainGroups.forEach { repository.deleteMainGroup(uid, it).getOrThrow() }
+        plan.deleteCategories.forEach { repository.deleteCategory(uid, it).getOrThrow() }
+        if (plan.needsSubcategories && !bundle.settings.subcategoryEnabled) {
+            val st = bundle.settings
+            repository.updateSettings(
+                userId = uid,
+                mainCurrencyCode = st.mainCurrencyCode,
+                mainCurrencySymbol = st.mainCurrencySymbol,
+                subcategoryEnabled = true,
+                startScreen = st.startScreen,
+                monthlyStartDate = st.monthlyStartDate,
+                weeklyStartDay = st.weeklyStartDay
+            )
         }
     }
 
