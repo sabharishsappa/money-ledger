@@ -594,7 +594,7 @@ fun AccountsScreen(
                                             symbol = symbol,
                                             scrollState = sharedHScroll,
                                             widths = widths,
-                                            rowBackground = accentColor.copy(alpha = 0.11f),
+                                            rowBackground = Color.Transparent,
                                             rowTier = AccountRowTier.NATURE_HEADER,
                                             isExpanded = isNatureExpanded,
                                             accentColor = accentColor,
@@ -611,7 +611,7 @@ fun AccountsScreen(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .heightIn(min = 52.dp)
-                                                .background(accentColor.copy(alpha = 0.10f))
+                                                .background(Color.Transparent)
                                                 .clickable(onClick = toggleNature)
                                                 .padding(start = 10.dp, end = 14.dp, top = 10.dp, bottom = 10.dp)
                                                 .testTag("account_nature_header_${natureSection.id}"),
@@ -818,12 +818,6 @@ fun AccountsScreen(
                                                             verticalAlignment = Alignment.CenterVertically,
                                                             modifier = Modifier.weight(1f).padding(end = 10.dp)
                                                         ) {
-                                                            LedgerAvatar(
-                                                                text = item.account.name,
-                                                                color = accentColor,
-                                                                size = 34.dp
-                                                            )
-                                                            Spacer(modifier = Modifier.width(12.dp))
                                                             Column {
                                                                 Text(
                                                                     text = item.account.name,

@@ -293,6 +293,7 @@ class ReclassPlanner(
         val ledger = cat.subcategories.firstOrNull { it.equals(ledgerName, ignoreCase = true) } ?: ledgerName.trim()
         val updates = mutableListOf<LedgerTransaction>()
         var bad = 0
+        var usedOpposite: String? = null
         txs.values.filter { it.accountId == acc.id || it.toAccountId == acc.id }.forEach { tx ->
             val isTransfer = tx.txType() == TransactionType.TRANSFER
             when {
@@ -312,17 +313,44 @@ class ReclassPlanner(
                     categoryId = cat.id,
                     subcategory = ledger.ifBlank { null }
                 )
+                // Money flowing the other way: a refund of an expense, or a reversal of income.
+                // It goes to the same-named sub-group and ledger on the opposite side.
+                isTransfer && tx.accountId == acc.id && !tx.toAccountId.isNullOrBlank() && tx.toAccountId != acc.id && !isIncome -> {
+                    val opp = categoryFor(CategoryType.INCOME, cat.name)
+                    usedOpposite = opp.id
+                    updates += tx.copy(
+                        type = TransactionType.INCOME.name,
+                        accountId = tx.toAccountId!!,
+                        tagging = tx.toTagging,
+                        toAccountId = null,
+                        toTagging = null,
+                        categoryId = opp.id,
+                        subcategory = ledger.ifBlank { null }
+                    )
+                }
+                isTransfer && tx.toAccountId == acc.id && tx.accountId != acc.id && isIncome -> {
+                    val opp = categoryFor(CategoryType.EXPENSE, cat.name)
+                    usedOpposite = opp.id
+                    updates += tx.copy(
+                        type = TransactionType.EXPENSE.name,
+                        toAccountId = null,
+                        toTagging = null,
+                        categoryId = opp.id,
+                        subcategory = ledger.ifBlank { null }
+                    )
+                }
                 else -> bad++
             }
         }
         if (bad > 0) {
             val kind = if (isIncome) "Income" else "Expenses"
-            blocked += "\"${acc.name}\" has $bad ${if (bad == 1) "entry" else "entries"} that can't become $kind " +
-                "(it pays for or receives other entries)"
+            blocked += "\"${acc.name}\" was used as the paying or receiving account on $bad ${if (bad == 1) "entry" else "entries"}, " +
+                "so it can't become $kind"
             return
         }
         updates.forEach { putTx(it, countAsConverted = true) }
         addSub(cat.id, ledger)
+        usedOpposite?.let { addSub(it, ledger) }
         deletedAccounts += acc.id
     }
 

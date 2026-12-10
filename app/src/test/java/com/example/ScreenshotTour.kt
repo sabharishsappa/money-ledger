@@ -115,6 +115,9 @@ class ScreenshotTour {
         step("dark_15_ie_master") { clickTag("classification_tab_1") }
         back()
         back()
+        step("dark_16_theme_colour") { clickText("Theme & Display") }
+        step("dark_17_theme_teal") { clickTag("theme_accent_teal") }
+        back()
 
         AppearanceManager.setThemeMode(context, AppThemeMode.LIGHT)
         settle()
@@ -199,6 +202,12 @@ class ScreenshotTour {
         val repo = LocalRoomLedgerRepository(LocalLedgerDatabase.getInstance(context).ledgerDao())
         val user = LOCAL_TESTING_USER_ID
         repo.ensureInitialized(user)
+        com.example.data.DefaultLedgerSeed.defaultGroups.forEach { g ->
+            repo.saveAccountGroup(user, g.id, g.name, g.nature, g.sortOrder, g.mainGroupId)
+        }
+        com.example.data.DefaultLedgerSeed.defaultCategories.forEach { c ->
+            repo.saveCategory(user, c.id, c.name, c.type, c.colorHex, c.subcategories, c.sortOrder)
+        }
         repo.saveAccount(user, "acc_cash", "grp_cash", "Cash Wallet", 4_500.0, AccountNature.ASSET, null, 0)
         repo.saveAccount(user, "acc_hdfc", "grp_bank", "HDFC Bank", 1_85_000.0, AccountNature.ASSET, null, 1)
         repo.saveAccount(user, "acc_sbi", "grp_bank", "SBI Savings", 62_340.5, AccountNature.ASSET, null, 2)

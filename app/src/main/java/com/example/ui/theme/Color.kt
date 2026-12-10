@@ -35,13 +35,14 @@ data class LedgerColorPalette(
 // Income = teal, expense = rose, positive = mint, tags = gold.
 val DarkLedgerPalette = LedgerColorPalette(
     isDark = true,
-    background = Color(0xFF0D1015),
-    surface = Color(0xFF14181F),
-    surfaceElevated = Color(0xFF1A1F28),
-    surfaceHighlight = Color(0xFF232A35),
-    navBar = Color(0xFF161B23),
-    divider = Color(0xFF222833),
-    border = Color(0xFF2E3644),
+    // Pure black base with neutral (untinted) greys for cards and lines.
+    background = Color(0xFF000000),
+    surface = Color(0xFF0C0C0C),
+    surfaceElevated = Color(0xFF141414),
+    surfaceHighlight = Color(0xFF1C1C1C),
+    navBar = Color(0xFF0A0A0A),
+    divider = Color(0xFF1E1E1E),
+    border = Color(0xFF2A2A2A),
     coral = Color(0xFFFF6B81),
     coralDark = Color(0xFFE04E66),
     blue = Color(0xFF2FC7B2),

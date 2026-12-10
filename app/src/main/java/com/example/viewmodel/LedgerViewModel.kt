@@ -2715,6 +2715,27 @@ class LedgerViewModel(
             _toastMessage.tryEmit("Ledger name cannot be empty")
             return
         }
+        if (categoryId.startsWith(com.example.ui.screens.NEW_SUBGROUP_PREFIX)) {
+            // No sub-group yet: the ledger is its own sub-group (same name).
+            val type = CategoryType.safeValueOf(categoryId.removePrefix(com.example.ui.screens.NEW_SUBGROUP_PREFIX))
+            val existing = bundle.categories.firstOrNull { it.categoryType() == type && it.name.trim().equals(cleanName, ignoreCase = true) }
+            if (existing != null) {
+                addCategoryLedger(bundle, existing.id, cleanName, onComplete)
+                return
+            }
+            val newId = "cat_${UUID.randomUUID().toString().replace("-", "").take(12)}"
+            viewModelScope.launch {
+                repository.saveCategory(
+                    currentUserId, newId, cleanName, type,
+                    com.example.ui.theme.ChartColorHexes[bundle.categories.size % com.example.ui.theme.ChartColorHexes.size],
+                    listOf(cleanName), (bundle.categories.maxOfOrNull { it.sortOrder } ?: 0L) + 1L
+                ).onSuccess {
+                    _toastMessage.tryEmit("Ledger \"$cleanName\" created")
+                    onComplete(newId, cleanName)
+                }.onFailure { _toastMessage.tryEmit(it.localizedMessage ?: "Failed to create ledger") }
+            }
+            return
+        }
         val category = bundle.categories.firstOrNull { it.id == categoryId }
         if (category == null) {
             _toastMessage.tryEmit("Please select a category")

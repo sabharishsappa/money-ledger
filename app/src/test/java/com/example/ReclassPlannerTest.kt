@@ -147,4 +147,31 @@ class ReclassPlannerTest {
         assertEquals(TransactionType.EXPENSE, plan.transactions.single().txType())
         assertEquals(1, plan.convertedEntries)
     }
+
+    @Test
+    fun `income account with a reversal moves to income and the reversal becomes an expense`() {
+        val salaryAcc = Account(id = "acc_sal", groupId = "grp_bank", name = "Salary", accountType = AccountNature.ASSET.name)
+        val bundle = LedgerDataBundle(
+            mainGroups = listOf(assets, liabilities),
+            accountGroups = listOf(bankGroup),
+            accounts = listOf(hdfc, salaryAcc),
+            transactions = listOf(
+                tx("t1", TransactionType.TRANSFER, "acc_sal", to = "acc_hdfc"),
+                tx("t2", TransactionType.TRANSFER, "acc_hdfc", to = "acc_sal")
+            )
+        )
+        val plan = planner(bundle).plan(
+            ReclassSource.AccountLedger(salaryAcc),
+            ReclassTarget(level = ClassLevel.LEDGER, mainGroup = "Income", name = "Salary", subGroup = "")
+        )
+        assertNull(plan.error)
+        val t1 = plan.transactions.single { it.id == "t1" }
+        val t2 = plan.transactions.single { it.id == "t2" }
+        assertEquals(TransactionType.INCOME, t1.txType())
+        assertEquals("acc_hdfc", t1.accountId)
+        assertEquals(TransactionType.EXPENSE, t2.txType())
+        assertEquals("acc_hdfc", t2.accountId)
+        assertEquals(2, plan.categories.size)
+        assertEquals(listOf("acc_sal"), plan.deleteAccounts)
+    }
 }

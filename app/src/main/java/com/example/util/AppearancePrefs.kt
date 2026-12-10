@@ -26,6 +26,19 @@ enum class AppTextFormat(val label: String, val subtitle: String) {
     MONO("Ledger Mono", "Roboto Mono accounting")
 }
 
+/** Brand colour used for buttons, selection, tabs and hero cards. */
+enum class AppAccent(val label: String, val dark: Long, val deep: Long, val light: Long) {
+    VIOLET("Violet", 0xFF8C7BFF, 0xFF5B45E0, 0xFF5B45E0),
+    BLUE("Blue", 0xFF4F9DFF, 0xFF2563EB, 0xFF2563EB),
+    TEAL("Teal", 0xFF2DD4BF, 0xFF0F9488, 0xFF0F8A7E),
+    GREEN("Green", 0xFF4ADE80, 0xFF16A34A, 0xFF15803D),
+    AMBER("Amber", 0xFFFBBF24, 0xFFD97706, 0xFFB45309),
+    ORANGE("Orange", 0xFFFB923C, 0xFFEA580C, 0xFFC2410C),
+    ROSE("Rose", 0xFFFB7185, 0xFFE11D48, 0xFFBE123C),
+    PINK("Pink", 0xFFF472B6, 0xFFDB2777, 0xFFBE185D),
+    GREY("Graphite", 0xFFB8BEC8, 0xFF6B7280, 0xFF4B5563)
+}
+
 @Immutable
 data class AppearancePreferences(
     val themeMode: AppThemeMode = AppThemeMode.DARK,
@@ -34,10 +47,11 @@ data class AppearancePreferences(
     /** Fine text scale chosen on the slider (1.0 = 100%). Presets above set it too. */
     val textScale: Float = 1.0f,
     /** Scales the whole layout (spacing, icons, cards and text) like Android's display size. */
-    val displayScale: Float = 1.0f
+    val displayScale: Float = 1.0f,
+    val accent: AppAccent = AppAccent.VIOLET
 ) {
     fun summaryLabel(): String =
-        "${themeMode.label} • Text ${percent(textScale)} • View ${percent(displayScale)} • ${textFormat.label}"
+        "${themeMode.label} • ${accent.label} • Text ${percent(textScale)} • View ${percent(displayScale)} • ${textFormat.label}"
 
     companion object {
         const val MIN_TEXT_SCALE = 0.80f
@@ -56,6 +70,7 @@ object AppearanceManager {
     private const val KEY_TEXT_FORMAT = "text_format"
     private const val KEY_TEXT_SCALE = "text_scale"
     private const val KEY_DISPLAY_SCALE = "display_scale"
+    private const val KEY_ACCENT = "accent"
 
     private val _state = MutableStateFlow(AppearancePreferences())
     val state: StateFlow<AppearancePreferences> = _state.asStateFlow()
@@ -86,7 +101,9 @@ object AppearanceManager {
                 textSize = size,
                 textFormat = format,
                 textScale = textScale,
-                displayScale = displayScale
+                displayScale = displayScale,
+                accent = runCatching { AppAccent.valueOf(prefs.getString(KEY_ACCENT, null) ?: AppAccent.VIOLET.name) }
+                    .getOrDefault(AppAccent.VIOLET)
             )
             initialized = true
         }
@@ -136,6 +153,16 @@ object AppearanceManager {
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putFloat(KEY_DISPLAY_SCALE, snapped)
+            .apply()
+    }
+
+    fun setAccent(context: Context, accent: AppAccent) {
+        init(context)
+        if (_state.value.accent == accent) return
+        _state.value = _state.value.copy(accent = accent)
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_ACCENT, accent.name)
             .apply()
     }
 

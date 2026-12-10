@@ -168,6 +168,10 @@ fun TransactionsScreen(
 
     var showSearchBar by remember { mutableStateOf(false) }
     var showTypeDropdown by remember { mutableStateOf(false) }
+    // The Type filter pill was removed; clear any type filter left over from older versions.
+    LaunchedEffect(Unit) {
+        if (filter.selectedTransactionTypes.isNotEmpty()) viewModel.clearTransactionTypeFilters()
+    }
     var showTagDropdown by remember { mutableStateOf(false) }
     var showDateRangeDialog by remember { mutableStateOf(false) }
     var showFieldsDialog by remember { mutableStateOf(false) }
@@ -249,7 +253,7 @@ fun TransactionsScreen(
                             filter.txDateRangeActive -> activeDateRangeLabel
                             else -> LedgerFormatters.formatMonthYear(filter.selectedYear, filter.selectedMonth) +
                                 if (monthTransactions.isNotEmpty()) " · ${monthTransactions.size} ${if (monthTransactions.size == 1) "entry" else "entries"}" else ""
-                        }
+                        } + (filter.selectedTagFilter?.let { " · $it" } ?: "")
                     ) {
                         HeaderActionButton(
                             icon = Icons.Filled.Search,
@@ -268,350 +272,14 @@ fun TransactionsScreen(
                             },
                             modifier = Modifier.testTag("tx_fields_button")
                         )
-                        HeaderActionButton(
-                            icon = Icons.Filled.DateRange,
-                            contentDescription = "Pick a date range",
-                            active = filter.txDateRangeActive,
-                            onClick = { showDateRangeDialog = true },
-                            modifier = Modifier.testTag("tx_header_calendar_button")
-                        )
-                    }
-                    MonthStrip(
-                        selectedYear = filter.selectedYear,
-                        selectedMonth = filter.selectedMonth,
-                        dimmed = filter.txDateRangeActive,
-                        onSelect = { y, m ->
-                            LedgerHaptics.tick(haptics)
-                            viewModel.selectMonth(y, m)
-                        },
-                        modifier = Modifier.padding(top = 4.dp, bottom = 6.dp)
-                    )
-                }
-                }
-                }
-            }
-
-            // Hero summary card: the month's net figure up front on the brand gradient, with
-            // income and expenses as two quiet stats below it. Amounts keep 2 decimals.
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(LedgerBackground),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                val rollingIncome by rememberRollingAmount(monthIncome)
-                val rollingExpense by rememberRollingAmount(monthExpense)
-                val rollingTotal by rememberRollingAmount(monthTotal)
-                TransactionsHeroCard(
-                    title = when {
-                        filter.searchQuery.isNotBlank() && !filter.txDateRangeActive -> "Search results · all months"
-                        filter.txDateRangeActive -> "Net for $activeDateRangeLabel"
-                        else -> "Net for " + LedgerFormatters.formatMonthYear(filter.selectedYear, filter.selectedMonth)
-                    },
-                    income = rollingIncome,
-                    expense = rollingExpense,
-                    total = rollingTotal,
-                    totalRounded = monthTotal.roundToLong(),
-                    modifier = Modifier
-                        .widthIn(max = 760.dp)
-                        .fillMaxWidth()
-                        .padding(start = 14.dp, end = 14.dp, top = 2.dp, bottom = 4.dp)
-                )
-            }
-
-            // Single-Line Filter Row: 1. Transaction Type (multi-select)  2. Date Range  3. Taggings
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(LedgerBackground),
-                contentAlignment = Alignment.Center
-            ) {
-            Row(
-                modifier = Modifier
-                    .widthIn(max = 760.dp)
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // 1. Transaction Type Filter Pill + Multi-Select Checkbox Menu
-                Box(modifier = Modifier.weight(1f)) {
-                    val selectedTypes = filter.selectedTransactionTypes
-                    val typeActive = selectedTypes.isNotEmpty()
-                    val typeLabel = when {
-                        selectedTypes.isEmpty() -> "Type"
-                        selectedTypes.size == 1 -> when (selectedTypes.first()) {
-                            TransactionType.INCOME -> "Income"
-                            TransactionType.EXPENSE -> "Expense"
-                            TransactionType.TRANSFER -> "Transfers"
-                        }
-                        selectedTypes.size == TransactionType.entries.size -> "All Types"
-                        else -> "${selectedTypes.size} Types"
-                    }
-                    val typeAccent = when {
-                        selectedTypes.size == 1 && TransactionType.INCOME in selectedTypes -> LedgerBlue
-                        selectedTypes.size == 1 && TransactionType.TRANSFER in selectedTypes -> LedgerGreen
-                        typeActive -> LedgerAccent
-                        else -> LedgerTextSecondary
-                    }
-                    Surface(
-                        onClick = { showTypeDropdown = true },
-                        shape = RoundedCornerShape(50),
-                        color = if (typeActive) typeAccent.copy(alpha = 0.13f) else LedgerSurfaceElevated,
-                        border = BorderStroke(
-                            1.dp,
-                            if (typeActive) typeAccent.copy(alpha = 0.48f) else LedgerBorder.copy(alpha = 0.72f)
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 38.dp)
-                            .testTag("tx_type_filter_button")
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 8.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.FilterList,
-                                contentDescription = "Filter by transaction type",
-                                tint = typeAccent,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Text(
-                                text = typeLabel,
-                                style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp),
-                                fontWeight = if (typeActive) FontWeight.Medium else FontWeight.Normal,
-                                color = if (typeActive) typeAccent else LedgerTextPrimary,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            if (typeActive) {
-                                Icon(
-                                    imageVector = Icons.Filled.Close,
-                                    contentDescription = "Clear type filter",
-                                    tint = typeAccent,
-                                    modifier = Modifier
-                                        .size(15.dp)
-                                        .clip(CircleShape)
-                                        .clickable { viewModel.clearTransactionTypeFilters() }
-                                        .testTag("tx_clear_type_filter_button")
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Filled.ArrowDropDown,
-                                    contentDescription = null,
-                                    tint = LedgerTextMuted,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                            }
-                        }
-                    }
-
-                    DropdownMenu(
-                        expanded = showTypeDropdown,
-                        onDismissRequest = { showTypeDropdown = false },
-                        containerColor = LedgerSurfaceElevated
-                    ) {
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = "All Types",
-                                    color = if (!typeActive) LedgerAccent else LedgerTextPrimary,
-                                    fontWeight = if (!typeActive) FontWeight.Medium else FontWeight.Normal
-                                )
-                            },
-                            trailingIcon = if (!typeActive) {
-                                {
-                                    Icon(
-                                        imageVector = Icons.Filled.Check,
-                                        contentDescription = null,
-                                        tint = LedgerAccent,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            } else null,
-                            onClick = {
-                                viewModel.clearTransactionTypeFilters()
-                                showTypeDropdown = false
-                            },
-                            modifier = Modifier.testTag("tx_type_filter_all")
-                        )
-                        HorizontalDivider(color = LedgerDivider, thickness = 0.5.dp)
-                        listOf(
-                            Triple(TransactionType.INCOME, "Income", LedgerBlue),
-                            Triple(TransactionType.EXPENSE, "Expense", LedgerCoral),
-                            Triple(TransactionType.TRANSFER, "Transfers", LedgerGreen)
-                        ).forEach { (txType, label, accent) ->
-                            val checked = txType in selectedTypes
-                            DropdownMenuItem(
-                                text = {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        Checkbox(
-                                            checked = checked,
-                                            onCheckedChange = null,
-                                            colors = CheckboxDefaults.colors(
-                                                checkedColor = accent,
-                                                checkmarkColor = Color.White,
-                                                uncheckedColor = LedgerTextSecondary
-                                            ),
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                        Text(
-                                            text = label,
-                                            color = if (checked) accent else LedgerTextPrimary,
-                                            fontWeight = if (checked) FontWeight.Medium else FontWeight.Normal
-                                        )
-                                    }
-                                },
-                                onClick = { viewModel.toggleTransactionTypeFilter(txType) },
-                                modifier = Modifier.testTag("tx_type_filter_${txType.name.lowercase()}")
-                            )
-                        }
-                        HorizontalDivider(color = LedgerDivider, thickness = 0.5.dp)
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = "Done",
-                                    color = LedgerAccent,
-                                    fontWeight = FontWeight.Medium,
-                                    textAlign = TextAlign.End,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            },
-                            onClick = { showTypeDropdown = false },
-                            modifier = Modifier.testTag("tx_type_filter_done")
-                        )
-                    }
-                }
-
-                // 2. Date Range Filter Pill
-                Surface(
-                    onClick = { showDateRangeDialog = true },
-                    shape = RoundedCornerShape(50),
-                    color = if (filter.txDateRangeActive) LedgerAccent.copy(alpha = 0.13f) else LedgerSurfaceElevated,
-                    border = BorderStroke(
-                        1.dp,
-                        if (filter.txDateRangeActive) LedgerAccent.copy(alpha = 0.48f) else LedgerBorder.copy(alpha = 0.72f)
-                    ),
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 38.dp)
-                        .testTag("tx_date_range_button")
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 8.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.DateRange,
-                            contentDescription = "Filter by date range",
-                            tint = if (filter.txDateRangeActive) LedgerAccent else LedgerTextSecondary,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Text(
-                            text = if (filter.txDateRangeActive) activeDateRangeLabel else "Date Range",
-                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp),
-                            fontWeight = if (filter.txDateRangeActive) FontWeight.Medium else FontWeight.Normal,
-                            color = if (filter.txDateRangeActive) LedgerAccent else LedgerTextPrimary,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        if (filter.txDateRangeActive) {
-                            Icon(
-                                imageVector = Icons.Filled.Close,
-                                contentDescription = "Clear date range",
-                                tint = LedgerAccent,
-                                modifier = Modifier
-                                    .size(15.dp)
-                                    .clip(CircleShape)
-                                    .clickable { viewModel.clearTransactionsDateRange() }
-                                    .testTag("tx_clear_date_range_button")
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Filled.ArrowDropDown,
-                                contentDescription = null,
-                                tint = LedgerTextMuted,
-                                modifier = Modifier.size(15.dp)
-                            )
-                        }
-                    }
-                }
-
-                // 3. Tagging Filter Pill + Dropdown Menu
-                Box(modifier = Modifier.weight(1f)) {
-                    val tagActive = filter.selectedTagFilter != null
-                    Surface(
-                        onClick = { showTagDropdown = true },
-                        shape = RoundedCornerShape(50),
-                        color = if (tagActive) LedgerAccent.copy(alpha = 0.13f) else LedgerSurfaceElevated,
-                        border = BorderStroke(
-                            1.dp,
-                            if (tagActive) LedgerAccent.copy(alpha = 0.48f) else LedgerBorder.copy(alpha = 0.72f)
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 38.dp)
-                            .testTag("tx_filter_button")
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 8.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.LocalOffer,
+                        Box {
+                            HeaderActionButton(
+                                icon = Icons.Filled.LocalOffer,
                                 contentDescription = "Filter by tagging",
-                                tint = if (tagActive) LedgerAccent else LedgerTextSecondary,
-                                modifier = Modifier.size(15.dp)
+                                active = filter.selectedTagFilter != null,
+                                onClick = { showTagDropdown = true },
+                                modifier = Modifier.testTag("tx_filter_button")
                             )
-                            Text(
-                                text = filter.selectedTagFilter ?: "Taggings",
-                                style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp),
-                                fontWeight = if (tagActive) FontWeight.Medium else FontWeight.Normal,
-                                color = if (tagActive) LedgerAccent else LedgerTextPrimary,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            if (tagActive) {
-                                Icon(
-                                    imageVector = Icons.Filled.Close,
-                                    contentDescription = "Clear tagging filter",
-                                    tint = LedgerAccent,
-                                    modifier = Modifier
-                                        .size(15.dp)
-                                        .clip(CircleShape)
-                                        .clickable { viewModel.setTagFilter(null) }
-                                        .testTag("tx_clear_tag_filter_button")
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Filled.ArrowDropDown,
-                                    contentDescription = null,
-                                    tint = LedgerTextMuted,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                            }
-                        }
-                    }
-
                     DropdownMenu(
                         expanded = showTagDropdown,
                         onDismissRequest = { showTagDropdown = false },
@@ -681,8 +349,56 @@ fun TransactionsScreen(
                             }
                         }
                     }
+                        }
+                        HeaderActionButton(
+                            icon = Icons.Filled.DateRange,
+                            contentDescription = "Pick a date range",
+                            active = filter.txDateRangeActive,
+                            onClick = { showDateRangeDialog = true },
+                            modifier = Modifier.testTag("tx_header_calendar_button")
+                        )
+                    }
+                    MonthStrip(
+                        selectedYear = filter.selectedYear,
+                        selectedMonth = filter.selectedMonth,
+                        dimmed = filter.txDateRangeActive,
+                        onSelect = { y, m ->
+                            LedgerHaptics.tick(haptics)
+                            viewModel.selectMonth(y, m)
+                        },
+                        modifier = Modifier.padding(top = 4.dp, bottom = 6.dp)
+                    )
+                }
+                }
                 }
             }
+
+            // Hero summary card: the month's net figure up front on the brand gradient, with
+            // income and expenses as two quiet stats below it. Amounts keep 2 decimals.
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(LedgerBackground),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                val rollingIncome by rememberRollingAmount(monthIncome)
+                val rollingExpense by rememberRollingAmount(monthExpense)
+                val rollingTotal by rememberRollingAmount(monthTotal)
+                TransactionsHeroCard(
+                    title = when {
+                        filter.searchQuery.isNotBlank() && !filter.txDateRangeActive -> "Search results · all months"
+                        filter.txDateRangeActive -> "Net for $activeDateRangeLabel"
+                        else -> "Net for " + LedgerFormatters.formatMonthYear(filter.selectedYear, filter.selectedMonth)
+                    },
+                    income = rollingIncome,
+                    expense = rollingExpense,
+                    total = rollingTotal,
+                    totalRounded = monthTotal.roundToLong(),
+                    modifier = Modifier
+                        .widthIn(max = 760.dp)
+                        .fillMaxWidth()
+                        .padding(start = 14.dp, end = 14.dp, top = 2.dp, bottom = 4.dp)
+                )
             }
 
             // Main Transactions List (as presented in the standard daily-grouped ledger view)
@@ -1118,19 +834,7 @@ fun TransactionRowItem(
             .testTag("tx_row_${tx.id}"),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Avatar: the category's colour and initial (a swap icon for transfers).
-        val avatarColor = when (txType) {
-            TransactionType.TRANSFER -> LedgerTextSecondary
-            else -> category?.colorHex?.let { LedgerFormatters.parseColorHex(it, typeAccent) } ?: typeAccent
-        }
-        LedgerAvatar(
-            text = category?.name ?: typeLabel,
-            color = avatarColor,
-            size = if (compact) 30.dp else 38.dp,
-            icon = if (txType == TransactionType.TRANSFER) Icons.Filled.SwapHoriz else null
-        )
-        Spacer(modifier = Modifier.width(12.dp))
-
+        // No avatar box: rows stay plain and light.
         // Main Details Column: aligned typography & pill hierarchy matching Reports
         if (showDetailsColumn) {
             Column(

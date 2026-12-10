@@ -1700,13 +1700,13 @@ fun AddEditTransactionScreen(
                         if (filtered.count { it == '.' } <= 1) amountText = filtered.take(14)
                     },
                     textStyle = MaterialTheme.typography.titleLarge.copy(
-                        color = accentColor,
+                        color = LedgerTextPrimary,
                         fontWeight = FontWeight.SemiBold
                     ),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     visualTransformation = IndianNumberVisualTransformation,
                     singleLine = true,
-                    cursorBrush = SolidColor(accentColor),
+                    cursorBrush = SolidColor(LedgerTextPrimary),
                     decorationBox = { inner ->
                         if (amountText.isEmpty()) {
                             Text(
@@ -1982,7 +1982,7 @@ fun AddEditTransactionScreen(
                     contentColor = saveButtonTextColor
                 ),
                 modifier = Modifier
-                    .weight(1.4f)
+                    .weight(1f)
                     .height(50.dp)
                     .clip(RoundedCornerShape(16.dp))
                     .background(
@@ -1993,12 +1993,12 @@ fun AddEditTransactionScreen(
                 Icon(
                     imageVector = Icons.Filled.Check,
                     contentDescription = null,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(15.dp)
                 )
-                Spacer(modifier = Modifier.width(6.dp))
+                Spacer(modifier = Modifier.width(4.dp))
                 Text(
                     text = "Save",
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     softWrap = false
