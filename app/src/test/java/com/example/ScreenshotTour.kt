@@ -1,5 +1,10 @@
 package com.example
 
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.hasScrollAction
+import com.example.data.CategoryType
+import androidx.compose.ui.test.hasContentDescription
 import android.graphics.Bitmap
 import android.os.Looper
 import android.graphics.Canvas
@@ -92,10 +97,27 @@ class ScreenshotTour {
             "insights", "stats", "net_worth", "income_analytics", "expense_analytics", "transactions_details"
         )
         reports.forEachIndexed { i, key ->
-            step("dark_${"%02d".format(7 + i)}_report_$key") { clickTag("reports_list_item_$key") }
+            step("dark_${"%02d".format(7 + i)}_report_$key") {
+                clickTag("reports_list_item_$key")
+                if (key == "transactions_details") {
+                    settle()
+                    runCatching { clickText("Dec ${java.time.LocalDate.now().year}") }
+                }
+            }
             back()
         }
         step("dark_13_settings") { clickTag("bottom_tab_more") }
+        step("dark_14_classification") {
+            clickText("Configuration")
+            settle()
+            clickText("Classification Configuration")
+        }
+        step("dark_15_ie_master") { clickTag("classification_tab_1") }
+        back()
+        back()
+        step("dark_16_theme_colour") { clickText("Theme & Display") }
+        step("dark_17_theme_teal") { clickTag("theme_accent_teal") }
+        back()
 
         AppearanceManager.setThemeMode(context, AppThemeMode.LIGHT)
         settle()
@@ -145,6 +167,16 @@ class ScreenshotTour {
         node.performSemanticsAction(SemanticsActions.OnClick)
     }
 
+    private fun clickDesc(desc: String) {
+        runCatching {
+            rule.onNodeWithTag("classification_list").performScrollToNode(hasContentDescription(desc))
+            settle()
+        }
+        val node = rule.onAllNodes(hasContentDescription(desc) and hasClickAction())[0]
+        runCatching { node.performScrollTo() }
+        node.performSemanticsAction(SemanticsActions.OnClick)
+    }
+
     private fun back() {
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
         settle()
@@ -170,11 +202,19 @@ class ScreenshotTour {
         val repo = LocalRoomLedgerRepository(LocalLedgerDatabase.getInstance(context).ledgerDao())
         val user = LOCAL_TESTING_USER_ID
         repo.ensureInitialized(user)
+        com.example.data.DefaultLedgerSeed.defaultGroups.forEach { g ->
+            repo.saveAccountGroup(user, g.id, g.name, g.nature, g.sortOrder, g.mainGroupId)
+        }
+        com.example.data.DefaultLedgerSeed.defaultCategories.forEach { c ->
+            repo.saveCategory(user, c.id, c.name, c.type, c.colorHex, c.subcategories, c.sortOrder)
+        }
         repo.saveAccount(user, "acc_cash", "grp_cash", "Cash Wallet", 4_500.0, AccountNature.ASSET, null, 0)
         repo.saveAccount(user, "acc_hdfc", "grp_bank", "HDFC Bank", 1_85_000.0, AccountNature.ASSET, null, 1)
         repo.saveAccount(user, "acc_sbi", "grp_bank", "SBI Savings", 62_340.5, AccountNature.ASSET, null, 2)
         repo.saveAccount(user, "acc_card", "grp_cards", "Amazon Pay Card", 0.0, AccountNature.LIABILITY, null, 3)
         repo.saveAccount(user, "acc_mf", "grp_investments", "Mutual Funds", 3_40_000.0, AccountNature.ASSET, null, 4)
+
+        repo.saveCategory(user, "cat_exp_deposits", "Security Deposits", CategoryType.EXPENSE, "#7E8CE0", emptyList(), 99)
 
         val today = LocalDate.now()
         val zone = ZoneId.systemDefault()
@@ -218,5 +258,6 @@ class ScreenshotTour {
         tx(63, TransactionType.INCOME, 1_20_000.0, "acc_hdfc", "cat_inc_salary", "Monthly Pay", "Salary credit")
         tx(64, TransactionType.EXPENSE, 18_000.0, "acc_hdfc", "cat_exp_home", "Rent", "Flat rent")
         tx(66, TransactionType.EXPENSE, 8_900.0, "acc_card", "cat_exp_shopping", "Household", "Mixer grinder")
+        tx(20, TransactionType.EXPENSE, 50_000.0, "acc_hdfc", "cat_exp_deposits", null, "Flat deposit")
     }
 }

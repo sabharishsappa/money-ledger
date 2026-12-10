@@ -197,7 +197,7 @@ fun CreateCategoryLedgerDialog(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                text = "No ${typeLabel.lowercase()} categories found. Please create a category first.",
+                                text = "No ${typeLabel.lowercase()} sub-groups yet. This ledger becomes its own sub-group; you can regroup it later in Classification Configuration.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = LedgerTextMuted,
                                 modifier = Modifier.padding(12.dp)
@@ -351,13 +351,14 @@ fun CreateCategoryLedgerDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    val catId = selectedCategory?.id ?: return@Button
+                    val catId = selectedCategory?.id
+                        ?: if (categoriesForType.isEmpty()) NEW_SUBGROUP_PREFIX + selectedType.name else return@Button
                     val clean = ledgerName.trim()
                     if (clean.isNotEmpty()) {
                         onConfirm(catId, clean)
                     }
                 },
-                enabled = selectedCategory != null && ledgerName.isNotBlank(),
+                enabled = (selectedCategory != null || categoriesForType.isEmpty()) && ledgerName.isNotBlank(),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = accentColor,
                     contentColor = Color.White
@@ -374,3 +375,6 @@ fun CreateCategoryLedgerDialog(
         }
     )
 }
+
+/** Category id passed when no sub-group exists yet: the ledger becomes its own sub-group. */
+const val NEW_SUBGROUP_PREFIX = "__new_subgroup__:"

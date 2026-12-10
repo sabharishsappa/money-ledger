@@ -181,7 +181,7 @@ class LocalRoomLedgerRepository(
 
             // Ensure default groups, categories, and 3 ledgers exist, and remove any dummy/test entries
             // using IGNORE conflict strategy so existing user edits are never overwritten.
-            dao.insertMainGroupsIfMissing(
+            if (isFreshInstall) dao.insertMainGroupsIfMissing(
                 DefaultLedgerSeed.defaultMainGroups.map { mg ->
                     LocalMainGroupEntity(
                         id = mg.id,
@@ -193,32 +193,8 @@ class LocalRoomLedgerRepository(
                     )
                 }
             )
-            dao.insertAccountGroupsIfMissing(
-                DefaultLedgerSeed.defaultGroups.map { g ->
-                    LocalAccountGroupEntity(
-                        id = g.id,
-                        userId = userId,
-                        mainGroupId = g.mainGroupId,
-                        name = g.name,
-                        groupType = g.nature.name,
-                        sortOrder = g.sortOrder,
-                        archived = false
-                    )
-                }
-            )
-            dao.insertCategoriesIfMissing(
-                DefaultLedgerSeed.defaultCategories.map { c ->
-                    LocalCategoryEntity(
-                        id = c.id,
-                        userId = userId,
-                        name = c.name,
-                        type = c.type.name,
-                        colorHex = c.colorHex,
-                        subcategoriesSerialized = c.subcategories.joinToString(SUBCAT_DELIMITER),
-                        sortOrder = c.sortOrder
-                    )
-                }
-            )
+            // Clean start: no ready-made sub-groups, ledgers or categories. (They used to be re-added on
+            // every launch, which also brought back defaults the user had moved or deleted.)
             val sampleTransactions = DefaultLedgerSeed.buildSampleTransactions()
             if (sampleTransactions.isEmpty()) {
                 dao.deleteAllSampleTransactions(userId)

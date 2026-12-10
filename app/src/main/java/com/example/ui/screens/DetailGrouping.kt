@@ -92,6 +92,8 @@ internal enum class DetailGroupLevel(val label: String, val field: TransactionDe
 
         val QUICK_PATTERNS: List<List<DetailGroupLevel>> = listOf(
             listOf(MONTH, DATE),
+            listOf(MONTH, DATE, NOTE_1),
+            listOf(MONTH, NOTE_1, DATE),
             listOf(MONTH, NOTE_1),
             listOf(NOTE_1, MONTH),
             listOf(MONTH, CATEGORY, NOTE_1),
@@ -199,10 +201,7 @@ internal fun <R> buildDetailGroupTree(
                 } else {
                     val cat = bundle.categoryById(tx.categoryId)?.name?.trim().orEmpty()
                     val sub = tx.subcategory?.trim().orEmpty()
-                    when {
-                        cat.isNotEmpty() && sub.isNotEmpty() -> "$cat / $sub"
-                        else -> cat
-                    }
+                    sub.ifEmpty { cat }
                 }
                 textBucket(text, "No Category")
             }
@@ -332,10 +331,11 @@ internal fun DetailGroupHeaderRow(
         1 -> LedgerBlue
         else -> LedgerAmber
     }
+    // Group headings carry the highlight (like the date strips on the Transactions tab).
     val bg = when (node.depth) {
-        0 -> if (expanded) LedgerSurfaceElevated else LedgerSurface
-        1 -> LedgerSurfaceElevated.copy(alpha = 0.6f)
-        else -> LedgerSurfaceElevated.copy(alpha = 0.32f)
+        0 -> LedgerAccent.copy(alpha = if (expanded) 0.16f else 0.10f)
+        1 -> LedgerAccent.copy(alpha = 0.07f)
+        else -> LedgerSurface
     }
     val netRounded = node.net.roundToLong()
     val netColor = when {
@@ -345,7 +345,12 @@ internal fun DetailGroupHeaderRow(
     }
     val entryWord = if (node.entryCount == 1) "entry" else "entries"
 
-    Column(modifier = modifier.background(bg)) {
+    Column(
+        modifier = modifier
+            .padding(horizontal = 8.dp, vertical = 2.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(bg)
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()

@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.border
 import com.example.ui.theme.LedgerAccent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -464,19 +465,18 @@ fun ReportsScreen(
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 14.dp),
-                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                        .padding(horizontal = 14.dp)
+                                        .clip(RoundedCornerShape(20.dp))
+                                        .background(LedgerSurface)
+                                        .border(1.dp, LedgerBorder.copy(alpha = 0.4f), RoundedCornerShape(20.dp))
                                 ) {
-                                    tiles.chunked(2).forEach { pair ->
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                        ) {
-                                            pair.forEach { spec ->
-                                                ReportTile(spec = spec, modifier = Modifier.weight(1f))
-                                            }
-                                            if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
-                                        }
+                                    tiles.forEachIndexed { i, spec ->
+                                        ReportTile(spec = spec, modifier = Modifier.fillMaxWidth())
+                                        if (i < tiles.lastIndex) HorizontalDivider(
+                                            color = LedgerDivider.copy(alpha = 0.6f),
+                                            thickness = 0.5.dp,
+                                            modifier = Modifier.padding(start = 62.dp)
+                                        )
                                     }
                                 }
 
@@ -1423,45 +1423,50 @@ private class ReportTileSpec(
     val onClick: () -> Unit
 )
 
-/** Square-ish report tile for the Reports grid: icon squircle, title, subtitle and a live figure. */
+/** Compact one-line report row: icon, title + short hint, live figure and a chevron. */
 @Composable
 private fun ReportTile(spec: ReportTileSpec, modifier: Modifier = Modifier) {
-    Surface(
-        onClick = spec.onClick,
-        shape = RoundedCornerShape(20.dp),
-        color = LedgerSurface,
-        border = BorderStroke(1.dp, LedgerBorder.copy(alpha = 0.4f)),
+    Row(
         modifier = modifier
-            .heightIn(min = 150.dp)
-            .testTag(spec.tag)
+            .clickable(onClick = spec.onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .testTag(spec.tag),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            com.example.ui.components.LedgerAvatar(text = spec.title, color = spec.tint, icon = spec.icon, size = 40.dp)
-            Spacer(modifier = Modifier.height(12.dp))
+        com.example.ui.components.LedgerAvatar(text = spec.title, color = spec.tint, icon = spec.icon, size = 38.dp)
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = spec.title,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
                 color = LedgerTextPrimary,
-                maxLines = 2,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = spec.subtitle,
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
+                style = MaterialTheme.typography.labelSmall,
                 color = LedgerTextMuted,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            Text(
-                text = spec.preview ?: "Open",
-                style = TabularAmountStyle.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold),
-                color = if (spec.preview != null) spec.previewColor else LedgerAccent,
                 maxLines = 1,
-                softWrap = false,
                 overflow = TextOverflow.Ellipsis
             )
         }
+        if (spec.preview != null) {
+            Text(
+                text = spec.preview,
+                style = TabularAmountStyle.copy(fontSize = 13.5.sp, fontWeight = FontWeight.Bold),
+                color = spec.previewColor,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.padding(start = 8.dp)
+            )
+        }
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = LedgerTextMuted,
+            modifier = Modifier.padding(start = 4.dp).size(20.dp)
+        )
     }
 }

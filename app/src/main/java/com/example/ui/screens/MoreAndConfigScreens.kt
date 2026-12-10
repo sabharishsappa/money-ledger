@@ -258,18 +258,9 @@ fun MoreScreen(
                         icon = Icons.Filled.Settings,
                         iconTint = LedgerAccent,
                         title = "Configuration",
-                        subtitle = "Accounts, categories, currency & repeat rules",
+                        subtitle = "Accounts, categories, budgets, currency & repeat rules",
                         onClick = onOpenConfiguration,
                         modifier = Modifier.testTag("more_configuration_tile")
-                    )
-                    SettingsDivider()
-                    SettingsListRow(
-                        icon = Icons.Filled.AccountBalanceWallet,
-                        iconTint = LedgerCoral,
-                        title = "Budgets",
-                        subtitle = "Monthly spending limits by category",
-                        onClick = onOpenBudgets,
-                        modifier = Modifier.testTag("more_budgets_tile")
                     )
                 }
 
@@ -295,28 +286,10 @@ fun MoreScreen(
                         subtitle = if (lastBackupMillis > 0L) {
                             "Last backup: ${LedgerBackupManager.formatTimestamp(lastBackupMillis)}"
                         } else {
-                            "Full backup & restore (accounts, entries, budgets)"
+                            "Full backup, restore, mass Excel export & import"
                         },
                         onClick = onOpenBackupRestore,
                         modifier = Modifier.testTag("more_backup_restore_tile")
-                    )
-                    SettingsDivider()
-                    SettingsListRow(
-                        icon = Icons.Filled.FileDownload,
-                        iconTint = LedgerAmber,
-                        title = "Mass Export (all data)",
-                        subtitle = "One Excel file with 2 sheets: Entries and Accounts",
-                        onClick = onMassExport,
-                        modifier = Modifier.testTag("more_mass_export_tile")
-                    )
-                    SettingsDivider()
-                    SettingsListRow(
-                        icon = Icons.Filled.FileUpload,
-                        iconTint = LedgerAmber,
-                        title = "Mass Import (all data)",
-                        subtitle = "Import a Mass Export file: accounts first, then entries",
-                        onClick = onMassImport,
-                        modifier = Modifier.testTag("more_mass_import_tile")
                     )
                     SettingsDivider()
                     SettingsListRow(

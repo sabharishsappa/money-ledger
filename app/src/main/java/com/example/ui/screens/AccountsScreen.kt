@@ -375,62 +375,51 @@ fun AccountsScreen(
                 animationSpec = LedgerMotion.smoothSpring(),
                 label = "accounts_asset_ratio"
             )
-            Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = Color.Transparent,
-                modifier = Modifier.fillMaxWidth().testTag("accounts_net_worth_card")
+            // Slim one-line summary: Assets | Liabilities | Net worth, with a thin ratio bar.
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(LedgerSurface)
+                    .border(1.dp, LedgerBorder.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+                    .testTag("accounts_net_worth_card")
             ) {
-                Column(
-                    modifier = Modifier
-                        .background(Brush.linearGradient(listOf(LedgerAccentDeep, LedgerAccent)))
-                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "NET WORTH",
-                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp),
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color.White.copy(alpha = 0.72f)
+                    NetWorthLegend(
+                        label = if (showSummaryBreakdown) "Assets ${(targetAssetFraction * 100).toInt()}%" else "Assets",
+                        value = LedgerFormatters.formatWholeAmount(rollingAssets, symbol, includeSymbol = false),
+                        color = if (bundle.totalAssets.roundToLong() < 0L) LedgerCoral else LedgerBlue,
+                        modifier = Modifier.weight(1f)
                     )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = LedgerFormatters.formatWholeAmount(rollingNet, symbol),
-                        style = TabularAmountStyle.copy(fontSize = 26.sp, fontWeight = FontWeight.SemiBold),
-                        color = if (bundle.netTotal.roundToLong() < 0L) Color(0xFFFFC2CC) else Color.White,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier.testTag("accounts_net_total")
+                    NetWorthLegend(
+                        label = if (showSummaryBreakdown) "Liabilities ${((1f - targetAssetFraction) * 100).toInt()}%" else "Liabilities",
+                        value = LedgerFormatters.formatWholeAmount(rollingLiabilities, symbol, includeSymbol = false),
+                        color = LedgerCoral,
+                        modifier = Modifier.weight(1f)
                     )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp)
-                            .clip(RoundedCornerShape(3.dp))
-                            .background(LedgerCoral)
-                    ) {
-                        if (animatedAssetFraction > 0.005f) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth(animatedAssetFraction)
-                                    .height(6.dp)
-                                    .background(LedgerBlue)
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        NetWorthLegend(
-                            label = if (showSummaryBreakdown) "Assets ${(targetAssetFraction * 100).toInt()}%" else "Assets",
-                            value = LedgerFormatters.formatWholeAmount(rollingAssets, symbol, includeSymbol = false),
-                            color = if (bundle.totalAssets.roundToLong() < 0L) LedgerCoral else LedgerBlue,
-                            modifier = Modifier.weight(1f)
-                        )
-                        NetWorthLegend(
-                            label = if (showSummaryBreakdown) "Liabilities ${((1f - targetAssetFraction) * 100).toInt()}%" else "Liabilities",
-                            value = LedgerFormatters.formatWholeAmount(rollingLiabilities, symbol, includeSymbol = false),
-                            color = LedgerCoral,
-                            alignEnd = true,
-                            modifier = Modifier.weight(1f)
+                    NetWorthLegend(
+                        label = "Net worth",
+                        value = LedgerFormatters.formatWholeAmount(rollingNet, symbol),
+                        color = if (bundle.netTotal.roundToLong() < 0L) LedgerCoral else LedgerGreen,
+                        alignEnd = true,
+                        modifier = Modifier.weight(1f).testTag("accounts_net_total")
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .background(LedgerCoral.copy(alpha = 0.7f))
+                ) {
+                    if (animatedAssetFraction > 0.005f) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(animatedAssetFraction)
+                                .height(3.dp)
+                                .background(LedgerBlue)
                         )
                     }
                 }
@@ -605,7 +594,7 @@ fun AccountsScreen(
                                             symbol = symbol,
                                             scrollState = sharedHScroll,
                                             widths = widths,
-                                            rowBackground = accentColor.copy(alpha = 0.11f),
+                                            rowBackground = Color.Transparent,
                                             rowTier = AccountRowTier.NATURE_HEADER,
                                             isExpanded = isNatureExpanded,
                                             accentColor = accentColor,
@@ -622,7 +611,7 @@ fun AccountsScreen(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .heightIn(min = 52.dp)
-                                                .background(accentColor.copy(alpha = 0.10f))
+                                                .background(Color.Transparent)
                                                 .clickable(onClick = toggleNature)
                                                 .padding(start = 10.dp, end = 14.dp, top = 10.dp, bottom = 10.dp)
                                                 .testTag("account_nature_header_${natureSection.id}"),
@@ -829,12 +818,6 @@ fun AccountsScreen(
                                                             verticalAlignment = Alignment.CenterVertically,
                                                             modifier = Modifier.weight(1f).padding(end = 10.dp)
                                                         ) {
-                                                            LedgerAvatar(
-                                                                text = item.account.name,
-                                                                color = accentColor,
-                                                                size = 34.dp
-                                                            )
-                                                            Spacer(modifier = Modifier.width(12.dp))
                                                             Column {
                                                                 Text(
                                                                     text = item.account.name,
@@ -960,26 +943,16 @@ private fun NetWorthLegend(
         modifier = modifier,
         horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .size(8.dp)
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(color)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = Color.White.copy(alpha = 0.75f),
-                maxLines = 1
-            )
-        }
-        Spacer(modifier = Modifier.height(2.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+            color = LedgerTextMuted,
+            maxLines = 1
+        )
         Text(
             text = value,
-            style = TabularAmountStyle.copy(fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold),
-            color = Color.White,
+            style = TabularAmountStyle.copy(fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold),
+            color = color,
             maxLines = 1,
             softWrap = false
         )
@@ -2076,15 +2049,17 @@ fun AccountDetailScreen(
     }
 
     if (showEditDialog) {
-        LedgerEditorDialog(
+        ReclassifyDialog(
             bundle = bundle,
-            source = LedgerEditSource.AccountLedger(account),
+            source = com.example.viewmodel.ReclassSource.AccountLedger(account),
             onDismiss = { showEditDialog = false },
-            onSave = { request ->
+            onSave = { target ->
                 showEditDialog = false
-                viewModel.saveLedgerEdit(bundle, LedgerEditSource.AccountLedger(account), request) { ok ->
-                    // A ledger moved to Expenses / Income is no longer an account: leave its statement.
-                    if (ok && request.master != com.example.viewmodel.LedgerMaster.ACCOUNTS && request.applyToExisting) onBack()
+                val leavesAccounts = target.level != com.example.viewmodel.ClassLevel.LEDGER ||
+                    target.mainGroup.trim().lowercase() in setOf("income", "expenses")
+                viewModel.reclassify(bundle, com.example.viewmodel.ReclassSource.AccountLedger(account), target) { ok ->
+                    // A ledger moved to Expenses / Income (or merged elsewhere) leaves this statement.
+                    if (ok && leavesAccounts) onBack()
                 }
             },
             onDelete = {

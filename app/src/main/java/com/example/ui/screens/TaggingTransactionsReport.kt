@@ -537,7 +537,7 @@ fun TaggingTransactionsReportContent(
                 }
 
                 // Column Header Strip aligned with the currently ticked fields
-                if (chronologicalRows.isNotEmpty()) {
+                if (false && chronologicalRows.isNotEmpty()) {
                     DetailDateColumnHeader(
                         entryCount = chronologicalRows.size,
                         selectedFields = rowFields,
@@ -616,17 +616,19 @@ fun TaggingTransactionsReportContent(
                                     .fillMaxWidth()
                                     .animateItem()
                             ) {
-                                DetailTransactionRow(
+                                DetailMainStyleRow(
                                     row = row,
                                     bundle = bundle,
                                     symbol = symbol,
                                     selectedFields = rowFields,
-                                    valueColWidth = valueColWidth,
-                                    accColWidth = accColWidth,
-                                    showDate = true,
+                                    showCumulative = TransactionDetailField.ACCUMULATED in selectedFields,
                                     onClick = { onEditTransaction(row.tx) }
                                 )
-                                HorizontalDivider(color = LedgerDivider.copy(alpha = 0.55f), thickness = 0.5.dp)
+                                HorizontalDivider(
+                                    color = LedgerDivider.copy(alpha = 0.55f),
+                                    thickness = 0.5.dp,
+                                    modifier = Modifier.padding(start = 64.dp, end = 14.dp)
+                                )
                             }
                         }
                     } else {
@@ -672,21 +674,18 @@ fun TaggingTransactionsReportContent(
                                             .fillMaxWidth()
                                             .animateItem()
                                     ) {
-                                        DetailTransactionRow(
+                                        DetailMainStyleRow(
                                             row = row,
                                             bundle = bundle,
                                             symbol = symbol,
                                             selectedFields = rowFields,
-                                            valueColWidth = valueColWidth,
-                                            accColWidth = accColWidth,
-                                            isNestedUnderMonth = true,
-                                            extraIndent = (14 * (groupLevels.size - 1)).dp,
-                                            showDate = showRowDate,
+                                            showCumulative = TransactionDetailField.ACCUMULATED in selectedFields,
                                             onClick = { onEditTransaction(row.tx) }
                                         )
                                         HorizontalDivider(
                                             color = LedgerDivider.copy(alpha = 0.55f),
-                                            thickness = 0.5.dp
+                                            thickness = 0.5.dp,
+                                            modifier = Modifier.padding(start = 64.dp, end = 14.dp)
                                         )
                                     }
                                 }
@@ -758,6 +757,74 @@ fun TaggingTransactionsReportContent(
                 showTagFilterDialog = false
             }
         )
+    }
+}
+
+/**
+ * The same row the main Transactions tab uses, plus the running cumulative value in Lakhs on the right.
+ */
+@Composable
+private fun DetailMainStyleRow(
+    row: TransactionDetailRow,
+    bundle: LedgerDataBundle,
+    symbol: String,
+    selectedFields: Set<TransactionDetailField>,
+    showCumulative: Boolean,
+    onClick: () -> Unit
+) {
+    val mainFields = remember(selectedFields) {
+        buildSet {
+            selectedFields.forEach { f ->
+                when (f) {
+                    TransactionDetailField.VALUE -> add(com.example.data.MainTransactionField.AMOUNT)
+                    TransactionDetailField.ACCUMULATED -> Unit
+                    else -> runCatching { com.example.data.MainTransactionField.valueOf(f.name) }.getOrNull()?.let { add(it) }
+                }
+            }
+            add(com.example.data.MainTransactionField.FAVORITE)
+            add(com.example.data.MainTransactionField.FEE)
+        }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        Box(modifier = Modifier.weight(1f)) {
+            TransactionRowItem(
+                tx = row.tx,
+                bundle = bundle,
+                symbol = symbol,
+                selectedFields = mainFields,
+                onClick = onClick
+            )
+        }
+        if (showCumulative) {
+            val acc = row.accumulatedBalance
+            val accRounded = acc.roundToLong()
+            Column(
+                horizontalAlignment = Alignment.End,
+                modifier = Modifier
+                    .padding(end = 12.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(LedgerSurfaceElevated)
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                    .widthIn(min = 52.dp)
+            ) {
+                Text(
+                    text = "Cum.",
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                    color = LedgerTextMuted
+                )
+                Text(
+                    text = LedgerFormatters.formatLakhs(acc, symbol),
+                    style = TabularAmountStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
+                    color = when {
+                        accRounded < 0L -> LedgerCoral
+                        accRounded > 0L -> LedgerGreen
+                        else -> LedgerTextPrimary
+                    },
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+        }
     }
 }
 
@@ -878,11 +945,7 @@ private fun DetailTransactionRow(
     val categoryText = remember(category?.name, tx.subcategory) {
         val catName = category?.name?.trim().orEmpty()
         val sub = tx.subcategory?.trim().orEmpty()
-        when {
-            catName.isNotEmpty() && sub.isNotEmpty() -> "$catName / $sub"
-            catName.isNotEmpty() -> catName
-            else -> ""
-        }
+        sub.ifEmpty { catName }
     }
 
     val typeLabel = when (txType) {

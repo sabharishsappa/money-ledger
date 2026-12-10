@@ -110,6 +110,7 @@ fun BackupRestoreScreen(
     onNotify: (String) -> Unit
 ) {
     BackHandler { onBack() }
+    val massTransfer = LocalMassTransfer.current
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -602,8 +603,26 @@ fun BackupRestoreScreen(
                         title = "Mass Export (.xlsx)",
                         subtitle = "Entries and Accounts sheets in one Excel file",
                         enabled = !isWorking,
-                        onClick = onExportExcel,
+                        onClick = { massTransfer?.export?.invoke() ?: onExportExcel() },
                         modifier = Modifier.testTag("backup_export_excel_shortcut")
+                    )
+                }
+            }
+            item(key = "excel_import_row") {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = LedgerSurface,
+                    border = BorderStroke(1.dp, LedgerDivider),
+                    modifier = Modifier.fillMaxWidth().widthIn(max = 720.dp)
+                ) {
+                    BackupActionRow(
+                        icon = Icons.Filled.TableChart,
+                        accent = LedgerAmber,
+                        title = "Mass Import (.xlsx)",
+                        subtitle = "Import a Mass Export file: accounts first, then entries",
+                        enabled = !isWorking && massTransfer != null,
+                        onClick = { massTransfer?.import?.invoke() },
+                        modifier = Modifier.testTag("backup_mass_import_row")
                     )
                 }
             }
@@ -937,3 +956,4 @@ private fun resolveBackupFileName(context: Context, uri: Uri): String {
             }
     }.getOrNull()?.takeIf { it.isNotBlank() } ?: uri.lastPathSegment ?: "Selected backup"
 }
+

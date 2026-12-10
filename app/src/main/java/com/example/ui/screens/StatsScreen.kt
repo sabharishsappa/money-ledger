@@ -508,7 +508,7 @@ fun StatsScreen(
                         }
                         if (slice.categoryId in expandedCategoryIds) {
                             val ledgers = slice.transactions
-                                .groupBy { it.subcategory?.trim()?.takeIf { s -> s.isNotEmpty() } ?: "(No ledger)" }
+                                .groupBy { it.subcategory?.trim()?.takeIf { s -> s.isNotEmpty() } ?: slice.categoryName }
                                 .map { (name, txs) -> Triple(name, txs.sumOf { it.amount }, txs) }
                                 .sortedByDescending { it.second }
                             items(

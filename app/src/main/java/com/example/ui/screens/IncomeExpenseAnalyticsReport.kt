@@ -325,7 +325,8 @@ fun IncomeExpenseAnalyticsContent(
                     catTotal += tx.amount
                     catMonthMap[mKey] = (catMonthMap[mKey] ?: 0.0) + tx.amount
 
-                    val sub = tx.subcategory?.trim()?.takeIf { it.isNotEmpty() }
+                    // No ledger picked: the sub group itself is the ledger.
+                    val sub: String? = tx.subcategory?.trim()?.takeIf { it.isNotEmpty() } ?: catName
                     if (sub != null) {
                         subTotals[sub] = (subTotals[sub] ?: 0.0) + tx.amount
                         val perMonth = subMonthMap.getOrPut(sub) { HashMap() }
