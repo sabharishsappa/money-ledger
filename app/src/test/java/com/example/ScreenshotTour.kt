@@ -1,5 +1,7 @@
 package com.example
 
+import com.example.data.CategoryType
+import androidx.compose.ui.test.hasContentDescription
 import android.graphics.Bitmap
 import android.os.Looper
 import android.graphics.Canvas
@@ -102,6 +104,17 @@ class ScreenshotTour {
             back()
         }
         step("dark_13_settings") { clickTag("bottom_tab_more") }
+        step("dark_14_classification") { clickText("Classification Configuration") }
+        step("dark_15_ie_master") { clickTag("classification_tab_1") }
+        step("dark_16_edit_expense_subgroup") { clickDesc("Edit Security Deposits") }
+        step("dark_17_choose_assets") { clickTag("reclass_main_assets") }
+        step("dark_18_confirm_move") { clickTag("reclass_save_button") }
+        step("dark_19_moved_to_accounts") {
+            clickTag("reclass_confirm_button")
+            settle()
+            clickTag("classification_tab_0")
+        }
+        back()
 
         AppearanceManager.setThemeMode(context, AppThemeMode.LIGHT)
         settle()
@@ -151,6 +164,12 @@ class ScreenshotTour {
         node.performSemanticsAction(SemanticsActions.OnClick)
     }
 
+    private fun clickDesc(desc: String) {
+        val node = rule.onAllNodes(hasContentDescription(desc) and hasClickAction())[0]
+        runCatching { node.performScrollTo() }
+        node.performSemanticsAction(SemanticsActions.OnClick)
+    }
+
     private fun back() {
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
         settle()
@@ -181,6 +200,8 @@ class ScreenshotTour {
         repo.saveAccount(user, "acc_sbi", "grp_bank", "SBI Savings", 62_340.5, AccountNature.ASSET, null, 2)
         repo.saveAccount(user, "acc_card", "grp_cards", "Amazon Pay Card", 0.0, AccountNature.LIABILITY, null, 3)
         repo.saveAccount(user, "acc_mf", "grp_investments", "Mutual Funds", 3_40_000.0, AccountNature.ASSET, null, 4)
+
+        repo.saveCategory(user, "cat_exp_deposits", "Security Deposits", CategoryType.EXPENSE, "#7E8CE0", emptyList(), 99)
 
         val today = LocalDate.now()
         val zone = ZoneId.systemDefault()
@@ -224,5 +245,6 @@ class ScreenshotTour {
         tx(63, TransactionType.INCOME, 1_20_000.0, "acc_hdfc", "cat_inc_salary", "Monthly Pay", "Salary credit")
         tx(64, TransactionType.EXPENSE, 18_000.0, "acc_hdfc", "cat_exp_home", "Rent", "Flat rent")
         tx(66, TransactionType.EXPENSE, 8_900.0, "acc_card", "cat_exp_shopping", "Household", "Mixer grinder")
+        tx(20, TransactionType.EXPENSE, 50_000.0, "acc_hdfc", "cat_exp_deposits", null, "Flat deposit")
     }
 }
