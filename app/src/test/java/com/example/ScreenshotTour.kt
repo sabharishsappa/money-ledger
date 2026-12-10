@@ -104,7 +104,11 @@ class ScreenshotTour {
             back()
         }
         step("dark_13_settings") { clickTag("bottom_tab_more") }
-        step("dark_14_classification") { clickText("Classification Configuration") }
+        step("dark_14_classification") {
+            clickText("Configuration")
+            settle()
+            clickText("Classification Configuration")
+        }
         step("dark_15_ie_master") { clickTag("classification_tab_1") }
         step("dark_16_edit_expense_subgroup") { clickDesc("Edit Security Deposits") }
         step("dark_17_choose_assets") { clickTag("reclass_main_assets") }
@@ -114,6 +118,7 @@ class ScreenshotTour {
             settle()
             clickTag("classification_tab_0")
         }
+        back()
         back()
 
         AppearanceManager.setThemeMode(context, AppThemeMode.LIGHT)
