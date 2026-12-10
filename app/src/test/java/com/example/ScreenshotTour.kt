@@ -113,14 +113,6 @@ class ScreenshotTour {
             clickText("Classification Configuration")
         }
         step("dark_15_ie_master") { clickTag("classification_tab_1") }
-        step("dark_16_edit_expense_subgroup") { clickDesc("Edit Security Deposits") }
-        step("dark_17_choose_assets") { clickTag("reclass_main_assets") }
-        step("dark_18_confirm_move") { clickTag("reclass_save_button") }
-        step("dark_19_moved_to_accounts") {
-            clickTag("reclass_confirm_button")
-            settle()
-            clickTag("classification_tab_0")
-        }
         back()
         back()
 
