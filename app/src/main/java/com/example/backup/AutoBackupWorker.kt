@@ -22,13 +22,13 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.example.data.LocalLedgerDatabase
 import com.example.data.LocalRoomLedgerRepository
+import com.example.domain.LedgerService
 import com.example.ui.screens.LOCAL_TESTING_USER_ID
 import com.example.util.LedgerBackupManager
 import com.example.util.LedgerExcelExporter
 import com.example.util.LedgerWorkbookUtil
 import com.example.viewmodel.LedgerDataBundle
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.OutputStream
@@ -71,17 +71,7 @@ object AutoBackupRunner {
 
     suspend fun loadBundle(context: Context): LedgerDataBundle = withContext(Dispatchers.IO) {
         val repo = LocalRoomLedgerRepository(LocalLedgerDatabase.getInstance(context).ledgerDao())
-        val uid = LOCAL_TESTING_USER_ID
-        LedgerDataBundle(
-            settings = repo.observeSettings(uid).first(),
-            mainGroups = repo.observeMainGroups(uid).first(),
-            accountGroups = repo.observeAccountGroups(uid).first(),
-            accounts = repo.observeAccounts(uid).first(),
-            categories = repo.observeCategories(uid).first(),
-            transactions = repo.observeTransactions(uid).first(),
-            budgets = repo.observeBudgets(uid).first(),
-            notes = repo.observeNotes(uid).first()
-        )
+        LedgerService(repo, LOCAL_TESTING_USER_ID).snapshot()
     }
 
     /** Runs a job now. Returns a short description of where the file went. */

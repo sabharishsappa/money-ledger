@@ -744,6 +744,7 @@ private fun MainTabContent(
                 onOpenAppLock = { onOpenConfig(ConfigRoute.APP_LOCK) },
                 onOpenAppearance = { onOpenConfig(ConfigRoute.APPEARANCE) },
                 onOpenBackupRestore = { onOpenConfig(ConfigRoute.BACKUP_RESTORE) },
+                onOpenWifiAccess = { onOpenConfig(ConfigRoute.WIFI_ACCESS) },
                 onOpenBudgets = { onOpenConfig(ConfigRoute.BUDGET_SETTING) },
                 onMassExport = onMassExport,
                 onMassImport = onMassImport,

@@ -64,6 +64,7 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.filled.RemoveCircle
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Settings
@@ -145,7 +146,8 @@ enum class ConfigRoute {
     REPEAT_SETTING,
     APP_LOCK,
     APPEARANCE,
-    BACKUP_RESTORE
+    BACKUP_RESTORE,
+    WIFI_ACCESS
 }
 
 @Composable
@@ -156,6 +158,7 @@ fun MoreScreen(
     onOpenAppLock: () -> Unit = {},
     onOpenAppearance: () -> Unit = {},
     onOpenBackupRestore: () -> Unit = {},
+    onOpenWifiAccess: () -> Unit = {},
     onOpenBudgets: () -> Unit,
     onMassExport: () -> Unit = {},
     onMassImport: () -> Unit = {},
@@ -290,6 +293,19 @@ fun MoreScreen(
                         },
                         onClick = onOpenBackupRestore,
                         modifier = Modifier.testTag("more_backup_restore_tile")
+                    )
+                    SettingsDivider()
+                    SettingsListRow(
+                        icon = Icons.Filled.Wifi,
+                        iconTint = LedgerAccent,
+                        title = "Wi-Fi Manager",
+                        subtitle = if (com.example.web.LedgerWebAccess.isRunning) {
+                            "On · open the address shown on a computer"
+                        } else {
+                            "View and edit your ledger from a computer's browser"
+                        },
+                        onClick = onOpenWifiAccess,
+                        modifier = Modifier.testTag("more_wifi_access_tile")
                     )
                     SettingsDivider()
                     SettingsListRow(
@@ -566,6 +582,7 @@ fun ConfigurationHostScreen(
                 currencySymbol = bundle.settings.mainCurrencySymbol,
                 onBack = { navigateUp() }
             )
+            ConfigRoute.WIFI_ACCESS -> WifiAccessScreen(onBack = { navigateUp() })
             ConfigRoute.BACKUP_RESTORE -> BackupRestoreScreen(
                 bundle = bundle,
                 viewModel = viewModel,

@@ -24,3 +24,23 @@ Or open the folder in Android Studio and press Run.
 
 Release signing reads `KEYSTORE_PATH`, `STORE_PASSWORD` and `KEY_PASSWORD` from the environment
 (key alias `upload`). Without them only debug builds are possible.
+
+## Wi-Fi web access (open the ledger on a computer)
+
+**Settings → Wi-Fi Manager → Start web access** runs a small web server inside the app. On a
+computer connected to the same Wi-Fi, open the address it shows (for example
+`http://192.168.1.23:8080`) and enter the 6-digit PIN from the phone. You can browse
+transactions by month, add, edit and delete entries, see account balances and the
+income/expense breakdown. Changes appear on the phone straight away because both sides use the
+same database. Keep the Wi-Fi Manager screen open while you work; it keeps the phone awake.
+
+How it is built:
+
+- `lan-server/` is a reusable Kotlin/JVM module (Ktor CIO): PIN sign-in with lockout after wrong
+  tries, session cookies, security headers, static file serving and Wi-Fi address lookup. It has no
+  MoneyLedger code, so other apps can use it by handing it a PIN, their web files and their routes.
+- `app/.../domain/LedgerService.kt` holds the ledger rules shared by the phone screens and the
+  web API, so an entry saved from a browser passes the same checks.
+- `app/.../web/LedgerWebApi.kt` is the JSON API; `app/src/main/assets/web/` is the web page.
+
+The connection is plain HTTP on your local network, so use it on a network you trust.
