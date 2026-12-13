@@ -67,7 +67,9 @@ function safeColor(hex, fallback = '#8C7BFF') {
 }
 
 let numberFormat = new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-function money(n) { return numberFormat.format(Number(n) || 0); }
+// A real minus sign lines up with the digits; a hyphen looks like a dash.
+function money(n) { return numberFormat.format(Number(n) || 0).replace('-', '\u2212'); }
+function plural(n, one, many = one + 's') { return `${n} ${n === 1 ? one : many}`; }
 function compact(n) {
   const abs = Math.abs(n);
   if (state.boot && state.boot.settings.currencyCode === 'INR') {
@@ -432,7 +434,7 @@ function txTitle(t) {
   return t.note || t.subcategory || t.categoryName || (t.type === 'TRANSFER' ? 'Transfer' : TYPE_LABEL[t.type]);
 }
 
-function txRow(t) {
+function txRow(t, withDate = false) {
   const color = safeColor(t.categoryColor, t.type === 'INCOME' ? '#2FC7B2' : '#8C7BFF');
   const avatar = t.type === 'TRANSFER'
     ? `<div class="avatar" style="background:var(--surface-3);color:var(--text-2)">${icon.swap}</div>`
@@ -449,7 +451,7 @@ function txRow(t) {
         <span class="pill ${typeClass}">${TYPE_LABEL[t.type]}</span>
         ${t.tagging ? `<span class="pill tag">${esc(t.tagging)}</span>` : ''}
         ${t.repeat ? `<span class="pill repeat">${esc(t.repeat)}</span>` : ''}
-        <span class="route">${route}</span>
+        <span class="route">${withDate ? `${shortDate(t.epochDay)} · ` : ''}${route}</span>
       </div>
     </div>
     <div class="tx-amount num ${t.type === 'TRANSFER' ? 'transfer' : typeClass}">${money(t.amount)}${t.fee > 0 ? `<small>fee ${money(t.fee)}</small>` : ''}</div>
@@ -477,7 +479,7 @@ function renderTransactions() {
         <div><div class="day-title">${label}</div><div class="day-sub">${MONTHS[date.getUTCMonth()]} ${date.getUTCFullYear()} · ${items.length} ${items.length === 1 ? 'entry' : 'entries'}</div></div>
         <div class="day-total num">${total}</div>
       </div>
-      <div class="tx-list">${items.map(txRow).join('')}</div>
+      <div class="tx-list">${items.map((t) => txRow(t)).join('')}</div>
     </section>`;
   }).join('');
 
@@ -496,30 +498,29 @@ function renderTransactions() {
       </div>
       <div class="page-actions">
         <label class="search">${icon.search}<input id="search" type="search" placeholder="Search notes, accounts, amounts" value="${esc(state.query)}"><kbd>/</kbd></label>
+        <a class="icon-btn" href="/api/export/transactions.csv?from=${currentRange()[0]}&to=${currentRange()[1]}" download title="Download these dates as CSV">${icon.download}</a>
         <button class="icon-btn" id="refresh" title="Refresh from phone">${icon.refresh}</button>
         <button class="btn btn-primary" id="new-entry">${icon.plus}New entry</button>
       </div>
     </div>
-    ${rangeControls()}
+    <div class="toolbar">${rangeControls()}<div class="seg-mini tx-views">${[['daily', 'Daily'], ['calendar', 'Calendar'], ['monthly', 'Monthly'], ['note', 'Note']].map(([k, l]) => `<button data-txview="${k}" class="${state.txView === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
     ${state.range === 'month' ? monthStrip() : ''}
     <div class="split">
       <div>
-        <div class="chips">${state.backTo ? `<button class="chip-btn back-chip" id="go-back">${icon.left}Back to ${esc(state.backTo.label)}</button>` : ''}${filters.map(([k, l]) => `<button class="chip-btn ${state.typeFilter === k ? 'active' : ''}" data-filter="${k}">${l}</button>`).join('')}</div>
-        <div class="chips">
+        <div class="chips filter-row">${state.backTo ? `<button class="chip-btn back-chip" id="go-back">${icon.left}Back to ${esc(state.backTo.label)}</button>` : ''}${filters.map(([k, l]) => `<button class="chip-btn ${state.typeFilter === k ? 'active' : ''}" data-filter="${k}">${l}</button>`).join('')}</div>
+        <div class="chips filter-row">
           ${filterSelect('f-acc', 'Account', state.filterAccount, allAccountOptions(state.filterAccount))}
           ${filterSelect('f-cat', 'Sub-group', state.filterCategory, allCategoryOptions(state.filterCategory))}
           ${filterSelect('f-tg', 'Tagging', state.filterTag, state.boot.taggings.map((t) => `<option ${t === state.filterTag ? 'selected' : ''}>${esc(t)}</option>`).join(''))}
           ${state.filterLedger ? `<button class="chip-btn active" id="clear-ledger" title="Show every ledger">Ledger: ${esc(state.filterLedger)} ✕</button>` : ''}
           ${(state.filterAccount || state.filterCategory || state.filterLedger || state.filterTag || state.typeFilter !== 'ALL' || state.query) ? '<button class="chip-btn" id="clear-filters">Clear filters</button>' : ''}
-          <a class="chip-btn link-chip" href="/api/export/transactions.csv?from=${currentRange()[0]}&to=${currentRange()[1]}" download>${icon.download}Export CSV</a>
         </div>
-        <div class="seg-mini tx-views">${[['daily', 'Daily'], ['calendar', 'Calendar'], ['monthly', 'Monthly'], ['note', 'Note']].map(([k, l]) => `<button data-txview="${k}" class="${state.txView === k ? 'on' : ''}">${l}</button>`).join('')}</div>
         <div id="days">${state.txView !== 'daily' && list.length ? txAltView(list) : days || emptyState(state.query || state.typeFilter !== 'ALL' ? 'No entries match' : 'No entries in this period', state.query || state.typeFilter !== 'ALL' ? 'Try another search or filter.' : 'Add one here or on the phone. It shows up in both places.')}</div>
       </div>
       <aside class="aside">
         <div class="hero">
           <div class="hero-label">Net for ${rangeLabel()}${filtered ? ' · filtered' : ''}</div>
-          <div class="hero-value num">${money(net)}<span class="badge">${net >= 0 ? 'Surplus' : 'Deficit'}</span></div>
+          <div class="hero-value num">${money(net)}${Math.abs(net) >= 0.005 ? `<span class="badge">${net > 0 ? 'Surplus' : 'Deficit'}</span>` : ''}</div>
           <div class="hero-split">
             <div><span><i class="dot income"></i>Income</span><strong class="num">${money(shownIncome)}</strong></div>
             <div><span><i class="dot expense"></i>Expenses</span><strong class="num">${money(shownExpense)}</strong></div>
@@ -622,7 +623,7 @@ function txAltView(list) {
     const inc = sumType(g.items, 'INCOME'); const exp = sumType(g.items, 'EXPENSE');
     return `<div class="card dt-group"><button class="dt-head" data-note="${esc(k)}"><span class="caret ${open ? 'open' : ''}">${icon.right}</span><strong>${esc(g.label)}</strong><span class="faint">${g.items.length} ${g.items.length === 1 ? 'entry' : 'entries'}</span><span class="spacer"></span>
       ${inc ? `<span class="num income">+${money(inc)}</span>` : ''}${exp ? `<span class="num expense">−${money(exp)}</span>` : ''}</button>
-      ${open ? `<div class="tx-list" style="padding:0 12px 12px">${g.items.map(txRow).join('')}</div>` : ''}</div>`;
+      ${open ? `<div class="tx-list flush">${g.items.map((t) => txRow(t, true)).join('')}</div>` : ''}</div>`;
   }).join('');
 }
 
@@ -663,7 +664,7 @@ function renderAccounts() {
     }).join('');
     const addSub = edit ? `<button class="lvl lvl-sub add-row" data-act="add-sub" data-id="${esc(mg.id)}"><i class="node add">+</i><span class="label">Add sub-group</span><span></span></button>` : '';
     return `<section class="card tree-card">
-      <div class="lvl lvl-main"><i class="bar" style="background:${barColor}"></i><span class="label">${esc(mg.name)}<small>${mg.subGroups.length} sub-groups</small></span><span class="amt num ${amountClass(mg.total)}">${money(mg.total)}${tools('main', mg.id)}</span></div>
+      <div class="lvl lvl-main"><i class="bar" style="background:${barColor}"></i><span class="label">${esc(mg.name)}<small>${plural(mg.subGroups.length, 'sub-group')}</small></span><span class="amt num ${amountClass(mg.total)}">${money(mg.total)}${tools('main', mg.id)}</span></div>
       ${subs || (edit ? '' : '<div class="lvl lvl-leaf"><i class="node"></i><span class="label faint">No sub-groups yet</span><span></span></div>')}
       ${addSub}
     </section>`;
@@ -835,7 +836,7 @@ async function loadStatement() {
 function renderStatement() {
   const d = state.statement.data;
   const rows = d.items.map((t) => {
-    const row = txRow(t);
+    const row = txRow(t, true);
     return row.replace(/<div class="tx-amount[^"]*">[\s\S]*?<\/div>\s*<\/button>$/, `<div class="tx-amount num ${t.delta < 0 ? 'expense' : 'income'}">${t.delta < 0 ? '−' : '+'}${money(Math.abs(t.delta))}<small>bal ${money(t.balance)}</small></div></button>`);
   }).join('');
   $('#main').innerHTML = `<div class="page">
@@ -875,13 +876,13 @@ function renderCategories() {
   const groups = categoryList(type);
   const isExpense = type === 'EXPENSE';
   const cards = groups.map((mg) => `<section class="card tree-card">
-      <div class="lvl lvl-main"><i class="bar" style="background:${isExpense ? 'var(--expense)' : 'var(--income)'}"></i><span class="label">${esc(mg.name)}<small>${mg.subGroups.length} sub-groups</small></span><span></span></div>
+      <div class="lvl lvl-main"><i class="bar" style="background:${isExpense ? 'var(--expense)' : 'var(--income)'}"></i><span class="label">${esc(mg.name)}<small>${plural(mg.subGroups.length, 'sub-group')}</small></span><span></span></div>
       ${mg.subGroups.map((sg) => {
         const collapsed = state.collapsed.has('c:' + sg.id);
         return `<div class="lvl lvl-sub ${collapsed ? 'collapsed' : ''}" data-csub="${esc(sg.id)}">
-          ${icon.chevron}<span class="label"><i class="dot" style="background:${safeColor(sg.color)};display:inline-block;margin-right:8px"></i>${esc(sg.name)}<small>${sg.ledgers.length} ledgers · ${sg.entryCount} entries</small></span>
+          ${icon.chevron}<span class="label"><i class="dot" style="background:${safeColor(sg.color)};display:inline-block;margin-right:8px"></i>${esc(sg.name)}<small>${plural(sg.ledgers.length, 'ledger')} · ${plural(sg.entryCount, 'entry', 'entries')}</small></span>
           <span class="amt"><span class="row-tools"><button class="tool" data-cact="edit" data-id="${esc(sg.id)}" title="Edit sub-group">${icon.edit}</button></span></span></div>
-          ${collapsed ? '' : sg.ledgers.map((l) => `<div class="lvl lvl-leaf"><i class="node"></i><span class="label ${sg.ledgerCounts[l] ? 'link-text' : ''}" ${sg.ledgerCounts[l] ? drill({ cat: sg.id, ledger: l, from: 0, to: state.boot.today + 3660 }) : ''}>${esc(l)}<small>${sg.ledgerCounts[l] || 0} entries</small></span>
+          ${collapsed ? '' : sg.ledgers.map((l) => `<div class="lvl lvl-leaf"><i class="node"></i><span class="label ${sg.ledgerCounts[l] ? 'link-text' : ''}" ${sg.ledgerCounts[l] ? drill({ cat: sg.id, ledger: l, from: 0, to: state.boot.today + 3660 }) : ''}>${esc(l)}<small>${plural(sg.ledgerCounts[l] || 0, 'entry', 'entries')}</small></span>
             <span class="amt"><span class="row-tools"><button class="tool" data-lact="edit" data-id="${esc(sg.id)}" data-name="${esc(l)}" title="Rename or delete ledger">${icon.edit}</button></span></span></div>`).join('')}
           ${collapsed ? '' : `<button class="lvl lvl-leaf add-row" data-lact="add" data-id="${esc(sg.id)}"><i class="node add">+</i><span class="label">Add ledger</span><span></span></button>`}`;
       }).join('')}
@@ -1031,24 +1032,51 @@ function renderBudgets() {
 
 function renderData() {
   const [from, to] = currentRange();
+  const theme = localStorage.getItem('ml-theme') || 'system';
+  const s = state.boot.settings;
   $('#main').innerHTML = `<div class="page">
-    <div class="page-head"><div><div class="eyebrow">Taggings and export</div><h1 class="page-title">Settings</h1></div></div>
-    <div class="data-grid">
+    <div class="page-head"><div><div class="eyebrow">Appearance, export and taggings</div><h1 class="page-title">Settings</h1></div></div>
+    <div class="settings-grid">
+      <section class="card card-pad">
+        <h3 class="card-title">Appearance</h3>
+        <p class="muted">Pick how this page looks. The phone keeps its own setting.</p>
+        <div class="theme-pick">${[['dark', 'Dark'], ['light', 'Light'], ['system', 'Match computer']].map(([k, l]) => `
+          <button class="theme-opt ${theme === k ? 'on' : ''}" data-theme-pick="${k}"><span class="swatch ${k}"></span>${l}</button>`).join('')}</div>
+      </section>
       <section class="card card-pad">
         <h3 class="card-title">Entries as a spreadsheet</h3>
-        <p class="muted">CSV file that opens in Excel or Google Sheets.</p>
+        <p class="muted">A CSV file that opens in Excel or Google Sheets.</p>
         ${rangeControls()}
         <a class="btn btn-primary" href="/api/export/transactions.csv?from=${from}&to=${to}" download>${icon.download}Download CSV · ${rangeLabel()}</a>
       </section>
       <section class="card card-pad">
         <h3 class="card-title">Taggings</h3>
         <p class="muted">Rename a tagging on every entry that uses it.</p>
-        ${state.boot.taggings.length ? state.boot.taggings.map((t) => `<div class="mini-row three"><span class="name"><span class="pill tag">${esc(t)}</span></span><span></span><button class="chip-btn sm" data-tag="${esc(t)}">Rename</button></div>`).join('') : '<div class="faint">No taggings yet.</div>'}
+        ${state.boot.taggings.length ? `<div class="tag-list">${state.boot.taggings.map((t) => `<div class="mini-row three"><span class="name"><span class="pill tag">${esc(t)}</span></span><span></span><button class="chip-btn sm" data-tag="${esc(t)}">Rename</button></div>`).join('')}</div>` : '<div class="faint">No taggings yet. Add one on an entry.</div>'}
+      </section>
+      <section class="card card-pad">
+        <h3 class="card-title">Connection</h3>
+        <div class="kv"><span>Status</span><strong><i class="live-dot"></i> Connected to the phone</strong></div>
+        <div class="kv"><span>Currency</span><strong>${esc(s.currencyCode || '')} ${esc(s.currencySymbol || '')}</strong></div>
+        <div class="kv"><span>Entries on the phone</span><strong class="num">${state.boot.transactionCount}</strong></div>
+        <p class="muted" style="margin-top:12px">Your data stays on the phone. Backup, restore and repeat rules are on the phone too.</p>
+        <button class="btn" id="settings-logout">${icon.logout || ''}Sign out of this browser</button>
+      </section>
+      <section class="card card-pad">
+        <h3 class="card-title">Keyboard shortcuts</h3>
+        <div class="shortcuts"><kbd>N</kbd><span>New entry</span><kbd>/</kbd><span>Search</span><kbd>← →</kbd><span>Previous / next month</span><kbd>1 – 6</kbd><span>Switch page</span><kbd>C</kbd><span>Copy the open entry</span><kbd>Ctrl ↵</kbd><span>Save entry</span><kbd>Esc</kbd><span>Close a panel</span></div>
       </section>
     </div>
   </div>`;
   const main = $('#main');
   bindRangeControls(main, renderData);
+  $$('[data-theme-pick]', main).forEach((b) => b.addEventListener('click', () => {
+    const k = b.dataset.themePick;
+    if (k === 'system') localStorage.removeItem('ml-theme'); else localStorage.setItem('ml-theme', k);
+    applyTheme(k === 'system' ? null : k);
+    renderData();
+  }));
+  $('#settings-logout', main).addEventListener('click', () => $('#logout-btn').click());
   $$('[data-tag]', main).forEach((b) => b.addEventListener('click', () => {
     const old = b.dataset.tag;
     openModal({
@@ -1078,9 +1106,8 @@ function openModal({ title, fields, submit, actions = [] }) {
         <div class="drawer-head" style="padding:0 0 10px"><h2 id="modal-title">${esc(title)}</h2><span style="flex:1"></span><button type="button" class="icon-btn" data-close aria-label="Close">${icon.close}</button></div>
         <div class="modal-body">${fields.map(field).join('')}</div>
         <div class="form-error" id="modal-error"></div>
+        ${actions.length ? `<div class="modal-actions">${actions.map((a, i) => `<button type="button" class="btn sm ${a.danger ? 'btn-danger' : ''}" data-action="${i}" ${a.disabled ? 'disabled' : ''} title="${esc(a.title || '')}">${esc(a.label)}</button>`).join('')}</div>` : ''}
         <div class="modal-foot">
-          ${actions.map((a, i) => `<button type="button" class="btn ${a.danger ? 'btn-danger' : ''}" data-action="${i}" ${a.disabled ? 'disabled' : ''} title="${esc(a.title || '')}">${esc(a.label)}</button>`).join('')}
-          <span class="spacer"></span>
           <button type="button" class="btn" data-close>Cancel</button>
           <button type="submit" class="btn btn-primary">Save</button>
         </div>
@@ -1196,7 +1223,7 @@ function openEntryById(id) {
 
 function pct(n) {
   if (!isFinite(n)) return '–';
-  return `${n > 0 ? '+' : ''}${Math.round(n)}%`;
+  return `${n > 0 ? '+' : n < 0 ? '\u2212' : ''}${Math.abs(Math.round(n))}%`;
 }
 
 /* ---- Monthly insights ---- */
@@ -1379,7 +1406,7 @@ function renderNetWorth() {
       <div class="legend"><span><i class="dot" style="background:var(--accent)"></i>Net worth</span><span><i class="dot income"></i>Assets</span><span><i class="dot expense"></i>Liabilities</span><span class="faint">Click the chart to pick a period</span></div>
       ${netWorthChart(points, i)}
     </div>
-    <div class="report-two">
+    <div class="report-two nw">
       <div class="card nw-table">
         <div class="nw-row head"><span>Period</span><span>Assets</span><span>Liabilities</span><span>Net worth</span><span>Change</span></div>
         <div class="nw-scroll">${rows}</div>
@@ -1635,7 +1662,7 @@ function renderStats() {
       </div>
       <div class="card" style="overflow:hidden">
         <div class="lvl lvl-main"><i class="bar" style="background:${isExpense ? 'var(--expense)' : 'var(--income)'}"></i>
-          <span class="label">${isExpense ? 'Expenses' : 'Income'}<small>${items.length} sub-groups · click one to see its ledgers</small></span>
+          <span class="label">${isExpense ? 'Expenses' : 'Income'}<small>${plural(items.length, 'sub-group')} · click one to see its ledgers</small></span>
           <span class="amt num ${isExpense ? 'expense' : 'income'}">${money(rep.total)}</span></div>
         ${rows || `<div class="empty">No ${isExpense ? 'expenses' : 'income'} in ${MONTHS_LONG[state.month]}.</div>`}
       </div>
@@ -1919,7 +1946,7 @@ function renderDrawerBody() {
     <div class="type-seg" role="tablist">
       ${['EXPENSE', 'INCOME', 'TRANSFER'].map((t) => `<button type="button" data-type="${t}" class="${s.type === t ? 'on' : ''}" role="tab" aria-selected="${s.type === t}">${TYPE_LABEL[t]}</button>`).join('')}
     </div>
-    <div class="amount-box">
+    <div class="amount-box ${s.type.toLowerCase()}">
       <label for="f-amount">Amount</label>
       <input id="f-amount" inputmode="decimal" placeholder="0.00" value="${esc(v.amount === '' ? '' : v.amount)}" required>
     </div>
