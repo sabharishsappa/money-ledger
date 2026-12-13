@@ -202,6 +202,19 @@ class LedgerWebApiTest {
             assertNotNull(monthly["months"]!!.jsonArray[11].jsonObject["expense"])
         }
     }
+
+    @Test
+    fun netWorthReportTracksEachMonthEnd() {
+        withApi(newSource()) { client ->
+            val points = client.json("/api/reports/networth?mode=monthly")["points"]!!.jsonArray.map { it.jsonObject }
+            fun net(period: String) = points.first { it["period"]!!.jsonPrimitive.content == period }["net"]!!.jsonPrimitive.content.toDouble()
+            // Opening balance 1000 before the December expense, 750 after it.
+            assertEquals(1000.0, net("2026-11"), 0.001)
+            assertEquals(750.0, net("2026-12"), 0.001)
+            val yearly = client.json("/api/reports/networth?mode=yearly")["points"]!!.jsonArray
+            assertTrue(yearly.any { it.jsonObject["period"]!!.jsonPrimitive.content == "2026" })
+        }
+    }
 }
 
 /** Just enough of a data source for the web API: keeps everything in memory. */
