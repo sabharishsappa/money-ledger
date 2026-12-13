@@ -170,7 +170,183 @@ class LedgerService(
         accountLedgerDeleteBlocker(bundle, accountId)?.let { Result.failure(LedgerRuleException(it)) }
             ?: source.deleteAccount(userId, accountId)
 
+
+    // ---------------------------------------------------------------- Account structure editing
+
+    /** Adds or renames a main group. The nature (asset / liability) is guessed from a new name. */
+    suspend fun saveMainGroupNamed(bundle: LedgerDataBundle, existingId: String?, name: String, nature: AccountNature?): Result<Unit> {
+        val existing = existingId?.let { id -> bundle.effectiveMainGroups.firstOrNull { it.id == id } }
+            ?: if (existingId != null) return fail("That main group no longer exists") else null
+        val clean = name.trim().take(60)
+        if (clean.isEmpty()) return fail("Name can't be empty")
+        if (bundle.effectiveMainGroups.any { it.id != existingId && !it.archived && it.name.trim().equals(clean, true) }) {
+            return fail("\"$clean\" already exists")
+        }
+        val sort = existing?.sortOrder ?: ((bundle.effectiveMainGroups.maxOfOrNull { it.sortOrder } ?: 0L) + 1L)
+        val resolved = nature ?: existing?.accountNature() ?: MainAccountGroup.inferNatureFromName(clean)
+        return source.saveMainGroup(userId, existingId, clean, resolved, sort)
+    }
+
+    suspend fun setMainGroupArchived(bundle: LedgerDataBundle, id: String, archived: Boolean): Result<Unit> {
+        if (archived) mainGroupDeleteBlocker(bundle, id)?.let { return fail("Move or archive its sub-groups first") }
+        return source.setMainGroupArchived(userId, id, archived)
+    }
+
+    /**
+     * Adds a sub-group, or renames it / moves it to another main group. Its ledgers move with it
+     * and take the new main group's nature, like on the phone.
+     */
+    suspend fun saveAccountSubGroup(bundle: LedgerDataBundle, existingId: String?, name: String, mainGroupId: String): Result<Unit> {
+        val main = bundle.effectiveMainGroups.firstOrNull { it.id == mainGroupId } ?: return fail("Pick a main group")
+        val existing = existingId?.let { id -> bundle.accountGroups.firstOrNull { it.id == id } ?: return fail("That sub-group no longer exists") }
+        val clean = name.trim().take(60)
+        if (clean.isEmpty()) return fail("Name can't be empty")
+        if (bundle.accountGroups.any { it.id != existingId && !it.archived && it.resolvedMainGroupId() == main.id && it.name.trim().equals(clean, true) }) {
+            return fail("\"$clean\" already exists in ${main.name}")
+        }
+        val nature = main.accountNature()
+        val sort = existing?.sortOrder ?: ((bundle.accountGroups.maxOfOrNull { it.sortOrder } ?: 0L) + 1L)
+        return runCatching {
+            source.saveAccountGroup(userId, existingId, clean, nature, sort, main.id).getOrThrow()
+            if (existing != null) {
+                bundle.accounts.filter { it.groupId == existing.id && it.nature() != nature }.forEach { acc ->
+                    source.saveAccount(userId, acc.id, acc.groupId, acc.name, acc.initialBalance, nature, acc.note, acc.sortOrder, acc.includeInNetWorth).getOrThrow()
+                }
+            }
+        }
+    }
+
+    suspend fun setAccountSubGroupArchived(bundle: LedgerDataBundle, id: String, archived: Boolean): Result<Unit> {
+        if (archived && bundle.accounts.any { it.groupId == id && !it.archived }) return fail("Move or archive its ledgers first")
+        return source.setAccountGroupArchived(userId, id, archived)
+    }
+
+    /** Adds or edits an account ledger (name, sub-group, opening balance, note, net-worth flag). */
+    suspend fun saveAccountLedger(
+        bundle: LedgerDataBundle,
+        existingId: String?,
+        groupId: String,
+        name: String,
+        openingBalance: Double,
+        note: String?,
+        includeInNetWorth: Boolean
+    ): Result<Unit> {
+        val group = bundle.accountGroups.firstOrNull { it.id == groupId } ?: return fail("Pick a sub-group")
+        val existing = existingId?.let { id -> bundle.accounts.firstOrNull { it.id == id } ?: return fail("That ledger no longer exists") }
+        val clean = name.trim().take(80)
+        if (clean.isEmpty()) return fail("Name can't be empty")
+        if (!openingBalance.isFinite() || kotlin.math.abs(openingBalance) > MAX_AMOUNT) return fail("Opening balance is not valid")
+        if (bundle.accounts.any { it.id != existingId && !it.archived && it.name.trim().equals(clean, true) }) {
+            return fail("An account called \"$clean\" already exists")
+        }
+        val nature = bundle.effectiveMainGroups.firstOrNull { it.id == group.resolvedMainGroupId() }?.accountNature() ?: group.nature()
+        val sort = existing?.sortOrder ?: ((bundle.accounts.maxOfOrNull { it.sortOrder } ?: 0L) + 1L)
+        return source.saveAccount(userId, existingId, group.id, clean, openingBalance, nature, note, sort, includeInNetWorth)
+    }
+
+    suspend fun setAccountLedgerArchived(id: String, archived: Boolean): Result<Unit> =
+        source.setAccountArchived(userId, id, archived)
+
+    // ---------------------------------------------------------------- Income & expense structure
+
+    /**
+     * Adds an income/expense sub-group, or renames it, recolours it, moves it to another main
+     * group or between Income and Expenses (its entries switch type with it).
+     */
+    suspend fun saveCategorySubGroup(
+        bundle: LedgerDataBundle,
+        existingId: String?,
+        name: String,
+        type: CategoryType,
+        colorHex: String?,
+        mainGroup: String?
+    ): Result<Unit> {
+        val existing = existingId?.let { id -> bundle.categories.firstOrNull { it.id == id } ?: return fail("That sub-group no longer exists") }
+        val clean = name.trim().take(60)
+        if (clean.isEmpty()) return fail("Name can't be empty")
+        if (bundle.categories.any { it.id != existingId && it.categoryType() == type && it.name.trim().equals(clean, true) }) {
+            return fail("\"$clean\" already exists in ${if (type == CategoryType.INCOME) "Income" else "Expenses"}")
+        }
+        val color = colorHex?.takeIf { Regex("^#[0-9A-Fa-f]{6}$").matches(it) } ?: existing?.colorHex ?: DEFAULT_COLORS[bundle.categories.size % DEFAULT_COLORS.size]
+        val sort = existing?.sortOrder ?: ((bundle.categories.maxOfOrNull { it.sortOrder } ?: 0L) + 1L)
+        val group = mainGroup?.trim()?.take(60)?.let { if (it.equals(com.example.data.Category.DEFAULT_MAIN_GROUP, true)) "" else it }
+            ?: existing?.mainGroup ?: ""
+        return runCatching {
+            source.saveCategory(userId, existingId, clean, type, color, existing?.subcategories ?: emptyList(), sort, group).getOrThrow()
+            if (existing != null && existing.categoryType() != type) {
+                val flipped = if (type == CategoryType.INCOME) TransactionType.INCOME else TransactionType.EXPENSE
+                bundle.transactions.filter { it.categoryId == existing.id }.forEach { tx ->
+                    source.saveTransaction(userId, tx.id, tx.copy(type = flipped.name)).getOrThrow()
+                }
+            }
+        }
+    }
+
+    suspend fun deleteCategorySubGroup(bundle: LedgerDataBundle, id: String): Result<Unit> {
+        val cat = bundle.categories.firstOrNull { it.id == id } ?: return fail("That sub-group no longer exists")
+        if (cat.subcategories.isNotEmpty() || bundle.transactions.any { it.categoryId == id }) {
+            return fail("Only empty, unused sub-groups can be deleted")
+        }
+        return source.deleteCategory(userId, id)
+    }
+
+    suspend fun addCategoryLedger(bundle: LedgerDataBundle, categoryId: String, name: String): Result<Unit> {
+        val cat = bundle.categories.firstOrNull { it.id == categoryId } ?: return fail("That sub-group no longer exists")
+        val clean = name.trim().take(60)
+        if (clean.isEmpty()) return fail("Ledger name can't be empty")
+        if (cat.subcategories.any { it.trim().equals(clean, true) }) return fail("\"$clean\" already exists under ${cat.name}")
+        return saveCategoryLedgers(cat, cat.subcategories + clean)
+    }
+
+    /** Renames a ledger; its entries and its budget follow the new name. */
+    suspend fun renameCategoryLedger(bundle: LedgerDataBundle, categoryId: String, oldName: String, newName: String): Result<Unit> {
+        val cat = bundle.categories.firstOrNull { it.id == categoryId } ?: return fail("That sub-group no longer exists")
+        val clean = newName.trim().take(60)
+        if (clean.isEmpty()) return fail("Ledger name can't be empty")
+        val old = cat.subcategories.firstOrNull { it.trim().equals(oldName.trim(), true) } ?: return fail("That ledger no longer exists")
+        if (old == clean) return Result.success(Unit)
+        if (cat.subcategories.any { it != old && it.trim().equals(clean, true) }) return fail("\"$clean\" already exists under ${cat.name}")
+        return runCatching {
+            saveCategoryLedgers(cat, cat.subcategories.map { if (it == old) clean else it }).getOrThrow()
+            bundle.transactions.filter { it.categoryId == cat.id && it.subcategory?.trim().equals(old.trim(), true) }.forEach { tx ->
+                source.saveTransaction(userId, tx.id, tx.copy(subcategory = clean)).getOrThrow()
+            }
+            bundle.budgets.firstOrNull { it.categoryId == cat.id && it.normalizedSubcategory()?.equals(old.trim(), true) == true }?.let { b ->
+                source.saveBudget(userId, cat.id, b.monthlyLimit, clean).getOrThrow()
+                source.deleteBudget(userId, b.id).getOrThrow()
+            }
+        }
+    }
+
+    suspend fun deleteCategoryLedger(bundle: LedgerDataBundle, categoryId: String, name: String): Result<Unit> {
+        val cat = bundle.categories.firstOrNull { it.id == categoryId } ?: return fail("That sub-group no longer exists")
+        if (bundle.transactions.any { it.categoryId == categoryId && it.subcategory?.trim().equals(name.trim(), true) }) {
+            return fail("This ledger has entries, so it can't be deleted")
+        }
+        return saveCategoryLedgers(cat, cat.subcategories.filterNot { it.trim().equals(name.trim(), true) })
+    }
+
+    private suspend fun saveCategoryLedgers(cat: com.example.data.Category, ledgers: List<String>): Result<Unit> =
+        source.saveCategory(userId, cat.id, cat.name, cat.categoryType(), cat.colorHex, ledgers, cat.sortOrder, cat.mainGroup)
+
+    // ---------------------------------------------------------------- Budgets & taggings
+
+    /** Sets a monthly limit for a sub-group (or one of its ledgers). A limit of 0 removes it. */
+    suspend fun setBudget(bundle: LedgerDataBundle, categoryId: String, ledger: String?, monthlyLimit: Double): Result<Unit> {
+        val cat = bundle.categories.firstOrNull { it.id == categoryId } ?: return fail("That sub-group no longer exists")
+        if (!monthlyLimit.isFinite() || monthlyLimit < 0 || monthlyLimit > MAX_AMOUNT) return fail("Enter a limit of 0 or more")
+        val cleanLedger = ledger?.trim()?.takeIf { it.isNotEmpty() }
+        val existing = bundle.budgets.firstOrNull { it.categoryId == cat.id && it.normalizedSubcategory()?.lowercase() == cleanLedger?.lowercase() }
+        if (monthlyLimit == 0.0) return existing?.let { source.deleteBudget(userId, it.id) } ?: Result.success(Unit)
+        return source.saveBudget(userId, cat.id, monthlyLimit, cleanLedger)
+    }
+
+    suspend fun renameTagging(oldTag: String, newTag: String): Result<Int> = source.renameTagging(userId, oldTag, newTag)
+
+    private fun fail(message: String): Result<Unit> = Result.failure(LedgerRuleException(message))
+
     companion object {
+        val DEFAULT_COLORS = listOf("#F06458", "#F4974C", "#F2CC45", "#A5D65A", "#4FD1C5", "#5B9CF6", "#8C7BFF", "#E26BC5")
         const val MAX_AMOUNT = 1_000_000_000_000.0
         const val MIN_EPOCH_DAY = 0L // 1 Jan 1970
         const val MAX_EPOCH_DAY = 84_000L // around the year 2199

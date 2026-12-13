@@ -29,10 +29,16 @@ Release signing reads `KEYSTORE_PATH`, `STORE_PASSWORD` and `KEY_PASSWORD` from 
 
 **Settings → Wi-Fi Manager → Start web access** runs a small web server inside the app. On a
 computer connected to the same Wi-Fi, open the address it shows (for example
-`http://192.168.1.23:8080`) and enter the 6-digit PIN from the phone. You can browse
-transactions by month, add, edit and delete entries, see account balances and the
-income/expense breakdown. Changes appear on the phone straight away because both sides use the
-same database. Keep the Wi-Fi Manager screen open while you work; it keeps the phone awake.
+`http://192.168.1.23:8080`) and enter the 6-digit PIN from the phone. From the browser you can:
+
+- browse, filter, add, edit, copy and delete entries (pick a ledger and accounts by typing),
+- edit the account tree (main groups, sub-groups, ledgers) and open a ledger's statement,
+- edit income and expense sub-groups and ledgers, and set monthly budgets,
+- open the same reports as the phone: Stats, Monthly insights, Net worth, Income and Expense
+  analytics, and Transactions details,
+- rename taggings and download entries as a CSV file.
+
+Changes appear on the phone straight away because both sides use the same database. Keep the Wi-Fi Manager screen open while you work; it keeps the phone awake.
 
 How it is built:
 
