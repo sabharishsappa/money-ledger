@@ -739,3 +739,5 @@ a.icon-btn { text-decoration: none; }
 .tree.tag-wise .lvl .amt { gap: 6px; }
 .tag-head { column-gap: 0; }
 .tools-pad.on { margin-left: 6px; }
+/* Entry form: tagging sits beside its account */
+.field-pair { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 12px; align-items: end; }

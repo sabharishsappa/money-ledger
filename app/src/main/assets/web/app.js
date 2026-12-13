@@ -1984,15 +1984,19 @@ function renderDrawerBody() {
     </div>
     <div class="form-stack">
       <div class="field"><label for="f-date">Date</label><input id="f-date" type="date" value="${edToInput(v.epochDay)}" required></div>
-      ${comboHtml('f-account', isTransfer ? 'From account' : 'Account', accountChoices(v.accountId), v.accountId, 'Type to search accounts')}
+      <div class="field-pair">
+        ${comboHtml('f-account', isTransfer ? 'From account' : 'Account', accountChoices(v.accountId), v.accountId, 'Type to search accounts')}
+        <div class="field"><label for="f-tag">${isTransfer ? 'From tagging' : 'Tagging'}</label><input id="f-tag" list="tag-list" maxlength="60" value="${esc(v.tagging)}" placeholder="None"></div>
+      </div>
       ${isTransfer ? `
-        ${comboHtml('f-to-account', 'To account', accountChoices(v.toAccountId), v.toAccountId, 'Type to search accounts')}
+        <div class="field-pair">
+          ${comboHtml('f-to-account', 'To account', accountChoices(v.toAccountId), v.toAccountId, 'Type to search accounts')}
+          <div class="field"><label for="f-to-tag">To tagging</label><input id="f-to-tag" list="tag-list" maxlength="60" value="${esc(v.toTagging)}" placeholder="None"></div>
+        </div>
         <div class="field"><label for="f-fee">Transfer fee</label><input id="f-fee" inputmode="decimal" placeholder="0.00" value="${esc(v.fee || '')}"></div>
       ` : comboHtml('f-ledger', s.type === 'INCOME' ? 'Income ledger' : 'Expense ledger', ledgerChoices(s.type, v.categoryId, v.subcategory), v.categoryId ? ledgerKey(v.categoryId, v.subcategory) : '', 'Type to search ledgers')}
       <div class="field"><label for="f-note">Note 1</label><input id="f-note" maxlength="140" value="${esc(v.note)}" placeholder="What was it?"></div>
       <div class="field"><label for="f-note2">Note 2</label><input id="f-note2" maxlength="140" value="${esc(v.note2)}"></div>
-      <div class="field"><label for="f-tag">${isTransfer ? 'From tagging' : 'Tagging'}</label><input id="f-tag" list="tag-list" maxlength="60" value="${esc(v.tagging)}"></div>
-      ${isTransfer ? `<div class="field"><label for="f-to-tag">To tagging</label><input id="f-to-tag" list="tag-list" maxlength="60" value="${esc(v.toTagging)}"></div>` : ''}
       <div class="field"><label for="f-desc">Description</label><textarea id="f-desc" maxlength="500">${esc(v.description)}</textarea></div>
       <label class="check field"><input type="checkbox" id="f-fav" ${v.favorite ? 'checked' : ''}> Favourite ★</label>
     </div>
