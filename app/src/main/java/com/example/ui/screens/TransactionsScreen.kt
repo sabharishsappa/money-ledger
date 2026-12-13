@@ -717,6 +717,12 @@ fun TransactionRowItem(
     /** Extra content after the amount (for example a cumulative pill in reports). */
     trailing: (@Composable RowScope.() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    /** Account-wise views: show this signed amount (+ in, − out) instead of the entry's amount. */
+    signedAmount: Double? = null,
+    /** Account-wise views: the account line to show instead of "From → To". */
+    accountText: String? = null,
+    /** Account-wise views: the tagging of this side of the entry ("" hides the tag). */
+    tagText: String? = null,
     onClick: () -> Unit
 ) {
     val txType = tx.txType()
@@ -761,8 +767,9 @@ fun TransactionRowItem(
         MainTransactionField.DESCRIPTION in selectedFields ||
         MainTransactionField.REPEAT in selectedFields
 
-    val accountRoute = remember(tx.id, txType, tx.accountId, tx.toAccountId, bundle.accounts, showAccount) {
+    val accountRoute = remember(tx.id, txType, tx.accountId, tx.toAccountId, bundle.accounts, showAccount, accountText) {
         if (!showAccount) ""
+        else if (accountText != null) accountText
         else when (txType) {
             TransactionType.TRANSFER ->
                 "${bundle.accountName(tx.accountId)} → ${bundle.accountName(tx.toAccountId)}"
@@ -779,8 +786,9 @@ fun TransactionRowItem(
         }
     }
 
-    val displayTagging = remember(tx.id, txType, tx.tagging, tx.toTagging, showTag) {
+    val displayTagging = remember(tx.id, txType, tx.tagging, tx.toTagging, showTag, tagText) {
         if (!showTag) null
+        else if (tagText != null) tagText.ifEmpty { null }
         else {
             val fromTag1 = tx.effectiveTagging()
             val toTag1 = tx.effectiveToTagging()
@@ -804,15 +812,17 @@ fun TransactionRowItem(
         (showTag && displayTagging != null) ||
         showDescription || showRepeat
 
-    val amountColor = when (txType) {
-        TransactionType.INCOME -> LedgerBlue
-        TransactionType.EXPENSE -> LedgerCoral
-        TransactionType.TRANSFER -> LedgerTextPrimary
+    val amountColor = when {
+        signedAmount != null -> if (signedAmount < 0.0) LedgerCoral else LedgerBlue
+        txType == TransactionType.INCOME -> LedgerBlue
+        txType == TransactionType.EXPENSE -> LedgerCoral
+        else -> LedgerTextPrimary
     }
-    val formattedAmount = when (txType) {
-        TransactionType.INCOME -> LedgerFormatters.formatAmount(tx.amount, symbol)
-        TransactionType.EXPENSE -> LedgerFormatters.formatAmount(tx.amount, symbol)
-        TransactionType.TRANSFER -> LedgerFormatters.formatAmount(tx.amount, symbol)
+    val formattedAmount = if (signedAmount != null) {
+        val body = LedgerFormatters.formatAmount(kotlin.math.abs(signedAmount), symbol)
+        if (signedAmount < 0.0) "−$body" else "+$body"
+    } else {
+        LedgerFormatters.formatAmount(tx.amount, symbol)
     }
 
     Row(
