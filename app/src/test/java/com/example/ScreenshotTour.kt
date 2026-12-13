@@ -87,10 +87,8 @@ class ScreenshotTour {
         step("dark_03_add_entry_transfer") { clickTag("tx_type_transfer") }
         back()
         step("dark_04_accounts") { clickTag("bottom_tab_accounts") }
-        step("dark_05_account_detail") {
-            runCatching { clickText("Bank Accounts"); settle() }
-            clickText("HDFC Bank")
-        }
+        step("dark_04b_accounts_ledgers") { clickText("Bank Accounts") }
+        step("dark_05_account_detail") { clickText("HDFC Bank") }
         back()
         step("dark_06_reports") { clickTag("bottom_tab_reports") }
         val reports = listOf(

@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.ui.graphics.graphicsLayer
 import com.example.ui.theme.LedgerSurfaceHighlight
 import com.example.ui.components.ledgerCardSegment
 import com.example.ui.components.CardSegment
@@ -8,7 +9,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.border
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.ui.draw.rotate
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.listSaver
 import android.graphics.Paint
@@ -376,7 +376,7 @@ fun StatsScreen(
                                     imageVector = Icons.Filled.KeyboardArrowDown,
                                     contentDescription = if (mainGroupExpanded) "Collapse" else "Expand",
                                     tint = LedgerTextSecondary,
-                                    modifier = Modifier.padding(start = 6.dp).size(20.dp).rotate(chevron)
+                                    modifier = Modifier.padding(start = 6.dp).size(20.dp).graphicsLayer { rotationZ = chevron }
                                 )
                                 Column(modifier = Modifier.weight(1f).padding(start = 6.dp)) {
                                     Text(
@@ -404,13 +404,13 @@ fun StatsScreen(
                                         color = LedgerTextSecondary
                                     )
                                 }
-                                Text(
+                                com.example.ui.components.FitText(
                                     text = LedgerFormatters.formatLakhs(mainTotal, symbol),
                                     style = TabularAmountStyle.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium),
                                     color = if (isExpense) LedgerCoral else LedgerBlue,
-                                    maxLines = 1,
-                                    softWrap = false,
                                     modifier = Modifier.padding(end = 8.dp)
+                                ,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Start
                                 )
                             }
                         }
@@ -491,12 +491,11 @@ fun StatsScreen(
                                             )
                                         }
                                     }
-                                    Text(
+                                    com.example.ui.components.FitText(
                                         text = LedgerFormatters.formatLakhs(slice.amount, symbol),
                                         style = TabularAmountStyle.copy(fontSize = 13.5.sp),
                                         color = LedgerTextPrimary,
-                                        maxLines = 1,
-                                        softWrap = false
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Start
                                     )
                                 }
                                 if (!isLastRow) HorizontalDivider(
@@ -566,12 +565,11 @@ fun StatsScreen(
                                                 color = LedgerTextMuted
                                             )
                                         }
-                                        Text(
+                                        com.example.ui.components.FitText(
                                             text = LedgerFormatters.formatLakhs(ledgerAmount, symbol),
                                             style = TabularAmountStyle.copy(fontSize = 12.5.sp),
                                             color = LedgerTextSecondary,
-                                            maxLines = 1,
-                                            softWrap = false
+                                            textAlign = androidx.compose.ui.text.style.TextAlign.Start
                                         )
                                     }
                                     if (!isLastLedger) HorizontalDivider(color = LedgerDivider.copy(alpha = 0.35f), thickness = 0.5.dp)
@@ -669,12 +667,11 @@ private fun StatsTypeTab(
             maxLines = 1,
             softWrap = false
         )
-        Text(
+        com.example.ui.components.FitText(
             text = amount,
             style = TabularAmountStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
             color = if (selected) LedgerTextPrimary else LedgerTextMuted,
-            maxLines = 1,
-            softWrap = false
+            textAlign = androidx.compose.ui.text.style.TextAlign.Start
         )
     }
 }

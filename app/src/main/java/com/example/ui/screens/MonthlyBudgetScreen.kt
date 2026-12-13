@@ -1201,21 +1201,21 @@ private fun OverallBudgetHeroCard(
                 verticalAlignment = Alignment.Bottom,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Text(
+                com.example.ui.components.FitText(
                     text = LedgerFormatters.formatLakhs(summary.totalSpentInBudgeted, symbol),
                     style = TabularAmountStyle.copy(fontSize = 24.sp, fontWeight = FontWeight.SemiBold),
                     color = LedgerTextPrimary,
-                    maxLines = 1,
-                    softWrap = false,
                     modifier = Modifier.testTag("budget_overall_spent")
+                ,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Start
                 )
-                Text(
+                com.example.ui.components.FitText(
                     text = "of ${LedgerFormatters.formatLakhs(summary.totalBudgeted, symbol)}",
                     style = TabularAmountStyle.copy(fontSize = 14.sp),
                     color = LedgerTextSecondary,
-                    maxLines = 1,
-                    softWrap = false,
                     modifier = Modifier.padding(bottom = 3.dp)
+                ,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Start
                 )
             }
 
@@ -1247,15 +1247,14 @@ private fun OverallBudgetHeroCard(
                         color = LedgerTextMuted
                     )
                     Spacer(modifier = Modifier.height(2.dp))
-                    Text(
+                    com.example.ui.components.FitText(
                         text = LedgerFormatters.formatLakhs(
                             kotlin.math.abs(summary.remaining),
                             symbol
                         ),
                         style = TabularAmountStyle.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Medium),
                         color = if (summary.isOverBudget) LedgerCoral else LedgerGreen,
-                        maxLines = 1,
-                        softWrap = false
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Start
                     )
                 }
 
@@ -1277,12 +1276,11 @@ private fun OverallBudgetHeroCard(
                     } else {
                         summary.totalMonthExpense
                     }
-                    Text(
+                    com.example.ui.components.FitText(
                         text = LedgerFormatters.formatLakhs(secondaryVal, symbol),
                         style = TabularAmountStyle.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Medium),
                         color = LedgerTextPrimary,
-                        maxLines = 1,
-                        softWrap = false
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Start
                     )
                 }
             }
@@ -1408,14 +1406,13 @@ private fun CategoryBudgetProgressCard(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
+                    com.example.ui.components.FitText(
                         text = "${LedgerFormatters.formatLakhs(item.spent, symbol)} / ${LedgerFormatters.formatLakhs(item.budget.monthlyLimit, symbol)}",
                         style = TabularAmountStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.Normal),
                         color = LedgerTextPrimary,
-                        maxLines = 1,
-                        softWrap = false
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Start
                     )
-                    Text(
+                    com.example.ui.components.FitText(
                         text = if (item.isOverBudget) {
                             "Over by ${LedgerFormatters.formatLakhs(-item.remaining, symbol)}"
                         } else {
@@ -1423,8 +1420,7 @@ private fun CategoryBudgetProgressCard(
                         },
                         style = TabularAmountStyle.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Medium),
                         color = if (item.isOverBudget) LedgerCoral else LedgerTextSecondary,
-                        maxLines = 1,
-                        softWrap = false
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Start
                     )
                 }
             }
@@ -1530,12 +1526,11 @@ private fun CategoryBudgetProgressCard(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            Text(
+                            com.example.ui.components.FitText(
                                 text = LedgerFormatters.formatLakhs(tx.amount, symbol),
                                 style = TabularAmountStyle.copy(fontSize = 13.5.sp, fontWeight = FontWeight.Normal),
                                 color = LedgerCoral,
-                                maxLines = 1,
-                                softWrap = false
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Start
                             )
                         }
                     }
@@ -1671,12 +1666,11 @@ private fun UnbudgetedCategoryRow(
                                 overflow = TextOverflow.Ellipsis
                             )
                             if (ledger.spent > 0.0) {
-                                Text(
+                                com.example.ui.components.FitText(
                                     text = LedgerFormatters.formatLakhs(ledger.spent, symbol),
                                     style = TabularAmountStyle.copy(fontSize = 11.sp),
                                     color = LedgerTextMuted,
-                                    maxLines = 1,
-                                    softWrap = false
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Start
                                 )
                             }
                         }
@@ -2295,12 +2289,11 @@ private fun PdfPreviewRow(label: String, value: String, valueColor: Color) {
             style = MaterialTheme.typography.labelSmall,
             color = LedgerTextMuted
         )
-        Text(
+        com.example.ui.components.FitText(
             text = value,
             style = TabularAmountStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium),
             color = valueColor,
-            maxLines = 1,
-            softWrap = false
+            textAlign = androidx.compose.ui.text.style.TextAlign.Start
         )
     }
 }

@@ -77,6 +77,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.layout.RowScope
+import com.example.ui.components.ListGeometry
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -532,13 +536,11 @@ fun SummaryMetricColumn(
             overflow = TextOverflow.Ellipsis
         )
         Spacer(modifier = Modifier.height(3.dp))
-        Text(
+        com.example.ui.components.FitText(
             text = value,
             style = TabularAmountStyle.copy(fontSize = 13.5.sp, fontWeight = FontWeight.Medium),
             color = valueColor,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis
+            textAlign = androidx.compose.ui.text.style.TextAlign.Start
         )
     }
 }
@@ -598,7 +600,7 @@ private fun DailyTransactionsList(
                         .widthIn(max = 760.dp)
                         .fillMaxWidth()
                         .animateItem()
-                        .padding(horizontal = 14.dp)
+                        .padding(horizontal = ListGeometry.Gutter)
                 )
             }
             itemsIndexed(
@@ -613,21 +615,25 @@ private fun DailyTransactionsList(
                         .widthIn(max = 760.dp)
                         .fillMaxWidth()
                         .animateItem()
-                        .padding(horizontal = 4.dp)
+                        .padding(horizontal = ListGeometry.Gutter)
                 ) {
+                    // Same gutter + inset as the date strip, so text starts under the day badge and
+                    // amounts end exactly under the day total.
                     TransactionRowItem(
                         tx = tx,
                         bundle = bundle,
                         symbol = symbol,
                         selectedFields = selectedFields,
                         compact = compact,
+                        horizontalPadding = ListGeometry.Inset,
+                        shape = RoundedCornerShape(12.dp),
                         onClick = { onEditTransaction(tx) }
                     )
                     if (!isLast) {
                         HorizontalDivider(
                             color = LedgerDivider.copy(alpha = 0.7f),
                             thickness = 0.5.dp,
-                            modifier = Modifier.padding(start = 64.dp, end = 14.dp)
+                            modifier = Modifier.padding(horizontal = ListGeometry.Inset)
                         )
                     }
                 }
@@ -649,8 +655,6 @@ private fun DayGroupHeader(
     val weekday = remember(group.epochDay) { LedgerFormatters.weekdayShort(group.epochDay) }
     val monthYear = remember(group.epochDay) { LedgerFormatters.formatShortDate(group.epochDay).substringAfter(' ') }
     val isToday = remember(group.epochDay) { group.epochDay == LedgerFormatters.todayEpochDay() }
-    val hasIncome = group.dayIncome.roundToLong() > 0L
-    val hasExpense = group.dayExpense.roundToLong() > 0L
 
     // Highlighted date strip: the day stands out, the entries below stay calm.
     Row(
@@ -658,7 +662,7 @@ private fun DayGroupHeader(
             .padding(top = 10.dp, bottom = 2.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(LedgerAccent.copy(alpha = if (isToday) 0.20f else 0.12f))
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .padding(horizontal = ListGeometry.Inset, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
@@ -668,12 +672,11 @@ private fun DayGroupHeader(
                 .background(LedgerAccent),
             contentAlignment = Alignment.Center
         ) {
-            Text(
+            com.example.ui.components.FitText(
                 text = dayNum,
                 style = TabularAmountStyle.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold),
                 color = androidx.compose.ui.graphics.Color.White,
-                maxLines = 1,
-                softWrap = false
+                textAlign = androidx.compose.ui.text.style.TextAlign.Start
             )
         }
         Spacer(modifier = Modifier.width(10.dp))
@@ -696,25 +699,6 @@ private fun DayGroupHeader(
             softWrap = false,
             modifier = Modifier.weight(1f)
         )
-        if (hasIncome) {
-            Text(
-                text = LedgerFormatters.formatAmount(group.dayIncome, symbol),
-                style = TabularAmountStyle.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Bold),
-                color = LedgerBlue,
-                maxLines = 1,
-                softWrap = false
-            )
-        }
-        if (hasIncome && hasExpense) Spacer(modifier = Modifier.width(10.dp))
-        if (hasExpense) {
-            Text(
-                text = LedgerFormatters.formatAmount(group.dayExpense, symbol),
-                style = TabularAmountStyle.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Bold),
-                color = LedgerCoral,
-                maxLines = 1,
-                softWrap = false
-            )
-        }
     }
 }
 
@@ -726,6 +710,19 @@ fun TransactionRowItem(
     symbol: String,
     selectedFields: Set<MainTransactionField> = MainTransactionField.DEFAULT,
     compact: Boolean = false,
+    horizontalPadding: Dp = 12.dp,
+    shape: Shape? = null,
+    /** Fixed width for the amount column, so a list's amounts line up with a heading's total column. */
+    amountColumnWidth: Dp? = null,
+    /** Extra content after the amount (for example a cumulative pill in reports). */
+    trailing: (@Composable RowScope.() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+    /** Account-wise views: show this signed amount (+ in, − out) instead of the entry's amount. */
+    signedAmount: Double? = null,
+    /** Account-wise views: the account line to show instead of "From → To". */
+    accountText: String? = null,
+    /** Account-wise views: the tagging of this side of the entry ("" hides the tag). */
+    tagText: String? = null,
     onClick: () -> Unit
 ) {
     val txType = tx.txType()
@@ -770,8 +767,9 @@ fun TransactionRowItem(
         MainTransactionField.DESCRIPTION in selectedFields ||
         MainTransactionField.REPEAT in selectedFields
 
-    val accountRoute = remember(tx.id, txType, tx.accountId, tx.toAccountId, bundle.accounts, showAccount) {
+    val accountRoute = remember(tx.id, txType, tx.accountId, tx.toAccountId, bundle.accounts, showAccount, accountText) {
         if (!showAccount) ""
+        else if (accountText != null) accountText
         else when (txType) {
             TransactionType.TRANSFER ->
                 "${bundle.accountName(tx.accountId)} → ${bundle.accountName(tx.toAccountId)}"
@@ -788,8 +786,9 @@ fun TransactionRowItem(
         }
     }
 
-    val displayTagging = remember(tx.id, txType, tx.tagging, tx.toTagging, showTag) {
+    val displayTagging = remember(tx.id, txType, tx.tagging, tx.toTagging, showTag, tagText) {
         if (!showTag) null
+        else if (tagText != null) tagText.ifEmpty { null }
         else {
             val fromTag1 = tx.effectiveTagging()
             val toTag1 = tx.effectiveToTagging()
@@ -813,24 +812,26 @@ fun TransactionRowItem(
         (showTag && displayTagging != null) ||
         showDescription || showRepeat
 
-    val amountColor = when (txType) {
-        TransactionType.INCOME -> LedgerBlue
-        TransactionType.EXPENSE -> LedgerCoral
-        TransactionType.TRANSFER -> LedgerTextPrimary
+    val amountColor = when {
+        signedAmount != null -> if (signedAmount < 0.0) LedgerCoral else LedgerBlue
+        txType == TransactionType.INCOME -> LedgerBlue
+        txType == TransactionType.EXPENSE -> LedgerCoral
+        else -> LedgerTextPrimary
     }
-    val formattedAmount = when (txType) {
-        TransactionType.INCOME -> LedgerFormatters.formatAmount(tx.amount, symbol)
-        TransactionType.EXPENSE -> LedgerFormatters.formatAmount(tx.amount, symbol)
-        TransactionType.TRANSFER -> LedgerFormatters.formatAmount(tx.amount, symbol)
+    val formattedAmount = if (signedAmount != null) {
+        val body = LedgerFormatters.formatAmount(kotlin.math.abs(signedAmount), symbol)
+        if (signedAmount < 0.0) "−$body" else "+$body"
+    } else {
+        LedgerFormatters.formatAmount(tx.amount, symbol)
     }
 
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .heightIn(min = if (compact) 42.dp else 52.dp)
-            .background(androidx.compose.ui.graphics.Color.Transparent)
+            .then(if (shape != null) Modifier.clip(shape) else Modifier)
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = if (compact) 6.dp else 10.dp)
+            .padding(horizontal = horizontalPadding, vertical = if (compact) 6.dp else 10.dp)
             .testTag("tx_row_${tx.id}"),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -1045,19 +1046,16 @@ fun TransactionRowItem(
         if (showAmount) {
             val amountFontSize = if (formattedAmount.length > 12) 12.sp else 13.5.sp
             Column(
-                modifier = Modifier.widthIn(min = 84.dp),
+                modifier = if (amountColumnWidth != null) Modifier.width(amountColumnWidth) else Modifier.widthIn(min = 84.dp),
                 horizontalAlignment = Alignment.End
             ) {
-                Text(
+                com.example.ui.components.FitText(
                     text = formattedAmount,
                     style = TabularAmountStyle.copy(
                         fontSize = amountFontSize,
                         fontWeight = FontWeight.Normal
                     ),
-                    color = amountColor,
-                    textAlign = TextAlign.End,
-                    maxLines = 1,
-                    softWrap = false
+                    color = amountColor
                 )
                 if (showFee && txType == TransactionType.TRANSFER && tx.feeAmount > 0.0) {
                     Text(
@@ -1071,6 +1069,7 @@ fun TransactionRowItem(
                 }
             }
         }
+        trailing?.invoke(this)
     }
 }
 
@@ -1266,13 +1265,11 @@ private fun HeroStat(label: String, value: Double, color: Color, modifier: Modif
             color = LedgerTextMuted,
             maxLines = 1
         )
-        Text(
+        com.example.ui.components.FitText(
             text = LedgerFormatters.formatAmount(value),
             style = TabularAmountStyle.copy(fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold),
             color = color,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis
+            textAlign = androidx.compose.ui.text.style.TextAlign.Start
         )
     }
 }

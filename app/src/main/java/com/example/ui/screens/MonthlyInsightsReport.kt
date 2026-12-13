@@ -318,12 +318,11 @@ private fun SavingsHeroCard(data: MonthlyInsights, symbol: String, modifier: Mod
                         color = LedgerTextSecondary
                     )
                     Spacer(modifier = Modifier.height(4.dp))
-                    Text(
+                    com.example.ui.components.FitText(
                         text = LedgerFormatters.formatLakhs(rolling, symbol),
                         style = TabularAmountStyle.copy(fontSize = 30.sp, fontWeight = FontWeight.SemiBold),
                         color = accent,
-                        maxLines = 1,
-                        softWrap = false
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Start
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
@@ -430,12 +429,11 @@ private fun HeroStat(
                 Text(text = label, style = MaterialTheme.typography.labelMedium, color = LedgerTextSecondary)
             }
             Spacer(modifier = Modifier.height(3.dp))
-            Text(
+            com.example.ui.components.FitText(
                 text = LedgerFormatters.formatLakhs(rolling, symbol),
                 style = TabularAmountStyle.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium),
                 color = color,
-                maxLines = 1,
-                softWrap = false
+                textAlign = androidx.compose.ui.text.style.TextAlign.Start
             )
             val changeText: String
             val changeColor: Color
@@ -654,12 +652,11 @@ private fun MiniStat(label: String, value: String, modifier: Modifier = Modifier
                 color = LedgerTextMuted,
                 maxLines = 1
             )
-            Text(
+            com.example.ui.components.FitText(
                 text = value,
                 style = TabularAmountStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium),
                 color = LedgerTextPrimary,
-                maxLines = 1,
-                softWrap = false
+                textAlign = androidx.compose.ui.text.style.TextAlign.Start
             )
         }
     }
@@ -703,12 +700,11 @@ private fun MoverRow(d: InsightCategoryDelta, maxAmount: Double, prevLabel: Stri
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
-            Text(
+            com.example.ui.components.FitText(
                 text = LedgerFormatters.formatLakhs(d.current, symbol),
                 style = TabularAmountStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium),
                 color = LedgerTextPrimary,
-                maxLines = 1,
-                softWrap = false
+                textAlign = androidx.compose.ui.text.style.TextAlign.Start
             )
         }
         Spacer(modifier = Modifier.height(6.dp))
@@ -840,12 +836,11 @@ private fun TopExpensesCard(
                     )
                 }
                 Spacer(modifier = Modifier.width(8.dp))
-                Text(
+                com.example.ui.components.FitText(
                     text = LedgerFormatters.formatLakhs(tx.amount, symbol),
                     style = TabularAmountStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium),
                     color = LedgerCoral,
-                    maxLines = 1,
-                    softWrap = false
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Start
                 )
             }
         }
@@ -1020,12 +1015,11 @@ fun MonthlyInsightsPreviewCard(
                 overflow = TextOverflow.Ellipsis
             )
         }
-        Text(
+        com.example.ui.components.FitText(
             text = LedgerFormatters.formatLakhs(rolling, symbol),
             style = TabularAmountStyle.copy(fontSize = 17.sp, fontWeight = FontWeight.Bold),
             color = accent,
-            maxLines = 1,
-            softWrap = false
+            textAlign = androidx.compose.ui.text.style.TextAlign.Start
         )
     }
 }

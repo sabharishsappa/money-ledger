@@ -769,13 +769,11 @@ private fun AnalyticsHeroCard(
 
             Spacer(modifier = Modifier.height(4.dp))
 
-            Text(
+            com.example.ui.components.FitText(
                 text = LedgerFormatters.formatLakhs(grandTotal, symbol),
                 style = TabularAmountStyle.copy(fontSize = 25.sp, fontWeight = FontWeight.SemiBold),
                 color = accentColor,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis
+                textAlign = androidx.compose.ui.text.style.TextAlign.Start
             )
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -793,13 +791,11 @@ private fun AnalyticsHeroCard(
                         color = LedgerTextSecondary
                     )
                     Spacer(modifier = Modifier.height(2.dp))
-                    Text(
+                    com.example.ui.components.FitText(
                         text = LedgerFormatters.formatLakhs(monthlyAvg, symbol),
                         style = TabularAmountStyle.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium),
                         color = LedgerTextPrimary,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Start
                     )
                 }
 
@@ -812,15 +808,13 @@ private fun AnalyticsHeroCard(
                         overflow = TextOverflow.Ellipsis
                     )
                     Spacer(modifier = Modifier.height(2.dp))
-                    Text(
+                    com.example.ui.components.FitText(
                         text = if (peakBucket != null) {
                             LedgerFormatters.formatLakhs(peakBucket.totalAmount, symbol)
                         } else "—",
                         style = TabularAmountStyle.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium),
                         color = LedgerAmber,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Start
                     )
                 }
             }
@@ -1116,8 +1110,12 @@ private fun CategoryMonthlyMatrixCard(
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             val labelColWidth = (maxWidth * 0.34f).coerceIn(112.dp, 168.dp)
-            val monthColWidth = 84.dp
-            val totalColWidth = 92.dp
+            // Size the swipeable columns so a whole number of them fills the visible area: no column
+            // is ever shown cut in half at the right edge.
+            val scrollAreaW = maxWidth - labelColWidth - 1.dp
+            val visibleCols = (scrollAreaW / 72.dp).toInt().coerceAtLeast(2)
+            val monthColWidth = scrollAreaW / visibleCols
+            val totalColWidth = monthColWidth
 
             Column(modifier = Modifier.fillMaxWidth()) {
                 // Card Title Strip
@@ -1495,7 +1493,7 @@ private fun MatrixDataRow(
                         .padding(horizontal = 6.dp, vertical = vPad),
                     contentAlignment = Alignment.CenterEnd
                 ) {
-                    Text(
+                    com.example.ui.components.FitText(
                         text = if (isZero && !isHeaderRow) "—" else LedgerFormatters.formatLakhs(amount, symbol, includeSymbol = false),
                         style = TabularAmountStyle.copy(
                             fontSize = if (isSubRow) 11.sp else 11.5.sp,
@@ -1511,9 +1509,7 @@ private fun MatrixDataRow(
                             isSubRow -> LedgerTextSecondary
                             else -> LedgerTextPrimary
                         },
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Start
                     )
                 }
             }
@@ -1525,16 +1521,14 @@ private fun MatrixDataRow(
                     .padding(horizontal = 6.dp, vertical = vPad),
                 contentAlignment = Alignment.CenterEnd
             ) {
-                Text(
+                com.example.ui.components.FitText(
                     text = if (avgValue < 0.5 && !isHeaderRow) "—" else LedgerFormatters.formatLakhs(avgValue, symbol, includeSymbol = false),
                     style = TabularAmountStyle.copy(
                         fontSize = if (isSubRow) 11.sp else 11.5.sp,
                         fontWeight = if (isHeaderRow) FontWeight.Medium else FontWeight.Normal
                     ),
                     color = LedgerTextSecondary,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Start
                 )
             }
 
@@ -1554,7 +1548,7 @@ private fun MatrixDataRow(
                     .padding(horizontal = 8.dp, vertical = vPad),
                 contentAlignment = Alignment.CenterEnd
             ) {
-                Text(
+                com.example.ui.components.FitText(
                     text = LedgerFormatters.formatLakhs(rowTotal, symbol),
                     style = TabularAmountStyle.copy(
                         fontSize = if (isSubRow) 11.sp else 12.sp,
@@ -1565,9 +1559,7 @@ private fun MatrixDataRow(
                         }
                     ),
                     color = if (isHeaderRow) accentColor else LedgerTextPrimary,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Start
                 )
             }
         }
@@ -1600,12 +1592,11 @@ private fun SelectedMonthTransactionsHeaderCard(
                 style = MaterialTheme.typography.titleSmall,
                 color = LedgerTextPrimary
             )
-            Text(
+            com.example.ui.components.FitText(
                 text = LedgerFormatters.formatLakhs(bucket.totalAmount, symbol),
                 style = TabularAmountStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium),
                 color = accentColor,
-                maxLines = 1,
-                softWrap = false
+                textAlign = androidx.compose.ui.text.style.TextAlign.Start
             )
         }
     }
@@ -1659,12 +1650,11 @@ private fun SelectedMonthTransactionItemRow(
                 overflow = TextOverflow.Ellipsis
             )
         }
-        Text(
+        com.example.ui.components.FitText(
             text = LedgerFormatters.formatLakhs(tx.amount, symbol),
             style = TabularAmountStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.Normal),
             color = accentColor,
-            maxLines = 1,
-            softWrap = false
+            textAlign = androidx.compose.ui.text.style.TextAlign.Start
         )
     }
 }
