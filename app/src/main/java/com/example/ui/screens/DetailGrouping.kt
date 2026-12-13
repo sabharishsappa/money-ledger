@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -39,13 +40,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import com.example.ui.components.FitText
+import com.example.ui.components.ListGeometry
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.LedgerTransaction
@@ -92,6 +94,8 @@ internal enum class DetailGroupLevel(val label: String, val field: TransactionDe
 
         val QUICK_PATTERNS: List<List<DetailGroupLevel>> = listOf(
             listOf(MONTH, DATE),
+            listOf(MONTH, DATE, NOTE_1),
+            listOf(MONTH, NOTE_1, DATE),
             listOf(MONTH, NOTE_1),
             listOf(NOTE_1, MONTH),
             listOf(MONTH, CATEGORY, NOTE_1),
@@ -149,7 +153,9 @@ internal class GroupableRow<R>(
     val isNonDirectionalTransfer: Boolean,
     val accumulated: Double,
     /** Position in chronological order, used to find each group's closing balance. */
-    val chronoIndex: Int
+    val chronoIndex: Int,
+    /** The account this row moves money in or out of (one side of a transfer). */
+    val accountName: String? = null
 )
 
 private class Bucket<R>(val label: String, val isBlank: Boolean, val sortText: String, val firstSeen: Int) {
@@ -186,7 +192,7 @@ internal fun <R> buildDetailGroupTree(
             DetailGroupLevel.NOTE_1 -> textBucket(tx.note, "No Note 1")
             DetailGroupLevel.NOTE_2 -> textBucket(tx.note2, "No Note 2")
             DetailGroupLevel.ACCOUNT -> {
-                val name = if (tx.txType() == TransactionType.TRANSFER) {
+                val name = item.accountName ?: if (tx.txType() == TransactionType.TRANSFER) {
                     "${bundle.accountName(tx.accountId)} → ${bundle.accountName(tx.toAccountId)}"
                 } else {
                     bundle.accountName(tx.accountId)
@@ -199,10 +205,7 @@ internal fun <R> buildDetailGroupTree(
                 } else {
                     val cat = bundle.categoryById(tx.categoryId)?.name?.trim().orEmpty()
                     val sub = tx.subcategory?.trim().orEmpty()
-                    when {
-                        cat.isNotEmpty() && sub.isNotEmpty() -> "$cat / $sub"
-                        else -> cat
-                    }
+                    sub.ifEmpty { cat }
                 }
                 textBucket(text, "No Category")
             }
@@ -332,10 +335,11 @@ internal fun DetailGroupHeaderRow(
         1 -> LedgerBlue
         else -> LedgerAmber
     }
+    // Group headings carry the highlight (like the date strips on the Transactions tab).
     val bg = when (node.depth) {
-        0 -> if (expanded) LedgerSurfaceElevated else LedgerSurface
-        1 -> LedgerSurfaceElevated.copy(alpha = 0.6f)
-        else -> LedgerSurfaceElevated.copy(alpha = 0.32f)
+        0 -> LedgerAccent.copy(alpha = if (expanded) 0.16f else 0.10f)
+        1 -> LedgerAccent.copy(alpha = 0.07f)
+        else -> LedgerSurface
     }
     val netRounded = node.net.roundToLong()
     val netColor = when {
@@ -345,31 +349,35 @@ internal fun DetailGroupHeaderRow(
     }
     val entryWord = if (node.entryCount == 1) "entry" else "entries"
 
-    Column(modifier = modifier.background(bg)) {
+    // Same gutter and inset as the entry rows below, so the heading's text starts where the rows'
+    // text starts and its Total / Cumulative columns sit exactly above the rows' amount / pill columns.
+    Column(
+        modifier = modifier
+            .padding(horizontal = ListGeometry.Gutter, vertical = 2.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(bg)
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = if (node.depth == 0) 56.dp else 46.dp)
+                .heightIn(min = if (node.depth == 0) 52.dp else 44.dp)
                 .clickable(onClick = onToggle)
-                .padding(start = 12.dp + (14 * node.depth).dp, end = 12.dp, top = 8.dp, bottom = 8.dp)
+                .padding(
+                    start = ListGeometry.Inset + (10 * node.depth).dp,
+                    end = ListGeometry.Inset,
+                    top = 7.dp,
+                    bottom = 7.dp
+                )
                 .testTag("detail_group_${node.depth}_${node.level.name.lowercase()}"),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .width(if (node.depth == 0) 3.dp else 2.dp)
-                    .height(if (node.depth == 0) 28.dp else 20.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(if (expanded) depthAccent else LedgerBorder)
-            )
-            Spacer(modifier = Modifier.width(5.dp))
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = if (expanded) "Collapse ${node.label}" else "Expand ${node.label}",
                 tint = if (expanded) depthAccent else LedgerTextMuted,
                 modifier = Modifier
                     .size(if (node.depth == 0) 20.dp else 18.dp)
-                    .rotate(rotation)
+                    .graphicsLayer { rotationZ = rotation }
             )
             Spacer(modifier = Modifier.width(5.dp))
             Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
@@ -420,51 +428,18 @@ internal fun DetailGroupHeaderRow(
                         maxLines = 1
                     )
                     val showXfer = netRounded == 0L && node.transferVolume.roundToLong() > 0L
-                    Text(
+                    FitText(
                         text = LedgerFormatters.formatAmount(if (showXfer) node.transferVolume else node.net),
-                        style = TabularAmountStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
-                        color = if (showXfer) LedgerTextSecondary else netColor,
-                        textAlign = TextAlign.End,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis
+                        style = TabularAmountStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
+                        color = if (showXfer) LedgerTextSecondary else netColor
                     )
                 }
             }
             if (showCumulative) {
-                Spacer(modifier = Modifier.width(6.dp))
+                Spacer(modifier = Modifier.width(DetailColumnGap))
                 val acc = node.closingAccumulated
                 if (acc != null) {
-                    val accRounded = acc.roundToLong()
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = LedgerSurfaceHighlight,
-                        border = BorderStroke(0.75.dp, LedgerBorder.copy(alpha = 0.6f)),
-                        modifier = Modifier.width(accColWidth)
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
-                            horizontalAlignment = Alignment.End
-                        ) {
-                            Text(
-                                text = "Cumulative",
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                                color = LedgerTextMuted,
-                                maxLines = 1
-                            )
-                            Text(
-                                text = LedgerFormatters.formatSignedLakhs(acc),
-                                style = TabularAmountStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium),
-                                color = when {
-                                    accRounded < 0L -> LedgerCoral
-                                    accRounded > 0L -> LedgerGreen
-                                    else -> LedgerTextPrimary
-                                },
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
-                    }
+                    CumulativePill(label = "Cumulative", value = acc, width = accColWidth, emphasised = true)
                 } else {
                     Spacer(modifier = Modifier.width(accColWidth))
                 }
@@ -474,6 +449,48 @@ internal fun DetailGroupHeaderRow(
             color = LedgerDivider.copy(alpha = if (node.depth == 0) 0.9f else 0.55f),
             thickness = if (node.depth == 0) 0.75.dp else 0.5.dp
         )
+    }
+}
+
+/** Space between the amount column and the cumulative column, in headings and rows alike. */
+internal val DetailColumnGap = 6.dp
+
+/** The running cumulative value (in Lakhs) shown at the right of Transactions Details headings and rows. */
+@Composable
+internal fun CumulativePill(
+    label: String,
+    value: Double,
+    width: Dp,
+    emphasised: Boolean = false
+) {
+    val rounded = value.roundToLong()
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = if (emphasised) LedgerSurfaceHighlight else LedgerSurfaceElevated,
+        border = if (emphasised) BorderStroke(0.75.dp, LedgerBorder.copy(alpha = 0.6f)) else null,
+        modifier = Modifier.width(width)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            horizontalAlignment = Alignment.End
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                color = LedgerTextMuted,
+                maxLines = 1,
+                softWrap = false
+            )
+            FitText(
+                text = LedgerFormatters.formatSignedLakhs(value),
+                style = TabularAmountStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
+                color = when {
+                    rounded < 0L -> LedgerCoral
+                    rounded > 0L -> LedgerGreen
+                    else -> LedgerTextPrimary
+                }
+            )
+        }
     }
 }
 

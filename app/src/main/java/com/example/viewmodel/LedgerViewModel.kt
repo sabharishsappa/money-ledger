@@ -21,6 +21,7 @@ import com.example.data.ReportPeriodMode
 import com.example.data.StatsPeriodType
 import com.example.data.TransactionType
 import com.example.data.UserSettings
+import com.example.domain.LedgerService
 import com.example.util.IncomeExpenseUploadPreview
 import com.example.util.LedgerExcelExporter
 import com.example.util.LedgerFormatters
@@ -654,6 +655,9 @@ class LedgerViewModel(
     private val repository: LedgerDataSource,
     private val currentUserId: String
 ) : ViewModel() {
+
+    /** Business rules shared with the Wi-Fi web access server. */
+    private val ledger = LedgerService(repository, currentUserId)
 
     private val _filterState = MutableStateFlow(
         FilterStatePersistence.restore(
@@ -1942,8 +1946,29 @@ class LedgerViewModel(
         request: LedgerEditRequest,
         onComplete: (Boolean) -> Unit = {}
     ) {
+        if (source != null && request.applyToExisting) {
+            val reSource = when (source) {
+                is LedgerEditSource.AccountLedger -> ReclassSource.AccountLedger(source.account)
+                is LedgerEditSource.CategoryLedger -> ReclassSource.IncomeExpenseLedger(source.categoryId, source.ledgerName)
+            }
+            reclassify(
+                bundle,
+                reSource,
+                ReclassTarget(
+                    level = ClassLevel.LEDGER,
+                    mainGroup = request.mainGroup,
+                    name = request.name,
+                    subGroup = request.subGroup,
+                    openingBalance = if (request.master == LedgerMaster.ACCOUNTS) request.openingBalance else null,
+                    includeInNetWorth = if (request.master == LedgerMaster.ACCOUNTS) request.includeInNetWorth else null
+                ),
+                onComplete
+            )
+            return
+        }
         val cleanName = request.name.trim().take(60)
-        val cleanSub = request.subGroup.trim().take(60)
+        // No sub-group given: the ledger stands in as its own sub-group.
+        val cleanSub = request.subGroup.trim().take(60).ifEmpty { cleanName }
         if (cleanName.isEmpty() || cleanSub.isEmpty()) {
             _toastMessage.tryEmit("Ledger name and Sub Group are required")
             onComplete(false)
@@ -2213,6 +2238,80 @@ class LedgerViewModel(
         }
     }
 
+    /**
+     * Moves any main group, sub-group or ledger to any level and main group, across Accounts and
+     * Income & Expenses, converting its entries. Works out every change first, so a move that is
+     * blocked changes nothing.
+     */
+    fun reclassify(
+        bundle: LedgerDataBundle,
+        source: ReclassSource,
+        target: ReclassTarget,
+        onComplete: (Boolean) -> Unit = {}
+    ) {
+        val plan = try {
+            ReclassPlanner(bundle).plan(source, target)
+        } catch (e: Exception) {
+            Log.w(TAG, "Reclassify plan failed", e)
+            ReclassPlan(error = e.localizedMessage ?: "Couldn't work out the move")
+        }
+        plan.error?.let {
+            _toastMessage.tryEmit(it)
+            onComplete(false)
+            return
+        }
+        viewModelScope.launch {
+            try {
+                applyReclassPlan(bundle, plan)
+                _toastMessage.tryEmit(plan.summary)
+                onComplete(true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Reclassify failed", e)
+                _toastMessage.tryEmit(e.localizedMessage ?: "Failed to move")
+                onComplete(false)
+            }
+        }
+    }
+
+    private suspend fun applyReclassPlan(bundle: LedgerDataBundle, plan: ReclassPlan) {
+        val uid = currentUserId
+        plan.mainGroups.forEach { repository.saveMainGroup(uid, it.id, it.name, it.accountNature(), it.sortOrder).getOrThrow() }
+        plan.groups.forEach {
+            repository.saveAccountGroup(uid, it.id, it.name, it.nature(), it.sortOrder, it.mainGroupId).getOrThrow()
+        }
+        plan.accounts.forEach {
+            repository.saveAccount(
+                uid, it.id, it.groupId, it.name, it.initialBalance, it.nature(), it.note, it.sortOrder, it.includeInNetWorth
+            ).getOrThrow()
+            if (it.archived.not() && bundle.accounts.firstOrNull { a -> a.id == it.id }?.archived == true) {
+                repository.setAccountArchived(uid, it.id, false).getOrThrow()
+            }
+        }
+        plan.categories.forEach {
+            repository.saveCategory(uid, it.id, it.name, it.categoryType(), it.colorHex, it.subcategories, it.sortOrder, it.mainGroup)
+                .getOrThrow()
+        }
+        plan.transactions.forEach { repository.saveTransaction(uid, it.id, it).getOrThrow() }
+        plan.deleteAccounts.forEach { repository.deleteAccount(uid, it).getOrThrow() }
+        plan.deleteGroups.forEach { repository.deleteAccountGroup(uid, it).getOrThrow() }
+        plan.deleteMainGroups.forEach { repository.deleteMainGroup(uid, it).getOrThrow() }
+        plan.deleteCategories.forEach { repository.deleteCategory(uid, it).getOrThrow() }
+        if (plan.needsSubcategories && !bundle.settings.subcategoryEnabled) {
+            val st = bundle.settings
+            repository.updateSettings(
+                userId = uid,
+                mainCurrencyCode = st.mainCurrencyCode,
+                mainCurrencySymbol = st.mainCurrencySymbol,
+                subcategoryEnabled = true,
+                startScreen = st.startScreen,
+                monthlyStartDate = st.monthlyStartDate,
+                weeklyStartDay = st.weeklyStartDay
+            )
+        }
+    }
+
     fun uploadIncomeExpenseCategories(
         bundle: LedgerDataBundle,
         preview: IncomeExpenseUploadPreview,
@@ -2328,7 +2427,7 @@ class LedgerViewModel(
         onComplete: (Boolean) -> Unit = {}
     ) {
         viewModelScope.launch {
-            val result = repository.saveTransaction(currentUserId, existingId, tx)
+            val result = ledger.saveTransaction(existingId, tx)
             result.onSuccess {
                 onComplete(true)
             }.onFailure { err ->
@@ -2343,7 +2442,7 @@ class LedgerViewModel(
         onComplete: (Boolean) -> Unit = {}
     ) {
         viewModelScope.launch {
-            val result = repository.saveTransaction(currentUserId, null, tx.copy(id = ""))
+            val result = ledger.copyTransaction(tx)
             result.onSuccess {
                 _toastMessage.tryEmit("Entry copied to ${LedgerFormatters.formatShortDate(tx.epochDay)}")
                 onComplete(true)
@@ -2356,7 +2455,7 @@ class LedgerViewModel(
 
     fun deleteTransaction(txId: String, onComplete: (Boolean) -> Unit = {}) {
         viewModelScope.launch {
-            val result = repository.deleteTransaction(currentUserId, txId)
+            val result = ledger.deleteTransaction(txId)
             result.onSuccess {
                 _toastMessage.tryEmit("Transaction deleted")
                 onComplete(true)
@@ -2373,9 +2472,8 @@ class LedgerViewModel(
         nature: AccountNature? = null,
         sortOrder: Long
     ) {
-        val resolvedNature = nature ?: MainAccountGroup.inferNatureFromName(name)
         viewModelScope.launch {
-            repository.saveMainGroup(currentUserId, existingId, name, resolvedNature, sortOrder)
+            ledger.saveMainGroup(existingId, name, nature, sortOrder)
                 .onSuccess {
                     _toastMessage.tryEmit(if (existingId == null) "Main group created" else "Main group updated")
                 }
@@ -2387,12 +2485,12 @@ class LedgerViewModel(
 
     /** Deletes a main group that has no sub-groups. */
     fun deleteUnusedMainGroup(bundle: LedgerDataBundle, mainGroupId: String) {
-        if (bundle.accountGroups.any { it.resolvedMainGroupId() == mainGroupId && !it.archived }) {
-            _toastMessage.tryEmit("Move or delete its sub-groups first")
+        ledger.mainGroupDeleteBlocker(bundle, mainGroupId)?.let {
+            _toastMessage.tryEmit(it)
             return
         }
         viewModelScope.launch {
-            repository.deleteMainGroup(currentUserId, mainGroupId)
+            ledger.deleteMainGroup(bundle, mainGroupId)
                 .onSuccess { _toastMessage.tryEmit("Main group deleted") }
                 .onFailure { _toastMessage.tryEmit(it.localizedMessage ?: "Failed to delete main group") }
         }
@@ -2400,12 +2498,12 @@ class LedgerViewModel(
 
     /** Deletes an Accounts sub-group that has no ledgers. */
     fun deleteUnusedAccountSubGroup(bundle: LedgerDataBundle, groupId: String) {
-        if (bundle.accounts.any { it.groupId == groupId }) {
-            _toastMessage.tryEmit("Move or delete its ledgers first")
+        ledger.accountSubGroupDeleteBlocker(bundle, groupId)?.let {
+            _toastMessage.tryEmit(it)
             return
         }
         viewModelScope.launch {
-            repository.deleteAccountGroup(currentUserId, groupId)
+            ledger.deleteAccountSubGroup(bundle, groupId)
                 .onSuccess { _toastMessage.tryEmit("Sub-group deleted") }
                 .onFailure { _toastMessage.tryEmit(it.localizedMessage ?: "Failed to delete sub-group") }
         }
@@ -2413,12 +2511,12 @@ class LedgerViewModel(
 
     /** Deletes an account ledger that no entry uses. */
     fun deleteUnusedAccountLedger(bundle: LedgerDataBundle, accountId: String) {
-        if (bundle.transactions.any { it.accountId == accountId || it.toAccountId == accountId }) {
-            _toastMessage.tryEmit("This ledger has entries, so it can't be deleted")
+        ledger.accountLedgerDeleteBlocker(bundle, accountId)?.let {
+            _toastMessage.tryEmit(it)
             return
         }
         viewModelScope.launch {
-            repository.deleteAccount(currentUserId, accountId)
+            ledger.deleteAccountLedger(bundle, accountId)
                 .onSuccess { _toastMessage.tryEmit("Ledger deleted") }
                 .onFailure { _toastMessage.tryEmit(it.localizedMessage ?: "Failed to delete ledger") }
         }
@@ -2618,6 +2716,27 @@ class LedgerViewModel(
         val cleanName = ledgerName.trim().take(60)
         if (cleanName.isEmpty()) {
             _toastMessage.tryEmit("Ledger name cannot be empty")
+            return
+        }
+        if (categoryId.startsWith(com.example.ui.screens.NEW_SUBGROUP_PREFIX)) {
+            // No sub-group yet: the ledger is its own sub-group (same name).
+            val type = CategoryType.safeValueOf(categoryId.removePrefix(com.example.ui.screens.NEW_SUBGROUP_PREFIX))
+            val existing = bundle.categories.firstOrNull { it.categoryType() == type && it.name.trim().equals(cleanName, ignoreCase = true) }
+            if (existing != null) {
+                addCategoryLedger(bundle, existing.id, cleanName, onComplete)
+                return
+            }
+            val newId = "cat_${UUID.randomUUID().toString().replace("-", "").take(12)}"
+            viewModelScope.launch {
+                repository.saveCategory(
+                    currentUserId, newId, cleanName, type,
+                    com.example.ui.theme.ChartColorHexes[bundle.categories.size % com.example.ui.theme.ChartColorHexes.size],
+                    listOf(cleanName), (bundle.categories.maxOfOrNull { it.sortOrder } ?: 0L) + 1L
+                ).onSuccess {
+                    _toastMessage.tryEmit("Ledger \"$cleanName\" created")
+                    onComplete(newId, cleanName)
+                }.onFailure { _toastMessage.tryEmit(it.localizedMessage ?: "Failed to create ledger") }
+            }
             return
         }
         val category = bundle.categories.firstOrNull { it.id == categoryId }

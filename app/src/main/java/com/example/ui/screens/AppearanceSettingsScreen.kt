@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.border
 import com.example.ui.theme.LedgerCoral
 import androidx.compose.ui.graphics.Color
 import kotlin.math.roundToInt
@@ -86,6 +87,7 @@ import com.example.util.AppTextSize
 import com.example.util.AppThemeMode
 import com.example.util.AppearanceManager
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun AppearanceSettingsScreen(
     currencySymbol: String,
@@ -183,6 +185,60 @@ fun AppearanceSettingsScreen(
                                 .weight(1f)
                                 .testTag("theme_mode_${mode.name.lowercase()}")
                         )
+                    }
+                }
+
+                // Theme colour: the brand accent for buttons, tabs, selection and hero cards.
+                AppearanceSectionHeader(
+                    icon = Icons.Filled.Palette,
+                    title = "Theme Colour",
+                    subtitle = "Pick the colour used for buttons, tabs and highlights"
+                )
+                androidx.compose.foundation.layout.FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    com.example.util.AppAccent.entries.forEach { acc ->
+                        val selected = appearance.accent == acc
+                        val swatch = androidx.compose.ui.graphics.Color(
+                            if (com.example.ui.theme.LocalLedgerColors.current.isDark) acc.dark else acc.light
+                        )
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { AppearanceManager.setAccent(context, acc) }
+                                .padding(4.dp)
+                                .testTag("theme_accent_${acc.name.lowercase()}")
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .background(swatch, androidx.compose.foundation.shape.CircleShape)
+                                    .border(
+                                        width = if (selected) 3.dp else 0.dp,
+                                        color = if (selected) LedgerTextPrimary else androidx.compose.ui.graphics.Color.Transparent,
+                                        shape = androidx.compose.foundation.shape.CircleShape
+                                    )
+                            ) {
+                                if (selected) {
+                                    Icon(
+                                        Icons.Filled.Check,
+                                        contentDescription = null,
+                                        tint = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.75f),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                            Text(
+                                acc.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (selected) LedgerTextPrimary else LedgerTextSecondary,
+                                modifier = Modifier.padding(top = 4.dp)
+                            )
+                        }
                     }
                 }
 

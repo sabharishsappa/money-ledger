@@ -16,8 +16,10 @@ android {
     applicationId = "com.aistudio.moneyledger.vkpqzm"
     minSdk = 24
     targetSdk = 36
-    versionCode = 1
-    versionName = "1.0"
+    // CI passes a growing build number and a readable name (for example 1.57 or 1.57-pr14) so
+    // every published APK is a distinct, numbered version that installs over the previous one.
+    versionCode = providers.gradleProperty("moneyledger.versionCode").orNull?.toIntOrNull() ?: 1
+    versionName = providers.gradleProperty("moneyledger.versionName").orNull ?: "1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -67,6 +69,20 @@ android {
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_11
     targetCompatibility = JavaVersion.VERSION_11
+    // The Wi-Fi web server (Ktor) uses newer Java library APIs; this backports them to Android 7.
+    isCoreLibraryDesugaringEnabled = true
+  }
+  packaging {
+    resources {
+      // Duplicate metadata files shipped inside the Ktor / kotlinx jars.
+      excludes += setOf(
+        "META-INF/INDEX.LIST",
+        "META-INF/io.netty.versions.properties",
+        "META-INF/DEPENDENCIES",
+        "META-INF/{AL2.0,LGPL2.1}",
+        "META-INF/versions/9/previous-compilation-data.bin"
+      )
+    }
   }
   buildFeatures {
     compose = true
@@ -94,6 +110,9 @@ googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.W
 dependencies {
   implementation(platform(libs.androidx.compose.bom))
   implementation(platform(libs.firebase.bom))
+  // Wi-Fi web access: the reusable server module plus Ktor's JSON helpers it exposes.
+  implementation(project(":lan-server"))
+  coreLibraryDesugaring(libs.desugar.jdk.libs)
   // implementation(libs.accompanist.permissions)
   implementation(libs.androidx.activity.compose)
   implementation(libs.androidx.biometric)
@@ -139,6 +158,7 @@ dependencies {
   testImplementation(libs.junit)
   testImplementation(libs.kotlinx.coroutines.test)
   testImplementation(libs.robolectric)
+  testImplementation(libs.ktor.server.test.host)
   androidTestImplementation(platform(libs.androidx.compose.bom))
   androidTestImplementation(libs.androidx.compose.ui.test.junit4)
   androidTestImplementation(libs.androidx.espresso.core)

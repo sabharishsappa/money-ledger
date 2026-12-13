@@ -121,6 +121,12 @@ import java.io.File
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
+/** Budget row id used for the overall "Total Expenses" limit (not a real category). */
+const val TOTAL_EXPENSES_BUDGET_ID = "__total_expenses__"
+
+fun totalExpensesBudgetCategory(): Category =
+    Category(id = TOTAL_EXPENSES_BUDGET_ID, name = "Total Expenses", type = CategoryType.EXPENSE.name, colorHex = "#8C7BFF")
+
 @Immutable
 data class BudgetTarget(
     val category: Category,
@@ -199,7 +205,8 @@ data class MonthlyBudgetSummary(
     val budgetedItems: List<CategoryBudgetProgress>,
     val unbudgetedItems: List<UnbudgetedCategorySpend>,
     val overBudgetCount: Int,
-    val nearLimitCount: Int
+    val nearLimitCount: Int,
+    val totalBudget: Budget? = null
 ) {
     val overallRatio: Float
         get() = if (totalBudgeted > 0.0) (totalSpentInBudgeted / totalBudgeted).toFloat() else 0f
@@ -359,7 +366,16 @@ fun computeMonthlyBudgetSummary(
         }
     }
 
+    // A Total Expenses budget, when set, is the overall limit for the whole month.
+    val totalBudget = activeBudgets.firstOrNull { it.categoryId == TOTAL_EXPENSES_BUDGET_ID }
+    val monthTotal = monthExpenses.sumOf { it.amount }
+    if (totalBudget != null) {
+        totalBudgeted = totalBudget.monthlyLimit
+        totalSpentInBudgeted = monthTotal
+    }
+
     return MonthlyBudgetSummary(
+        totalBudget = totalBudget,
         totalBudgeted = totalBudgeted,
         totalSpentInBudgeted = totalSpentInBudgeted,
         totalMonthExpense = monthExpenses.sumOf { it.amount },
@@ -714,7 +730,7 @@ fun MonthlyBudgetContent(
         ) {
             // Overall Monthly Budget Summary Card or Empty Onboarding Hero
             item(key = "budget_overview_card") {
-                if (summary.budgetedItems.isEmpty()) {
+                if (summary.budgetedItems.isEmpty() && summary.totalBudget == null) {
                     EmptyBudgetHeroCard(
                         monthLabel = monthLabel,
                         totalMonthExpense = summary.totalMonthExpense,
@@ -735,6 +751,17 @@ fun MonthlyBudgetContent(
                         modifier = Modifier.fillMaxWidth().widthIn(max = 720.dp)
                     )
                 }
+            }
+
+            // Level 1: Total Expenses budget
+            item(key = "budget_total_expenses_row") {
+                TotalExpensesBudgetRow(
+                    totalBudget = summary.totalBudget,
+                    spent = summary.totalMonthExpense,
+                    symbol = symbol,
+                    onClick = { editingTarget = BudgetTarget(totalExpensesBudgetCategory()) },
+                    modifier = Modifier.fillMaxWidth().widthIn(max = 720.dp)
+                )
             }
 
             // Active Budgets (Expense Group & Ledger Level)
@@ -888,7 +915,7 @@ fun MonthlyBudgetContent(
             b.categoryId == target.category.id &&
                 b.normalizedSubcategory().equals(target.normalizedSubcategory, ignoreCase = true)
         }
-        val spentThisMonth = summary.budgetedItems
+        val spentThisMonth = if (target.category.id == TOTAL_EXPENSES_BUDGET_ID) summary.totalMonthExpense else summary.budgetedItems
             .firstOrNull {
                 it.category.id == target.category.id &&
                     it.normalizedSubcategory.equals(target.normalizedSubcategory, ignoreCase = true)
@@ -960,6 +987,67 @@ fun MonthlyBudgetContent(
                 shareBudgetPdf(input)
             }
         )
+    }
+}
+
+@Composable
+private fun TotalExpensesBudgetRow(
+    totalBudget: Budget?,
+    spent: Double,
+    symbol: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val limit = totalBudget?.monthlyLimit ?: 0.0
+    val ratio = if (limit > 0.0) (spent / limit).toFloat() else 0f
+    val over = limit > 0.0 && spent > limit + 0.004
+    val color = if (totalBudget == null) LedgerAccent else budgetStatusColor(ratio, over)
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(16.dp),
+        color = LedgerSurface,
+        border = BorderStroke(1.dp, color.copy(alpha = 0.35f)),
+        modifier = modifier.testTag("budget_total_expenses_row")
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "Total Expenses",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = LedgerTextPrimary,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = if (totalBudget == null) {
+                        "Set overall limit"
+                    } else {
+                        "${LedgerFormatters.formatLakhs(spent, symbol)} / ${LedgerFormatters.formatLakhs(limit, symbol)}"
+                    },
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = color
+                )
+            }
+            if (totalBudget != null) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(5.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(LedgerSurfaceElevated)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(ratio.coerceIn(0f, 1f))
+                            .height(5.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(color)
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -1113,21 +1201,21 @@ private fun OverallBudgetHeroCard(
                 verticalAlignment = Alignment.Bottom,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Text(
+                com.example.ui.components.FitText(
                     text = LedgerFormatters.formatLakhs(summary.totalSpentInBudgeted, symbol),
                     style = TabularAmountStyle.copy(fontSize = 24.sp, fontWeight = FontWeight.SemiBold),
                     color = LedgerTextPrimary,
-                    maxLines = 1,
-                    softWrap = false,
                     modifier = Modifier.testTag("budget_overall_spent")
+                ,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Start
                 )
-                Text(
+                com.example.ui.components.FitText(
                     text = "of ${LedgerFormatters.formatLakhs(summary.totalBudgeted, symbol)}",
                     style = TabularAmountStyle.copy(fontSize = 14.sp),
                     color = LedgerTextSecondary,
-                    maxLines = 1,
-                    softWrap = false,
                     modifier = Modifier.padding(bottom = 3.dp)
+                ,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Start
                 )
             }
 
@@ -1159,15 +1247,14 @@ private fun OverallBudgetHeroCard(
                         color = LedgerTextMuted
                     )
                     Spacer(modifier = Modifier.height(2.dp))
-                    Text(
+                    com.example.ui.components.FitText(
                         text = LedgerFormatters.formatLakhs(
                             kotlin.math.abs(summary.remaining),
                             symbol
                         ),
                         style = TabularAmountStyle.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Medium),
                         color = if (summary.isOverBudget) LedgerCoral else LedgerGreen,
-                        maxLines = 1,
-                        softWrap = false
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Start
                     )
                 }
 
@@ -1189,12 +1276,11 @@ private fun OverallBudgetHeroCard(
                     } else {
                         summary.totalMonthExpense
                     }
-                    Text(
+                    com.example.ui.components.FitText(
                         text = LedgerFormatters.formatLakhs(secondaryVal, symbol),
                         style = TabularAmountStyle.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Medium),
                         color = LedgerTextPrimary,
-                        maxLines = 1,
-                        softWrap = false
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Start
                     )
                 }
             }
@@ -1320,14 +1406,13 @@ private fun CategoryBudgetProgressCard(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
+                    com.example.ui.components.FitText(
                         text = "${LedgerFormatters.formatLakhs(item.spent, symbol)} / ${LedgerFormatters.formatLakhs(item.budget.monthlyLimit, symbol)}",
                         style = TabularAmountStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.Normal),
                         color = LedgerTextPrimary,
-                        maxLines = 1,
-                        softWrap = false
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Start
                     )
-                    Text(
+                    com.example.ui.components.FitText(
                         text = if (item.isOverBudget) {
                             "Over by ${LedgerFormatters.formatLakhs(-item.remaining, symbol)}"
                         } else {
@@ -1335,8 +1420,7 @@ private fun CategoryBudgetProgressCard(
                         },
                         style = TabularAmountStyle.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Medium),
                         color = if (item.isOverBudget) LedgerCoral else LedgerTextSecondary,
-                        maxLines = 1,
-                        softWrap = false
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Start
                     )
                 }
             }
@@ -1442,12 +1526,11 @@ private fun CategoryBudgetProgressCard(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            Text(
+                            com.example.ui.components.FitText(
                                 text = LedgerFormatters.formatLakhs(tx.amount, symbol),
                                 style = TabularAmountStyle.copy(fontSize = 13.5.sp, fontWeight = FontWeight.Normal),
                                 color = LedgerCoral,
-                                maxLines = 1,
-                                softWrap = false
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Start
                             )
                         }
                     }
@@ -1583,12 +1666,11 @@ private fun UnbudgetedCategoryRow(
                                 overflow = TextOverflow.Ellipsis
                             )
                             if (ledger.spent > 0.0) {
-                                Text(
+                                com.example.ui.components.FitText(
                                     text = LedgerFormatters.formatLakhs(ledger.spent, symbol),
                                     style = TabularAmountStyle.copy(fontSize = 11.sp),
                                     color = LedgerTextMuted,
-                                    maxLines = 1,
-                                    softWrap = false
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Start
                                 )
                             }
                         }
@@ -2207,12 +2289,11 @@ private fun PdfPreviewRow(label: String, value: String, valueColor: Color) {
             style = MaterialTheme.typography.labelSmall,
             color = LedgerTextMuted
         )
-        Text(
+        com.example.ui.components.FitText(
             text = value,
             style = TabularAmountStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium),
             color = valueColor,
-            maxLines = 1,
-            softWrap = false
+            textAlign = androidx.compose.ui.text.style.TextAlign.Start
         )
     }
 }

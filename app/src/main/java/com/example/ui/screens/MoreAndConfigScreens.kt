@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.ui.graphics.graphicsLayer
 import com.example.ui.theme.LedgerAccentDeep
 import com.example.ui.theme.LedgerAccent
 import androidx.activity.compose.BackHandler
@@ -63,6 +64,7 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.filled.RemoveCircle
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Settings
@@ -88,7 +90,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -145,7 +146,8 @@ enum class ConfigRoute {
     REPEAT_SETTING,
     APP_LOCK,
     APPEARANCE,
-    BACKUP_RESTORE
+    BACKUP_RESTORE,
+    WIFI_ACCESS
 }
 
 @Composable
@@ -156,6 +158,7 @@ fun MoreScreen(
     onOpenAppLock: () -> Unit = {},
     onOpenAppearance: () -> Unit = {},
     onOpenBackupRestore: () -> Unit = {},
+    onOpenWifiAccess: () -> Unit = {},
     onOpenBudgets: () -> Unit,
     onMassExport: () -> Unit = {},
     onMassImport: () -> Unit = {},
@@ -258,18 +261,9 @@ fun MoreScreen(
                         icon = Icons.Filled.Settings,
                         iconTint = LedgerAccent,
                         title = "Configuration",
-                        subtitle = "Accounts, categories, currency & repeat rules",
+                        subtitle = "Accounts, categories, budgets, currency & repeat rules",
                         onClick = onOpenConfiguration,
                         modifier = Modifier.testTag("more_configuration_tile")
-                    )
-                    SettingsDivider()
-                    SettingsListRow(
-                        icon = Icons.Filled.AccountBalanceWallet,
-                        iconTint = LedgerCoral,
-                        title = "Budgets",
-                        subtitle = "Monthly spending limits by category",
-                        onClick = onOpenBudgets,
-                        modifier = Modifier.testTag("more_budgets_tile")
                     )
                 }
 
@@ -295,28 +289,23 @@ fun MoreScreen(
                         subtitle = if (lastBackupMillis > 0L) {
                             "Last backup: ${LedgerBackupManager.formatTimestamp(lastBackupMillis)}"
                         } else {
-                            "Full backup & restore (accounts, entries, budgets)"
+                            "Full backup, restore, mass Excel export & import"
                         },
                         onClick = onOpenBackupRestore,
                         modifier = Modifier.testTag("more_backup_restore_tile")
                     )
                     SettingsDivider()
                     SettingsListRow(
-                        icon = Icons.Filled.FileDownload,
-                        iconTint = LedgerAmber,
-                        title = "Mass Export (all data)",
-                        subtitle = "One Excel file with 2 sheets: Entries and Accounts",
-                        onClick = onMassExport,
-                        modifier = Modifier.testTag("more_mass_export_tile")
-                    )
-                    SettingsDivider()
-                    SettingsListRow(
-                        icon = Icons.Filled.FileUpload,
-                        iconTint = LedgerAmber,
-                        title = "Mass Import (all data)",
-                        subtitle = "Import a Mass Export file: accounts first, then entries",
-                        onClick = onMassImport,
-                        modifier = Modifier.testTag("more_mass_import_tile")
+                        icon = Icons.Filled.Wifi,
+                        iconTint = LedgerAccent,
+                        title = "Wi-Fi Manager",
+                        subtitle = if (com.example.web.LedgerWebAccess.isRunning) {
+                            "On · open the address shown on a computer"
+                        } else {
+                            "View and edit your ledger from a computer's browser"
+                        },
+                        onClick = onOpenWifiAccess,
+                        modifier = Modifier.testTag("more_wifi_access_tile")
                     )
                     SettingsDivider()
                     SettingsListRow(
@@ -593,6 +582,7 @@ fun ConfigurationHostScreen(
                 currencySymbol = bundle.settings.mainCurrencySymbol,
                 onBack = { navigateUp() }
             )
+            ConfigRoute.WIFI_ACCESS -> WifiAccessScreen(onBack = { navigateUp() })
             ConfigRoute.BACKUP_RESTORE -> BackupRestoreScreen(
                 bundle = bundle,
                 viewModel = viewModel,
@@ -899,7 +889,7 @@ private fun AccountsSettingScreen(
                                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                                 contentDescription = if (isMainExpanded) "Collapse ${mg.name}" else "Expand ${mg.name}",
                                 tint = mainAccent,
-                                modifier = Modifier.size(20.dp).rotate(chevronRot)
+                                modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = chevronRot }
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Column(modifier = Modifier.weight(1f)) {
@@ -1007,7 +997,7 @@ private fun AccountsSettingScreen(
                                             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                                             contentDescription = if (isSubExpanded) "Collapse ${sub.name}" else "Expand ${sub.name}",
                                             tint = LedgerTextSecondary,
-                                            modifier = Modifier.size(18.dp).rotate(subChevronRot)
+                                            modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = subChevronRot }
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Column(modifier = Modifier.weight(1f)) {
@@ -1114,13 +1104,13 @@ private fun AccountsSettingScreen(
                                                         )
                                                     }
                                                 }
-                                                Text(
+                                                com.example.ui.components.FitText(
                                                     text = LedgerFormatters.formatSignedWhole(accItem.balance, symbol),
                                                     style = TabularAmountStyle.copy(fontSize = 13.sp),
                                                     color = balColor,
-                                                    maxLines = 1,
-                                                    softWrap = false,
                                                     modifier = Modifier.padding(end = 4.dp)
+                                                ,
+                                                    textAlign = androidx.compose.ui.text.style.TextAlign.Start
                                                 )
                                                 IconButton(
                                                     onClick = { pendingArchiveLedger = accItem.account },
@@ -1515,7 +1505,7 @@ private fun CategorySettingScreen(
                             tint = LedgerTextSecondary,
                             modifier = Modifier
                                 .size(18.dp)
-                                .rotate(chevronRotation)
+                                .graphicsLayer { rotationZ = chevronRotation }
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Box(
@@ -1930,13 +1920,13 @@ private fun TagSettingScreen(
                                 )
                             }
                         }
-                        Text(
+                        com.example.ui.components.FitText(
                             text = LedgerFormatters.formatSignedWhole(net, symbol),
                             style = TabularAmountStyle.copy(fontSize = 14.sp, fontWeight = FontWeight.Normal),
                             color = netColor,
-                            maxLines = 1,
-                            softWrap = false,
                             modifier = Modifier.padding(end = 4.dp)
+                        ,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Start
                         )
                         IconButton(
                             onClick = { renamingTag = tag },

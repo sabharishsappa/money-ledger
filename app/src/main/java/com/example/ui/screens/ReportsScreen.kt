@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.border
 import com.example.ui.theme.LedgerAccent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -72,7 +74,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -332,7 +333,7 @@ fun ReportsScreen(
                                 imageVector = Icons.Filled.KeyboardArrowDown,
                                 contentDescription = "Select report period",
                                 tint = LedgerTextSecondary,
-                                modifier = Modifier.size(18.dp).rotate(chevronRot)
+                                modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = chevronRot }
                             )
                         }
                     }
@@ -464,19 +465,18 @@ fun ReportsScreen(
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 14.dp),
-                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                        .padding(horizontal = 14.dp)
+                                        .clip(RoundedCornerShape(20.dp))
+                                        .background(LedgerSurface)
+                                        .border(1.dp, LedgerBorder.copy(alpha = 0.4f), RoundedCornerShape(20.dp))
                                 ) {
-                                    tiles.chunked(2).forEach { pair ->
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                        ) {
-                                            pair.forEach { spec ->
-                                                ReportTile(spec = spec, modifier = Modifier.weight(1f))
-                                            }
-                                            if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
-                                        }
+                                    tiles.forEachIndexed { i, spec ->
+                                        ReportTile(spec = spec, modifier = Modifier.fillMaxWidth())
+                                        if (i < tiles.lastIndex) HorizontalDivider(
+                                            color = LedgerDivider.copy(alpha = 0.6f),
+                                            thickness = 0.5.dp,
+                                            modifier = Modifier.padding(start = 62.dp)
+                                        )
                                     }
                                 }
 
@@ -748,12 +748,11 @@ private fun ReportListItemRow(
         }
         if (previewValue != null) {
             Spacer(modifier = Modifier.width(8.dp))
-            Text(
+            com.example.ui.components.FitText(
                 text = previewValue,
                 style = TabularAmountStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium),
                 color = previewColor,
-                maxLines = 1,
-                softWrap = false
+                textAlign = androidx.compose.ui.text.style.TextAlign.Start
             )
         }
         Spacer(modifier = Modifier.width(6.dp))
@@ -825,14 +824,13 @@ private fun NetWorthHeroCard(
                 transitionSpec = { LedgerMotion.fastFadeTransform() },
                 label = "net_worth_value_anim"
             ) { formattedNet ->
-                Text(
+                com.example.ui.components.FitText(
                     text = formattedNet,
                     style = TabularAmountStyle.copy(fontSize = 26.sp, fontWeight = FontWeight.SemiBold),
                     color = netColor,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.testTag("reports_net_worth_value")
+                ,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Start
                 )
             }
 
@@ -856,13 +854,11 @@ private fun NetWorthHeroCard(
                         Text("Assets", style = MaterialTheme.typography.labelSmall, color = LedgerTextSecondary)
                     }
                     Spacer(modifier = Modifier.height(2.dp))
-                    Text(
+                    com.example.ui.components.FitText(
                         text = LedgerFormatters.formatLakhs(point.assets, symbol, showNegativeSign = true),
                         style = TabularAmountStyle.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Medium),
                         color = if (point.assets.roundToLong() < 0L) LedgerCoral else LedgerBlue,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Start
                     )
                 }
 
@@ -878,13 +874,11 @@ private fun NetWorthHeroCard(
                         Text("Liabilities", style = MaterialTheme.typography.labelSmall, color = LedgerTextSecondary)
                     }
                     Spacer(modifier = Modifier.height(2.dp))
-                    Text(
+                    com.example.ui.components.FitText(
                         text = LedgerFormatters.formatLakhs(point.liabilities, symbol, showNegativeSign = true),
                         style = TabularAmountStyle.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Medium),
                         color = LedgerCoral,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Start
                     )
                 }
             }
@@ -1008,6 +1002,8 @@ private fun NetWorthChartCard(
                         maxLines = 1,
                         modifier = Modifier.align(Alignment.TopEnd)
                     )
+                    // Hide the bottom (negative) label when it would sit on top of the "0" label.
+                    val roomBelowZero = chartHeight - chartHeight * zeroRatioFromTop
                     if (niceNeg > 0.0) {
                         Text(
                             text = "0",
@@ -1018,7 +1014,7 @@ private fun NetWorthChartCard(
                                 .align(Alignment.TopEnd)
                                 .padding(top = (chartHeight * zeroRatioFromTop - 7.dp).coerceAtLeast(0.dp))
                         )
-                        Text(
+                        if (roomBelowZero >= 20.dp) Text(
                             text = LedgerFormatters.formatAxisLakhs(-niceNeg, symbol),
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                             color = LedgerCoral,
@@ -1049,11 +1045,11 @@ private fun NetWorthChartCard(
                         .weight(1f)
                         .fillMaxHeight()
                 ) {
-                    val slotWidthDp = if (mode == ReportPeriodMode.MONTHLY) {
-                        maxOf(54.dp, maxWidth / series.size.coerceAtLeast(1))
-                    } else {
-                        maxOf(58.dp, maxWidth / series.size.coerceAtLeast(1))
-                    }
+                    // A whole number of slots fills the visible width, so no month label is cut in half
+                    // at the edge when the chart is scrolled to the latest period.
+                    val minSlot = if (mode == ReportPeriodMode.MONTHLY) 54.dp else 58.dp
+                    val visibleSlots = (maxWidth / minSlot).toInt().coerceAtLeast(1)
+                    val slotWidthDp = maxOf(maxWidth / visibleSlots, maxWidth / series.size.coerceAtLeast(1))
                     val totalChartWidth = slotWidthDp * series.size.coerceAtLeast(1)
 
                     val chartDividerColor = LedgerDivider
@@ -1355,27 +1351,21 @@ private fun NetWorthPeriodTableCard(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(0.85f)
                     )
-                    Text(
+                    com.example.ui.components.FitText(
                         text = LedgerFormatters.formatLakhs(pt.assets, symbol, includeSymbol = false, showNegativeSign = true),
                         style = TabularAmountStyle.copy(fontSize = 12.sp),
                         color = if (pt.assets.roundToLong() < 0L) LedgerCoral else LedgerBlue,
                         textAlign = TextAlign.End,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
-                    Text(
+                    com.example.ui.components.FitText(
                         text = LedgerFormatters.formatLakhs(pt.liabilities, symbol, includeSymbol = false, showNegativeSign = true),
                         style = TabularAmountStyle.copy(fontSize = 12.sp),
                         color = if (pt.liabilities.roundToLong() != 0L) LedgerCoral else LedgerTextMuted,
                         textAlign = TextAlign.End,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
-                    Text(
+                    com.example.ui.components.FitText(
                         text = LedgerFormatters.formatLakhs(pt.netWorth, symbol, showNegativeSign = true),
                         style = TabularAmountStyle.copy(
                             fontSize = 12.sp,
@@ -1383,9 +1373,6 @@ private fun NetWorthPeriodTableCard(
                         ),
                         color = if (pt.netWorth.roundToLong() < 0L) LedgerCoral else LedgerTextPrimary,
                         textAlign = TextAlign.End,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1.1f)
                     )
                 }
@@ -1423,45 +1410,50 @@ private class ReportTileSpec(
     val onClick: () -> Unit
 )
 
-/** Square-ish report tile for the Reports grid: icon squircle, title, subtitle and a live figure. */
+/** Compact one-line report row: icon, title + short hint, live figure and a chevron. */
 @Composable
 private fun ReportTile(spec: ReportTileSpec, modifier: Modifier = Modifier) {
-    Surface(
-        onClick = spec.onClick,
-        shape = RoundedCornerShape(20.dp),
-        color = LedgerSurface,
-        border = BorderStroke(1.dp, LedgerBorder.copy(alpha = 0.4f)),
+    Row(
         modifier = modifier
-            .heightIn(min = 150.dp)
-            .testTag(spec.tag)
+            .clickable(onClick = spec.onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .testTag(spec.tag),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            com.example.ui.components.LedgerAvatar(text = spec.title, color = spec.tint, icon = spec.icon, size = 40.dp)
-            Spacer(modifier = Modifier.height(12.dp))
+        com.example.ui.components.LedgerAvatar(text = spec.title, color = spec.tint, icon = spec.icon, size = 38.dp)
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = spec.title,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
                 color = LedgerTextPrimary,
-                maxLines = 2,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = spec.subtitle,
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
+                style = MaterialTheme.typography.labelSmall,
                 color = LedgerTextMuted,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            Text(
-                text = spec.preview ?: "Open",
-                style = TabularAmountStyle.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold),
-                color = if (spec.preview != null) spec.previewColor else LedgerAccent,
                 maxLines = 1,
-                softWrap = false,
                 overflow = TextOverflow.Ellipsis
             )
         }
+        if (spec.preview != null) {
+            com.example.ui.components.FitText(
+                text = spec.preview,
+                style = TabularAmountStyle.copy(fontSize = 13.5.sp, fontWeight = FontWeight.Bold),
+                color = spec.previewColor,
+                modifier = Modifier.padding(start = 8.dp)
+            ,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Start
+            )
+        }
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = LedgerTextMuted,
+            modifier = Modifier.padding(start = 4.dp).size(20.dp)
+        )
     }
 }

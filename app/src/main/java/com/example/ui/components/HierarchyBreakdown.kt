@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
@@ -35,7 +36,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -238,7 +238,7 @@ private fun HierarchyRow(
                 modifier = Modifier
                     .padding(start = if (depth == 0) 6.dp else 0.dp)
                     .size(20.dp)
-                    .rotate(chevron)
+                    .graphicsLayer { rotationZ = chevron }
             )
         } else if (depth < 2) {
             Spacer(modifier = Modifier.width(if (depth == 0) 26.dp else 20.dp))
@@ -270,15 +270,14 @@ private fun HierarchyRow(
                 )
             }
         }
-        Text(
+        com.example.ui.components.FitText(
             text = LedgerFormatters.formatWholeAmount(node.amount, symbol),
             style = TabularAmountStyle.copy(
                 fontSize = if (depth == 0) 14.sp else 13.sp,
                 fontWeight = if (depth == 0) FontWeight.Medium else FontWeight.Normal
             ),
             color = node.amountColor,
-            maxLines = 1,
-            softWrap = false
+            textAlign = androidx.compose.ui.text.style.TextAlign.Start
         )
     }
 }

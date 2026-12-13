@@ -65,8 +65,6 @@ private fun buildLightScheme(p: LedgerColorPalette) = lightColorScheme(
     onError = Color.White
 )
 
-private val LedgerDarkColorScheme = buildDarkScheme(DarkLedgerPalette)
-private val LedgerLightColorScheme = buildLightScheme(LightLedgerPalette)
 
 val LedgerShapes = Shapes(
     extraSmall = RoundedCornerShape(10.dp),
@@ -88,8 +86,15 @@ fun MoneyLedgerTheme(
         AppThemeMode.SYSTEM -> systemDark
     }
 
-    val palette = if (useDark) DarkLedgerPalette else LightLedgerPalette
-    val colorScheme = if (useDark) LedgerDarkColorScheme else LedgerLightColorScheme
+    val palette = remember(useDark, appearance.accent) {
+        val base = if (useDark) DarkLedgerPalette else LightLedgerPalette
+        val a = appearance.accent
+        base.copy(
+            accent = Color(if (useDark) a.dark else a.light),
+            accentDeep = Color(a.deep)
+        )
+    }
+    val colorScheme = remember(palette) { if (useDark) buildDarkScheme(palette) else buildLightScheme(palette) }
     val typography = remember(appearance.textFormat) {
         buildLedgerTypography(appearance.textFormat)
     }

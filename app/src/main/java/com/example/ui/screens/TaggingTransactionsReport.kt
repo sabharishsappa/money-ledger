@@ -1,5 +1,10 @@
 package com.example.ui.screens
 
+import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
+import androidx.compose.material.icons.filled.CheckBox
+import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.foundation.border
 import com.example.ui.theme.LedgerAccent
 import androidx.compose.material.icons.filled.AccountTree
@@ -63,6 +68,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.example.ui.components.ListGeometry
 import androidx.compose.ui.unit.sp
 import com.example.data.LedgerTransaction
 import com.example.data.TransactionType
@@ -88,11 +94,19 @@ import kotlin.math.abs
 import kotlin.math.roundToLong
 
 @Immutable
+/**
+ * One account movement. Income and expense are one line each; a transfer is two lines, one for the
+ * source account (money out, with the fee) and one for the destination account (money in). Each line
+ * carries its own side's tagging, so filtering by a tagging or an account gives that side's running
+ * balance: a transfer out of the tagging lowers the cumulative, a transfer in raises it.
+ */
 private data class RawDetailEntry(
     val tx: LedgerTransaction,
+    val legKey: String,
+    val accountId: String?,
+    val counterpartAccountId: String?,
+    val signedDelta: Double,
     val tagKeys: Set<String>,
-    val fromTagKey: String,
-    val toTagKey: String?,
     val tagDisplayName: String,
     val isUntagged: Boolean
 )
@@ -105,7 +119,11 @@ private data class TransactionDetailRow(
     val isUntagged: Boolean,
     val signedDelta: Double,
     val isDirectionalTransfer: Boolean,
-    val accumulatedBalance: Double
+    val accumulatedBalance: Double,
+    /** The account this line moves money in or out of. */
+    val accountId: String? = null,
+    /** For a transfer line: "Transfer to X" / "Transfer from X". */
+    val accountLabel: String? = null
 )
 
 @Composable
@@ -130,6 +148,10 @@ fun TaggingTransactionsReportContent(
 
     // Empty set means "All" (shows all transactions in the active date range).
     var selectedTagKeys by com.example.ui.components.rememberPersistedStringSet("txdetails_tags")
+    // Empty set means all accounts. Picking accounts shows only their lines, so the cumulative is
+    // that account's running balance.
+    var selectedAccountIds by com.example.ui.components.rememberPersistedStringSet("txdetails_accounts")
+    var accountMenuOpen by remember { mutableStateOf(false) }
     // Selectable fields: only ticked fields appear in the report rows and column headers.
     var selectedFields by com.example.ui.components.rememberPersistedEnumSet("txdetails_fields", DEFAULT_TRANSACTION_DETAIL_FIELDS)
     // Default to Latest -> Oldest display order, while running accumulation stays chronological.
@@ -173,28 +195,34 @@ fun TaggingTransactionsReportContent(
             if (tx.txType() == TransactionType.TRANSFER) {
                 val rawFrom = tx.effectiveTagging()
                 val rawTo = tx.effectiveToTagging()
-                val fromKey = rawFrom?.lowercase() ?: UNTAGGED_KEY
-                val toKey = rawTo?.lowercase() ?: UNTAGGED_KEY
-                val isUntagged = rawFrom == null && rawTo == null
-                val display = when {
-                    isUntagged -> "Untagged"
-                    rawFrom != null && rawTo == null -> "${canonical(rawFrom)} → —"
-                    rawFrom == null && rawTo != null -> "— → ${canonical(rawTo)}"
-                    else -> "${canonical(rawFrom!!)} → ${canonical(rawTo!!)}"
-                }
+                // Source account: money (and the fee) goes out, under the source side's tagging.
                 out.add(
                     RawDetailEntry(
                         tx = tx,
-                        tagKeys = setOf(fromKey, toKey),
-                        fromTagKey = fromKey,
-                        toTagKey = toKey,
-                        tagDisplayName = display,
-                        isUntagged = isUntagged
+                        legKey = "out",
+                        accountId = tx.accountId,
+                        counterpartAccountId = tx.toAccountId,
+                        signedDelta = -(tx.amount + tx.feeAmount),
+                        tagKeys = setOf(rawFrom?.lowercase() ?: UNTAGGED_KEY),
+                        tagDisplayName = rawFrom?.let { canonical(it) } ?: "Untagged",
+                        isUntagged = rawFrom == null
+                    )
+                )
+                // Destination account: money comes in, under the destination side's tagging.
+                out.add(
+                    RawDetailEntry(
+                        tx = tx,
+                        legKey = "in",
+                        accountId = tx.toAccountId,
+                        counterpartAccountId = tx.accountId,
+                        signedDelta = tx.amount,
+                        tagKeys = setOf(rawTo?.lowercase() ?: UNTAGGED_KEY),
+                        tagDisplayName = rawTo?.let { canonical(it) } ?: "Untagged",
+                        isUntagged = rawTo == null
                     )
                 )
             } else {
                 val rawTags = tx.allEffectivePrimaryTaggings()
-                val fromKey = tx.effectiveTagging()?.lowercase() ?: UNTAGGED_KEY
                 val keys = if (rawTags.isEmpty()) {
                     setOf(UNTAGGED_KEY)
                 } else {
@@ -208,9 +236,11 @@ fun TaggingTransactionsReportContent(
                 out.add(
                     RawDetailEntry(
                         tx = tx,
+                        legKey = "",
+                        accountId = tx.accountId,
+                        counterpartAccountId = null,
+                        signedDelta = if (tx.txType() == TransactionType.INCOME) tx.amount else -tx.amount,
                         tagKeys = keys,
-                        fromTagKey = fromKey,
-                        toTagKey = null,
                         tagDisplayName = display,
                         isUntagged = rawTags.isEmpty()
                     )
@@ -232,63 +262,31 @@ fun TaggingTransactionsReportContent(
     val hasUntaggedInRange = (tagEntryCounts[UNTAGGED_KEY] ?: 0) > 0
 
     // Compute chronological running accumulated balance for the active filters
-    val chronologicalRows = remember(allChronologicalEntries, selectedTagKeys) {
-        val filtered = if (selectedTagKeys.isEmpty()) {
-            allChronologicalEntries
-        } else {
-            allChronologicalEntries.filter { entry ->
-                entry.tagKeys.any { it in selectedTagKeys }
-            }
+    val chronologicalRows = remember(allChronologicalEntries, selectedTagKeys, selectedAccountIds, bundle.accounts) {
+        val filtered = allChronologicalEntries.filter { entry ->
+            (selectedTagKeys.isEmpty() || entry.tagKeys.any { it in selectedTagKeys }) &&
+                (selectedAccountIds.isEmpty() || entry.accountId in selectedAccountIds)
         }
 
+        // Running balance over the lines shown, oldest to newest.
         var running = 0.0
-        filtered.mapIndexed { idx, entry ->
+        filtered.map { entry ->
             val tx = entry.tx
-            var isDirectionalTransfer = false
-            val signedDelta = when (tx.txType()) {
-                TransactionType.INCOME -> tx.amount
-                TransactionType.EXPENSE -> -tx.amount
-                TransactionType.TRANSFER -> {
-                    if (selectedTagKeys.isEmpty()) {
-                        val fromHasTag = entry.fromTagKey != UNTAGGED_KEY
-                        val toHasTag = (entry.toTagKey ?: UNTAGGED_KEY) != UNTAGGED_KEY
-                        when {
-                            toHasTag && !fromHasTag -> {
-                                isDirectionalTransfer = true
-                                tx.amount
-                            }
-                            fromHasTag && !toHasTag -> {
-                                isDirectionalTransfer = true
-                                -(tx.amount + tx.feeAmount)
-                            }
-                            else -> -tx.feeAmount
-                        }
-                    } else {
-                        val fromMatches = entry.fromTagKey in selectedTagKeys
-                        val toMatches = (entry.toTagKey ?: UNTAGGED_KEY) in selectedTagKeys
-                        when {
-                            toMatches && !fromMatches -> {
-                                isDirectionalTransfer = true
-                                tx.amount
-                            }
-                            fromMatches && !toMatches -> {
-                                isDirectionalTransfer = true
-                                -(tx.amount + tx.feeAmount)
-                            }
-                            else -> -tx.feeAmount
-                        }
-                    }
-                }
-            }
-            running += signedDelta
+            running += entry.signedDelta
             TransactionDetailRow(
-                rowKey = "${tx.id}_$idx",
+                rowKey = if (entry.legKey.isEmpty()) tx.id else "${tx.id}_${entry.legKey}",
                 tx = tx,
                 tagDisplayName = entry.tagDisplayName,
                 isUntagged = entry.isUntagged,
-                signedDelta = signedDelta,
-                isDirectionalTransfer = isDirectionalTransfer,
-                accumulatedBalance = running
+                signedDelta = entry.signedDelta,
+                isDirectionalTransfer = true,
+                accumulatedBalance = running,
+                accountId = entry.accountId,
+                accountLabel = when (entry.legKey) {
+                    "out" -> "${bundle.accountName(entry.accountId)} · to ${bundle.accountName(entry.counterpartAccountId)}"
+                    "in" -> "${bundle.accountName(entry.accountId)} · from ${bundle.accountName(entry.counterpartAccountId)}"
+                    else -> null
+                }
             )
         }
     }
@@ -303,7 +301,8 @@ fun TaggingTransactionsReportContent(
                 signedDelta = row.signedDelta,
                 isNonDirectionalTransfer = row.tx.txType() == TransactionType.TRANSFER && !row.isDirectionalTransfer,
                 accumulated = row.accumulatedBalance,
-                chronoIndex = idx
+                chronoIndex = idx,
+                accountName = row.accountId?.let { bundle.accountName(it) }
             )
         }
         val ordered = if (newestFirst) groupable.asReversed() else groupable
@@ -339,6 +338,7 @@ fun TaggingTransactionsReportContent(
 
     val hasActiveFilter = datePreset != TagReportDatePreset.ALL ||
         selectedTagKeys.isNotEmpty() ||
+        selectedAccountIds.isNotEmpty() ||
         selectedFields != DEFAULT_TRANSACTION_DETAIL_FIELDS ||
         groupLevels != DetailGroupLevel.DEFAULT
 
@@ -368,8 +368,9 @@ fun TaggingTransactionsReportContent(
             .background(LedgerBackground)
     ) {
         val contentWidth = maxWidth.coerceAtMost(760.dp)
-        val valueColWidth = (contentWidth * 0.28f).coerceIn(98.dp, 132.dp)
-        val accColWidth = (contentWidth * 0.25f).coerceIn(88.dp, 116.dp)
+        // Shared by group headings and entry rows so their Total / amount and Cumulative columns line up.
+        val valueColWidth = (contentWidth * 0.24f).coerceIn(88.dp, 124.dp)
+        val accColWidth = (contentWidth * 0.20f).coerceIn(74.dp, 104.dp)
 
         Column(
             modifier = Modifier.fillMaxSize(),
@@ -430,6 +431,61 @@ fun TaggingTransactionsReportContent(
                         modifier = Modifier.testTag("tag_report_tag_filter_chip")
                     )
 
+                    // Account drop-down: pick one or more accounts to see their running balance.
+                    Box {
+                        val accountChipLabel = when (selectedAccountIds.size) {
+                            0 -> "Account: All"
+                            1 -> "Account: " + bundle.accountName(selectedAccountIds.first())
+                            else -> "Accounts (${selectedAccountIds.size})"
+                        }
+                        ReportFilterPill(
+                            icon = Icons.Filled.AccountBalanceWallet,
+                            label = accountChipLabel,
+                            active = selectedAccountIds.isNotEmpty(),
+                            accentColor = LedgerAccent,
+                            showDropdownChevron = true,
+                            onClick = { accountMenuOpen = true },
+                            modifier = Modifier.testTag("tx_details_account_filter_chip")
+                        )
+                        DropdownMenu(
+                            expanded = accountMenuOpen,
+                            onDismissRequest = { accountMenuOpen = false },
+                            containerColor = LedgerSurfaceElevated
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("All accounts", color = LedgerTextPrimary) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = if (selectedAccountIds.isEmpty()) Icons.Filled.CheckBox else Icons.Filled.CheckBoxOutlineBlank,
+                                        contentDescription = null,
+                                        tint = if (selectedAccountIds.isEmpty()) LedgerAccent else LedgerTextMuted
+                                    )
+                                },
+                                onClick = {
+                                    selectedAccountIds = emptySet()
+                                    accountMenuOpen = false
+                                }
+                            )
+                            HorizontalDivider(color = LedgerDivider)
+                            bundle.activeAccounts.forEach { acc ->
+                                val checked = acc.id in selectedAccountIds
+                                DropdownMenuItem(
+                                    text = { Text(acc.name, color = LedgerTextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = if (checked) Icons.Filled.CheckBox else Icons.Filled.CheckBoxOutlineBlank,
+                                            contentDescription = null,
+                                            tint = if (checked) LedgerAccent else LedgerTextMuted
+                                        )
+                                    },
+                                    onClick = {
+                                        selectedAccountIds = if (checked) selectedAccountIds - acc.id else selectedAccountIds + acc.id
+                                    }
+                                )
+                            }
+                        }
+                    }
+
                     ReportFilterPill(
                         icon = Icons.Filled.SwapVert,
                         label = if (newestFirst) "Latest" else "Oldest",
@@ -464,6 +520,7 @@ fun TaggingTransactionsReportContent(
                             onClick = {
                                 datePreset = TagReportDatePreset.ALL
                                 selectedTagKeys = emptySet()
+                                selectedAccountIds = emptySet()
                                 selectedFields = DEFAULT_TRANSACTION_DETAIL_FIELDS
                                 groupLevels = DetailGroupLevel.DEFAULT
                             },
@@ -537,7 +594,7 @@ fun TaggingTransactionsReportContent(
                 }
 
                 // Column Header Strip aligned with the currently ticked fields
-                if (chronologicalRows.isNotEmpty()) {
+                if (false && chronologicalRows.isNotEmpty()) {
                     DetailDateColumnHeader(
                         entryCount = chronologicalRows.size,
                         selectedFields = rowFields,
@@ -548,7 +605,7 @@ fun TaggingTransactionsReportContent(
             }
 
             if (chronologicalRows.isEmpty()) {
-                val hasDataFilter = datePreset != TagReportDatePreset.ALL || selectedTagKeys.isNotEmpty()
+                val hasDataFilter = datePreset != TagReportDatePreset.ALL || selectedTagKeys.isNotEmpty() || selectedAccountIds.isNotEmpty()
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -587,6 +644,7 @@ fun TaggingTransactionsReportContent(
                                 onClick = {
                                     datePreset = TagReportDatePreset.ALL
                                     selectedTagKeys = emptySet()
+                                    selectedAccountIds = emptySet()
                                 },
                                 border = BorderStroke(1.dp, LedgerCoral),
                                 modifier = Modifier.testTag("tag_report_empty_reset_button")
@@ -616,17 +674,21 @@ fun TaggingTransactionsReportContent(
                                     .fillMaxWidth()
                                     .animateItem()
                             ) {
-                                DetailTransactionRow(
+                                DetailMainStyleRow(
                                     row = row,
                                     bundle = bundle,
                                     symbol = symbol,
                                     selectedFields = rowFields,
+                                    showCumulative = TransactionDetailField.ACCUMULATED in selectedFields,
                                     valueColWidth = valueColWidth,
                                     accColWidth = accColWidth,
-                                    showDate = true,
                                     onClick = { onEditTransaction(row.tx) }
                                 )
-                                HorizontalDivider(color = LedgerDivider.copy(alpha = 0.55f), thickness = 0.5.dp)
+                                HorizontalDivider(
+                                    color = LedgerDivider.copy(alpha = 0.55f),
+                                    thickness = 0.5.dp,
+                                    modifier = Modifier.padding(horizontal = ListGeometry.ContentEdge)
+                                )
                             }
                         }
                     } else {
@@ -672,21 +734,20 @@ fun TaggingTransactionsReportContent(
                                             .fillMaxWidth()
                                             .animateItem()
                                     ) {
-                                        DetailTransactionRow(
+                                        DetailMainStyleRow(
                                             row = row,
                                             bundle = bundle,
                                             symbol = symbol,
                                             selectedFields = rowFields,
+                                            showCumulative = TransactionDetailField.ACCUMULATED in selectedFields,
                                             valueColWidth = valueColWidth,
                                             accColWidth = accColWidth,
-                                            isNestedUnderMonth = true,
-                                            extraIndent = (14 * (groupLevels.size - 1)).dp,
-                                            showDate = showRowDate,
                                             onClick = { onEditTransaction(row.tx) }
                                         )
                                         HorizontalDivider(
                                             color = LedgerDivider.copy(alpha = 0.55f),
-                                            thickness = 0.5.dp
+                                            thickness = 0.5.dp,
+                                            modifier = Modifier.padding(horizontal = ListGeometry.ContentEdge)
                                         )
                                     }
                                 }
@@ -759,6 +820,56 @@ fun TaggingTransactionsReportContent(
             }
         )
     }
+}
+
+/**
+ * The same row the main Transactions tab uses, plus the running cumulative value in Lakhs on the right.
+ */
+@Composable
+private fun DetailMainStyleRow(
+    row: TransactionDetailRow,
+    bundle: LedgerDataBundle,
+    symbol: String,
+    selectedFields: Set<TransactionDetailField>,
+    showCumulative: Boolean,
+    valueColWidth: Dp,
+    accColWidth: Dp,
+    onClick: () -> Unit
+) {
+    val mainFields = remember(selectedFields) {
+        buildSet {
+            selectedFields.forEach { f ->
+                when (f) {
+                    TransactionDetailField.VALUE -> add(com.example.data.MainTransactionField.AMOUNT)
+                    TransactionDetailField.ACCUMULATED -> Unit
+                    else -> runCatching { com.example.data.MainTransactionField.valueOf(f.name) }.getOrNull()?.let { add(it) }
+                }
+            }
+            add(com.example.data.MainTransactionField.FAVORITE)
+            add(com.example.data.MainTransactionField.FEE)
+        }
+    }
+    // Same gutter, inset and column widths as the group headings above.
+    TransactionRowItem(
+        tx = row.tx,
+        bundle = bundle,
+        symbol = symbol,
+        selectedFields = mainFields,
+        horizontalPadding = ListGeometry.Inset,
+        shape = RoundedCornerShape(12.dp),
+        amountColumnWidth = valueColWidth,
+        signedAmount = row.signedDelta,
+        accountText = row.accountLabel ?: row.accountId?.let { bundle.accountName(it) },
+        tagText = if (row.isUntagged) "" else row.tagDisplayName,
+        trailing = if (showCumulative) {
+            {
+                Spacer(modifier = Modifier.width(DetailColumnGap))
+                CumulativePill(label = "Cum.", value = row.accumulatedBalance, width = accColWidth)
+            }
+        } else null,
+        onClick = onClick,
+        modifier = Modifier.padding(horizontal = ListGeometry.Gutter)
+    )
 }
 
 @Composable
@@ -878,11 +989,7 @@ private fun DetailTransactionRow(
     val categoryText = remember(category?.name, tx.subcategory) {
         val catName = category?.name?.trim().orEmpty()
         val sub = tx.subcategory?.trim().orEmpty()
-        when {
-            catName.isNotEmpty() && sub.isNotEmpty() -> "$catName / $sub"
-            catName.isNotEmpty() -> catName
-            else -> ""
-        }
+        sub.ifEmpty { catName }
     }
 
     val typeLabel = when (txType) {
@@ -1081,14 +1188,11 @@ private fun DetailTransactionRow(
                 modifier = Modifier.width(valueColWidth),
                 horizontalAlignment = Alignment.End
             ) {
-                Text(
+                com.example.ui.components.FitText(
                     text = valueText,
                     style = TabularAmountStyle.copy(fontSize = valueFontSize, fontWeight = FontWeight.Normal),
                     color = deltaColor,
-                    textAlign = TextAlign.End,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis
+                    textAlign = TextAlign.End
                 )
                 if (txType == TransactionType.TRANSFER && tx.feeAmount > 0.0 && row.signedDelta <= 0.0) {
                     Text(
@@ -1115,14 +1219,11 @@ private fun DetailTransactionRow(
                 border = BorderStroke(0.75.dp, LedgerBorder.copy(alpha = 0.55f)),
                 modifier = Modifier.width(accColWidth)
             ) {
-                Text(
+                com.example.ui.components.FitText(
                     text = accText,
                     style = TabularAmountStyle.copy(fontSize = accFontSize, fontWeight = FontWeight.Medium),
                     color = accColor,
                     textAlign = TextAlign.End,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 6.dp, vertical = 6.dp)

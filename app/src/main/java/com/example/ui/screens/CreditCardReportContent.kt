@@ -369,7 +369,7 @@ private fun androidx.compose.foundation.layout.RowScope.TableAmount(
     weight: Float,
     bold: Boolean = false
 ) {
-    Text(
+    com.example.ui.components.FitText(
         text = LedgerFormatters.formatWholeAmount(amount, symbol, includeSymbol = false),
         style = TabularAmountStyle.copy(
             fontSize = 12.sp,
@@ -377,8 +377,6 @@ private fun androidx.compose.foundation.layout.RowScope.TableAmount(
         ),
         color = color,
         textAlign = TextAlign.End,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
         modifier = Modifier.weight(weight)
     )
 }
