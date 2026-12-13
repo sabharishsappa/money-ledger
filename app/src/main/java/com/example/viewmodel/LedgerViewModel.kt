@@ -21,6 +21,7 @@ import com.example.data.ReportPeriodMode
 import com.example.data.StatsPeriodType
 import com.example.data.TransactionType
 import com.example.data.UserSettings
+import com.example.domain.LedgerService
 import com.example.util.IncomeExpenseUploadPreview
 import com.example.util.LedgerExcelExporter
 import com.example.util.LedgerFormatters
@@ -654,6 +655,9 @@ class LedgerViewModel(
     private val repository: LedgerDataSource,
     private val currentUserId: String
 ) : ViewModel() {
+
+    /** Business rules shared with the Wi-Fi web access server. */
+    private val ledger = LedgerService(repository, currentUserId)
 
     private val _filterState = MutableStateFlow(
         FilterStatePersistence.restore(
@@ -2328,7 +2332,7 @@ class LedgerViewModel(
         onComplete: (Boolean) -> Unit = {}
     ) {
         viewModelScope.launch {
-            val result = repository.saveTransaction(currentUserId, existingId, tx)
+            val result = ledger.saveTransaction(existingId, tx)
             result.onSuccess {
                 onComplete(true)
             }.onFailure { err ->
@@ -2343,7 +2347,7 @@ class LedgerViewModel(
         onComplete: (Boolean) -> Unit = {}
     ) {
         viewModelScope.launch {
-            val result = repository.saveTransaction(currentUserId, null, tx.copy(id = ""))
+            val result = ledger.copyTransaction(tx)
             result.onSuccess {
                 _toastMessage.tryEmit("Entry copied to ${LedgerFormatters.formatShortDate(tx.epochDay)}")
                 onComplete(true)
@@ -2356,7 +2360,7 @@ class LedgerViewModel(
 
     fun deleteTransaction(txId: String, onComplete: (Boolean) -> Unit = {}) {
         viewModelScope.launch {
-            val result = repository.deleteTransaction(currentUserId, txId)
+            val result = ledger.deleteTransaction(txId)
             result.onSuccess {
                 _toastMessage.tryEmit("Transaction deleted")
                 onComplete(true)
@@ -2373,9 +2377,8 @@ class LedgerViewModel(
         nature: AccountNature? = null,
         sortOrder: Long
     ) {
-        val resolvedNature = nature ?: MainAccountGroup.inferNatureFromName(name)
         viewModelScope.launch {
-            repository.saveMainGroup(currentUserId, existingId, name, resolvedNature, sortOrder)
+            ledger.saveMainGroup(existingId, name, nature, sortOrder)
                 .onSuccess {
                     _toastMessage.tryEmit(if (existingId == null) "Main group created" else "Main group updated")
                 }
@@ -2387,12 +2390,12 @@ class LedgerViewModel(
 
     /** Deletes a main group that has no sub-groups. */
     fun deleteUnusedMainGroup(bundle: LedgerDataBundle, mainGroupId: String) {
-        if (bundle.accountGroups.any { it.resolvedMainGroupId() == mainGroupId && !it.archived }) {
-            _toastMessage.tryEmit("Move or delete its sub-groups first")
+        ledger.mainGroupDeleteBlocker(bundle, mainGroupId)?.let {
+            _toastMessage.tryEmit(it)
             return
         }
         viewModelScope.launch {
-            repository.deleteMainGroup(currentUserId, mainGroupId)
+            ledger.deleteMainGroup(bundle, mainGroupId)
                 .onSuccess { _toastMessage.tryEmit("Main group deleted") }
                 .onFailure { _toastMessage.tryEmit(it.localizedMessage ?: "Failed to delete main group") }
         }
@@ -2400,12 +2403,12 @@ class LedgerViewModel(
 
     /** Deletes an Accounts sub-group that has no ledgers. */
     fun deleteUnusedAccountSubGroup(bundle: LedgerDataBundle, groupId: String) {
-        if (bundle.accounts.any { it.groupId == groupId }) {
-            _toastMessage.tryEmit("Move or delete its ledgers first")
+        ledger.accountSubGroupDeleteBlocker(bundle, groupId)?.let {
+            _toastMessage.tryEmit(it)
             return
         }
         viewModelScope.launch {
-            repository.deleteAccountGroup(currentUserId, groupId)
+            ledger.deleteAccountSubGroup(bundle, groupId)
                 .onSuccess { _toastMessage.tryEmit("Sub-group deleted") }
                 .onFailure { _toastMessage.tryEmit(it.localizedMessage ?: "Failed to delete sub-group") }
         }
@@ -2413,12 +2416,12 @@ class LedgerViewModel(
 
     /** Deletes an account ledger that no entry uses. */
     fun deleteUnusedAccountLedger(bundle: LedgerDataBundle, accountId: String) {
-        if (bundle.transactions.any { it.accountId == accountId || it.toAccountId == accountId }) {
-            _toastMessage.tryEmit("This ledger has entries, so it can't be deleted")
+        ledger.accountLedgerDeleteBlocker(bundle, accountId)?.let {
+            _toastMessage.tryEmit(it)
             return
         }
         viewModelScope.launch {
-            repository.deleteAccount(currentUserId, accountId)
+            ledger.deleteAccountLedger(bundle, accountId)
                 .onSuccess { _toastMessage.tryEmit("Ledger deleted") }
                 .onFailure { _toastMessage.tryEmit(it.localizedMessage ?: "Failed to delete ledger") }
         }
