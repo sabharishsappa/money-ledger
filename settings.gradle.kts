@@ -25,3 +25,5 @@ dependencyResolutionManagement {
 rootProject.name = "Money Ledger"
 
 include(":app")
+// Reusable Wi-Fi web server (PIN sign-in, sessions, static files); no MoneyLedger code inside.
+include(":lan-server")
