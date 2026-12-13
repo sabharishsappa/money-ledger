@@ -649,10 +649,21 @@ function emptyState(title, text) {
 
 /* ---------------------------------------------------------------- Accounts */
 
+function tagWise() {
+  return state.boot.taggings.length > 0 && localStorage.getItem('ml-acc-tagwise') === '1';
+}
+
 function renderAccounts() {
   const a = state.boot.accounts;
   const edit = state.editMode;
   const amountClass = (n) => (n < 0 ? 'neg' : '');
+  // Tag-wise view (same as the phone): the balance split into one column per tagging,
+  // then Untagged (when any) and the total.
+  const tagCols = state.boot.taggings.slice();
+  const showUntagged = tagWise() && a.mainGroups.some((mg) => Math.abs(mg.untaggedTotal || 0) > 0.004);
+  const splitCells = (tagMap, untagged, total, cls = '') => tagWise()
+    ? `<span class="tag-split ${cls}">${tagCols.map((t) => { const v = (tagMap || {})[t] || 0; return `<span class="num ${amountClass(v)} ${Math.abs(v) < 0.005 ? 'zero' : ''}">${Math.abs(v) < 0.005 ? '–' : money(v)}</span>`; }).join('')}${showUntagged ? `<span class="num ${amountClass(untagged || 0)} ${Math.abs(untagged || 0) < 0.005 ? 'zero' : ''}">${Math.abs(untagged || 0) < 0.005 ? '–' : money(untagged)}</span>` : ''}<span class="num tot ${amountClass(total)}">${money(total)}</span></span>`
+    : '';
   const tools = (kind, id, extra = '') => edit ? `<span class="row-tools">${extra}<button class="tool" data-act="edit-${kind}" data-id="${esc(id)}" title="Edit">${icon.edit}</button></span>` : '';
   const trees = a.mainGroups.map((mg) => {
     const barColor = mg.nature === 'LIABILITY' ? 'var(--expense)' : 'var(--income)';
@@ -661,15 +672,15 @@ function renderAccounts() {
       const ledgers = collapsed ? '' : sg.ledgers.map((l) => `
         <div class="lvl lvl-leaf clickable" data-statement="${esc(l.id)}" title="Open statement"><i class="node"></i>
           <span class="label">${esc(l.name)}${l.includeInNetWorth === false ? '<small>not in net worth</small>' : ''}</span>
-          <span class="amt num ${amountClass(l.balance)}">${money(l.balance)}${tools('ledger', l.id)}</span></div>`).join('');
+          ${tagWise() ? `<span class="amt">${splitCells(l.tagBalances, l.untaggedBalance, l.balance)}${tools('ledger', l.id)}</span>` : `<span class="amt num ${amountClass(l.balance)}">${money(l.balance)}${tools('ledger', l.id)}</span>`}</div>`).join('');
       const addLedger = edit && !collapsed ? `<button class="lvl lvl-leaf add-row" data-act="add-ledger" data-id="${esc(sg.id)}"><i class="node add">+</i><span class="label">Add ledger</span><span></span></button>` : '';
       return `<div class="lvl lvl-sub ${collapsed ? 'collapsed' : ''}" data-sub="${esc(sg.id)}" aria-expanded="${!collapsed}">
           ${icon.chevron}<span class="label">${esc(sg.name)}<small>${sg.ledgers.length} ${sg.ledgers.length === 1 ? 'ledger' : 'ledgers'}</small></span>
-          <span class="amt num ${amountClass(sg.total)}">${money(sg.total)}${tools('sub', sg.id)}</span></div>${ledgers}${addLedger}`;
+          ${tagWise() ? `<span class="amt">${splitCells(sg.tagTotals, sg.untaggedTotal, sg.total)}${tools('sub', sg.id)}</span>` : `<span class="amt num ${amountClass(sg.total)}">${money(sg.total)}${tools('sub', sg.id)}</span>`}</div>${ledgers}${addLedger}`;
     }).join('');
     const addSub = edit ? `<button class="lvl lvl-sub add-row" data-act="add-sub" data-id="${esc(mg.id)}"><i class="node add">+</i><span class="label">Add sub-group</span><span></span></button>` : '';
     return `<section class="card tree-card">
-      <div class="lvl lvl-main"><i class="bar" style="background:${barColor}"></i><span class="label">${esc(mg.name)}<small>${plural(mg.subGroups.length, 'sub-group')}</small></span><span class="amt num ${amountClass(mg.total)}">${money(mg.total)}${tools('main', mg.id)}</span></div>
+      <div class="lvl lvl-main"><i class="bar" style="background:${barColor}"></i><span class="label">${esc(mg.name)}<small>${plural(mg.subGroups.length, 'sub-group')}</small></span>${tagWise() ? `<span class="amt">${splitCells(mg.tagTotals, mg.untaggedTotal, mg.total)}${tools('main', mg.id)}</span>` : `<span class="amt num ${amountClass(mg.total)}">${money(mg.total)}${tools('main', mg.id)}</span>`}</div>
       ${subs || (edit ? '' : '<div class="lvl lvl-leaf"><i class="node"></i><span class="label faint">No sub-groups yet</span><span></span></div>')}
       ${addSub}
     </section>`;
@@ -685,11 +696,12 @@ function renderAccounts() {
           <button class="chip-btn sm" data-restore="${k}" data-id="${esc(it.id)}">Restore</button></div>`).join('')).join('')}
     </section>` : '';
 
-  $('#main').innerHTML = `<div class="page">
+  $('#main').innerHTML = `<div class="page" style="--tagcols:${tagCols.length + (showUntagged ? 1 : 0) + 1}">
     <div class="page-head">
       <div><div class="eyebrow">Balances today · click a ledger for its statement</div><h1 class="page-title">Accounts</h1></div>
       <div class="page-actions">
         <button class="icon-btn" id="refresh" title="Refresh from phone">${icon.refresh}</button>
+        ${state.boot.taggings.length ? choiceSelect('acc-view', 'View', tagWise() ? 'tags' : 'plain', [['plain', 'Balances'], ['tags', 'Tag-wise']], 'plain') : ''}
         <button class="btn" id="toggle-all">Collapse all</button>
         ${edit ? `<button class="btn" id="add-main">${icon.plus}Main group</button>` : ''}
         <button class="btn ${edit ? 'btn-primary' : ''}" id="edit-mode">${edit ? 'Done' : icon.edit + 'Edit structure'}</button>
@@ -700,7 +712,9 @@ function renderAccounts() {
       <div class="card stat"><div class="stat-label"><i class="dot expense"></i>Liabilities</div><div class="stat-value num">${money(a.totalLiabilities)}</div></div>
       <div class="card stat hero-stat"><div class="stat-label">Net worth</div><div class="stat-value num">${money(a.netWorth)}</div></div>
     </div>
-    <div class="tree">${trees || emptyState('No accounts yet', 'Turn on Edit structure to add one.')}</div>
+    ${tagWise() ? `<div class="card tag-head"><span class="label">Tag-wise balances</span><span class="tag-split head">${tagCols.map((t) => `<span>${esc(t)}</span>`).join('')}${showUntagged ? '<span>Untagged</span>' : ''}<span>Total</span></span><span class="tools-pad ${edit ? 'on' : ''}"></span></div>
+    <div class="card tag-head totals-row"><span class="label">All accounts</span>${splitCells(a.tagTotals, a.untaggedTotal, a.mainGroups.reduce((x, mg) => x + mg.total, 0))}<span class="tools-pad ${edit ? 'on' : ''}"></span></div>` : ''}
+    <div class="tree ${tagWise() ? 'tag-wise' : ''}">${trees || emptyState('No accounts yet', 'Turn on Edit structure to add one.')}</div>
     ${archived}
   </div>`;
 
@@ -713,6 +727,7 @@ function renderAccounts() {
     renderAccounts();
   });
   $('#refresh').addEventListener('click', () => refresh(true));
+  onChoice(main, 'acc-view', (v) => { localStorage.setItem('ml-acc-tagwise', v === 'tags' ? '1' : '0'); renderAccounts(); });
   $('#edit-mode').addEventListener('click', () => { state.editMode = !state.editMode; renderAccounts(); });
   const addMain = $('#add-main');
   if (addMain) addMain.addEventListener('click', () => mainGroupForm(null));

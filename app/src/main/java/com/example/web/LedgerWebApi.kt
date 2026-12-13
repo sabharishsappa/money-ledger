@@ -304,6 +304,8 @@ class LedgerWebApi(private val service: LedgerService) {
             put("totalAssets", bundle.totalAssets.money())
             put("totalLiabilities", bundle.totalLiabilities.money())
             put("netWorth", bundle.netTotal.money())
+            putJsonObject("tagTotals") { bundle.grandTagTotals.forEach { (k, v) -> put(k, v.money()) } }
+            put("untaggedTotal", bundle.grandUntaggedTotal.money())
             putJsonArray("mainGroups") {
                 bundle.accountHierarchy.forEach { main ->
                     val nature = main.mainGroup.accountNature()
@@ -312,18 +314,27 @@ class LedgerWebApi(private val service: LedgerService) {
                         put("name", main.mainGroup.name)
                         put("nature", nature.name)
                         put("total", main.subGroups.sumOf { it.subtotal }.money())
+                        putJsonObject("tagTotals") {
+                            bundle.allTaggings.forEach { tag -> put(tag, main.subGroups.sumOf { it.tagSubtotals[tag] ?: 0.0 }.money()) }
+                        }
+                        put("untaggedTotal", main.subGroups.sumOf { it.untaggedSubtotal }.money())
                         putJsonArray("subGroups") {
                             main.subGroups.forEach { section ->
                                 addJsonObject {
                                     put("id", section.group.id)
                                     put("name", section.group.name)
                                     put("total", section.subtotal.money())
+                                    putJsonObject("tagTotals") { section.tagSubtotals.forEach { (k, v) -> put(k, v.money()) } }
+                                    put("untaggedTotal", section.untaggedSubtotal.money())
                                     putJsonArray("ledgers") {
                                         section.accounts.forEach { item ->
                                             addJsonObject {
                                                 put("id", item.account.id)
                                                 put("name", item.account.name)
                                                 put("balance", item.balance.money())
+                                                // Tag-wise view: the balance split by tagging, the rest untagged.
+                                                putJsonObject("tagBalances") { item.tagBalances.forEach { (k, v) -> put(k, v.money()) } }
+                                                put("untaggedBalance", item.untaggedBalance.money())
                                                 put("nature", bundle.natureOf(item.account).name)
                                                 put("openingBalance", item.account.initialBalance.money())
                                                 put("note", item.account.note)
