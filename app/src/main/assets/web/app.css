@@ -582,7 +582,7 @@ a.btn-primary { color: #fff; }
 .analytics td:last-child { padding-right: 16px; }
 
 .dt-filters { margin-bottom: 10px; flex-wrap: wrap; }
-.dt-tags { margin-bottom: 18px; flex-wrap: wrap; }
+.dt-filters { margin-bottom: 18px; }
 .dt-group { margin-bottom: 12px; overflow: hidden; }
 .dt-head { display: flex; align-items: center; gap: 10px; width: 100%; padding: 14px 18px; border: 0; background: none; color: inherit; cursor: pointer; text-align: left; }
 .dt-head .spacer { flex: 1; }
@@ -719,3 +719,7 @@ a.icon-btn { text-decoration: none; }
 .hero-value { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .filter-row.selects { grid-template-columns: repeat(3, minmax(0, 1fr)) auto; }
 .filter-row.selects .clear-chip { margin-left: 0; }
+.filter-row.selects { grid-template-columns: repeat(4, minmax(0, 1fr)) auto; margin-bottom: 8px; }
+.range-bar .select-chip select, .tx-views .select-chip select, .dt-filters .select-chip select { max-width: 170px; }
+.toolbar-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.filter-row.selects { grid-template-columns: repeat(3, minmax(0, 1fr)) auto; margin-bottom: 14px; }

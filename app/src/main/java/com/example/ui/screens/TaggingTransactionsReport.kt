@@ -244,42 +244,10 @@ fun TaggingTransactionsReportContent(
         var running = 0.0
         filtered.mapIndexed { idx, entry ->
             val tx = entry.tx
-            var isDirectionalTransfer = false
-            val signedDelta = when (tx.txType()) {
-                TransactionType.INCOME -> tx.amount
-                TransactionType.EXPENSE -> -tx.amount
-                TransactionType.TRANSFER -> {
-                    if (selectedTagKeys.isEmpty()) {
-                        val fromHasTag = entry.fromTagKey != UNTAGGED_KEY
-                        val toHasTag = (entry.toTagKey ?: UNTAGGED_KEY) != UNTAGGED_KEY
-                        when {
-                            toHasTag && !fromHasTag -> {
-                                isDirectionalTransfer = true
-                                tx.amount
-                            }
-                            fromHasTag && !toHasTag -> {
-                                isDirectionalTransfer = true
-                                -(tx.amount + tx.feeAmount)
-                            }
-                            else -> -tx.feeAmount
-                        }
-                    } else {
-                        val fromMatches = entry.fromTagKey in selectedTagKeys
-                        val toMatches = (entry.toTagKey ?: UNTAGGED_KEY) in selectedTagKeys
-                        when {
-                            toMatches && !fromMatches -> {
-                                isDirectionalTransfer = true
-                                tx.amount
-                            }
-                            fromMatches && !toMatches -> {
-                                isDirectionalTransfer = true
-                                -(tx.amount + tx.feeAmount)
-                            }
-                            else -> -tx.feeAmount
-                        }
-                    }
-                }
-            }
+            // Same rule as the web report: a transfer out of the selected tagging lowers the balance.
+            val flow = com.example.domain.TaggingFlow.delta(tx, selectedTagKeys, UNTAGGED_KEY)
+            val isDirectionalTransfer = flow.directional
+            val signedDelta = flow.signed
             running += signedDelta
             TransactionDetailRow(
                 rowKey = "${tx.id}_$idx",

@@ -388,6 +388,17 @@ function visibleTransactions() {
   });
 }
 
+// Every filter on the web is a dropdown: a short label, then the choice.
+function choiceSelect(id, label, value, opts, defaultValue) {
+  return `<label class="select-chip ${value !== defaultValue ? 'active' : ''}"><span>${label}</span><select id="${id}">
+    ${opts.map(([k, l]) => `<option value="${esc(k)}" ${k === value ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`;
+}
+
+function onChoice(root, id, fn) {
+  const el = $('#' + id, root);
+  if (el) el.addEventListener('change', (e) => fn(e.target.value));
+}
+
 function filterSelect(id, label, value, options) {
   return `<label class="select-chip ${value ? 'active' : ''}"><span>${label}</span><select id="${id}">
     <option value="">All</option>${options}</select></label>`;
@@ -407,18 +418,18 @@ function rangeControls() {
   const opts = [['month', 'Month'], ['year', 'Year'], ['all', 'All time'], ['custom', 'Custom']];
   const [from, to] = currentRange();
   return `<div class="range-bar">
-    <div class="seg-mini">${opts.map(([k, l]) => `<button data-range="${k}" class="${state.range === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+    ${choiceSelect('r-range', 'Period', state.range, opts, 'month')}
     ${state.range === 'custom' ? `<label class="date-chip">From <input type="date" id="r-from" value="${edToInput(from)}"></label><label class="date-chip">To <input type="date" id="r-to" value="${edToInput(to)}"></label>` : ''}
     ${state.range === 'year' ? `<div class="year-step"><button class="icon-btn sm" data-ystep="-1">${icon.left}</button><strong>${state.year}</strong><button class="icon-btn sm" data-ystep="1">${icon.right}</button></div>` : ''}
   </div>`;
 }
 
 function bindRangeControls(root, rerender) {
-  $$('[data-range]', root).forEach((b) => b.addEventListener('click', () => {
-    state.range = b.dataset.range;
+  onChoice(root, 'r-range', (v) => {
+    state.range = v;
     if (state.range === 'custom' && state.customFrom == null) { const [f, t] = monthBounds(state.year, state.month); state.customFrom = f; state.customTo = t; }
     rerender();
-  }));
+  });
   $$('[data-ystep]', root).forEach((b) => b.addEventListener('click', () => { state.year += +b.dataset.ystep; state.monthly = null; rerender(); }));
   const f = $('#r-from', root); const t = $('#r-to', root);
   const apply = () => {
@@ -482,7 +493,7 @@ function renderTransactions() {
   const shownExpense = filtered ? list.filter((t) => t.type === 'EXPENSE').reduce((sum, t) => sum + t.amount, 0) : d.expense;
   const net = filtered ? shownIncome - shownExpense : d.net;
   const topSpend = topCategories(d.items);
-  const filters = [['ALL', 'All'], ['EXPENSE', 'Expenses'], ['INCOME', 'Income'], ['TRANSFER', 'Transfers'], ['FAV', '★ Favourites']];
+  const filters = [['ALL', 'All'], ['EXPENSE', 'Expenses'], ['INCOME', 'Income'], ['TRANSFER', 'Transfers'], ['FAV', 'Favourites']];
 
   $('#main').innerHTML = `<div class="page">
     <div class="page-head">
@@ -497,12 +508,11 @@ function renderTransactions() {
         <button class="btn btn-primary" id="new-entry">${icon.plus}New entry</button>
       </div>
     </div>
-    <div class="toolbar">${rangeControls()}<div class="seg-mini tx-views">${[['daily', 'Daily'], ['calendar', 'Calendar'], ['monthly', 'Monthly'], ['note', 'Note']].map(([k, l]) => `<button data-txview="${k}" class="${state.txView === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+    <div class="toolbar"><div class="toolbar-left">${rangeControls()}${choiceSelect('f-type', 'Type', state.typeFilter, filters, 'ALL')}</div><div class="tx-views">${choiceSelect('tx-view', 'View', state.txView, [['daily', 'Daily'], ['calendar', 'Calendar'], ['monthly', 'Monthly'], ['note', 'Note']], 'daily')}</div></div>
     ${state.range === 'month' ? monthStrip() : ''}
     <div class="split">
       <div>
-        <div class="chips filter-row">${state.backTo ? `<button class="chip-btn back-chip" id="go-back">${icon.left}Back to ${esc(state.backTo.label)}</button>` : ''}${filters.map(([k, l]) => `<button class="chip-btn ${state.typeFilter === k ? 'active' : ''}" data-filter="${k}">${l}</button>`).join('')}
-        </div>
+        ${state.backTo ? `<div class="chips filter-row"><button class="chip-btn back-chip" id="go-back">${icon.left}Back to ${esc(state.backTo.label)}</button></div>` : ''}
         <div class="chips filter-row selects">
           ${filterSelect('f-acc', 'Account', state.filterAccount, allAccountOptions(state.filterAccount))}
           ${filterSelect('f-cat', 'Sub-group', state.filterCategory, allCategoryOptions(state.filterCategory))}
@@ -544,7 +554,7 @@ function renderTransactions() {
   const clearLedger = $('#clear-ledger', main);
   if (clearLedger) clearLedger.addEventListener('click', () => { state.filterLedger = ''; renderTransactions(); });
   $$('[data-topcat]', main).forEach((r) => r.addEventListener('click', () => { state.filterCategory = r.dataset.topcat; state.filterLedger = ''; renderTransactions(); }));
-  $$('[data-txview]', main).forEach((b) => b.addEventListener('click', () => { state.txView = b.dataset.txview; renderTransactions(); }));
+  onChoice(main, 'tx-view', (v) => { state.txView = v; renderTransactions(); });
   $$('[data-calday]', main).forEach((c) => c.addEventListener('click', () => {
     state.txView = 'daily'; renderTransactions();
     const el = document.getElementById('day-' + c.dataset.calday);
@@ -572,7 +582,7 @@ function renderTransactions() {
     again.focus();
     again.setSelectionRange(pos, pos);
   });
-  $$('[data-filter]', main).forEach((b) => b.addEventListener('click', () => { state.typeFilter = b.dataset.filter; renderTransactions(); }));
+  onChoice(main, 'f-type', (v) => { state.typeFilter = v; renderTransactions(); });
   $$('.tx', main).forEach((row) => row.addEventListener('click', () => {
     const tx = state.txData.items.find((t) => t.id === row.dataset.id);
     if (tx) openDrawer(tx);
@@ -1390,7 +1400,7 @@ function renderNetWorth() {
       <span class="num strong">${money(q.net)}</span><span class="num ${ch == null ? 'faint' : ch >= 0 ? 'income' : 'expense'}">${ch == null ? '–' : (ch >= 0 ? '+' : '−') + money(Math.abs(ch))}</span></button>`;
   }).join('');
   $('#main').innerHTML = `<div class="page">
-    ${reportHead('Assets minus liabilities at the end of each period', `<div class="seg-mini">${['monthly', 'yearly'].map((m) => `<button data-nwmode="${m}" class="${state.netWorthMode === m ? 'on' : ''}">${m === 'monthly' ? 'Monthly' : 'Yearly'}</button>`).join('')}</div>`)}
+    ${reportHead('Assets minus liabilities at the end of each period', choiceSelect('nw-mode', 'Show', state.netWorthMode, [['monthly', 'Monthly'], ['yearly', 'Yearly']], 'monthly'))}
     ${p ? `<div class="totals four">
       <div class="card stat"><div class="stat-label"><i class="dot income"></i>Assets</div><div class="stat-value num">${money(p.assets)}</div><div class="stat-sub">${esc(periodLabel(p.period))}</div></div>
       <div class="card stat"><div class="stat-label"><i class="dot expense"></i>Liabilities</div><div class="stat-value num">${money(p.liabilities)}</div><div class="stat-sub">owed</div></div>
@@ -1418,7 +1428,7 @@ function renderNetWorth() {
   </div>`;
   const main = $('#main');
   bindReportHead(main);
-  $$('[data-nwmode]', main).forEach((b) => b.addEventListener('click', () => { state.netWorthMode = b.dataset.nwmode; state.netWorthIndex = null; renderView(false); }));
+  onChoice(main, 'nw-mode', (v) => { state.netWorthMode = v; state.netWorthIndex = null; renderView(false); });
   $$('[data-goto]', main).forEach((b) => b.addEventListener('click', () => go(b.dataset.goto)));
   $$('.nw-hit, .nw-row[data-i]', main).forEach((b) => b.addEventListener('click', () => { state.netWorthIndex = +b.dataset.i; renderNetWorth(); }));
 }
@@ -1511,12 +1521,25 @@ function renderDetails() {
   const tags = Array.from(new Set(all.flatMap((t) => [t.tagging, t.toTagging]).filter(Boolean))).sort((a, b) => a.localeCompare(b));
   const picked = state.detailTags;
   const typeOk = (t) => state.detailType === 'ALL' || t.type === state.detailType;
-  const tagOk = (t) => !picked.size || (picked.has('') && !t.tagging && !t.toTagging) || picked.has(t.tagging) || picked.has(t.toTagging);
+  const tagPick = picked.size ? Array.from(picked)[0] : '*';
+  const tagOk = (t) => !picked.size || (picked.has('') && (!t.tagging || (t.type === 'TRANSFER' && !t.toTagging))) || picked.has(t.tagging) || picked.has(t.toTagging);
   // Running total runs oldest to newest; the list can show either order.
   const chrono = all.filter((t) => typeOk(t) && tagOk(t)).slice().sort((a, b) => a.epochDay - b.epochDay);
   let run = 0;
-  const signed = (t) => (t.type === 'INCOME' ? t.amount : t.type === 'EXPENSE' ? -t.amount : 0);
-  const running = new Map(chrono.map((t) => { run += signed(t); return [t.id, run]; }));
+  // Same rule as the phone report (TaggingFlow.kt): a transfer that leaves the chosen tagging
+  // lowers the balance (fee included), one that arrives raises it, one that stays inside costs its fee.
+  const flow = (t) => {
+    if (t.type === 'INCOME') return { v: t.amount, dir: false };
+    if (t.type === 'EXPENSE') return { v: -t.amount, dir: false };
+    const fee = t.fee || 0;
+    const fromIn = picked.size ? picked.has(t.tagging || '') : !!t.tagging;
+    const toIn = picked.size ? picked.has(t.toTagging || '') : !!t.toTagging;
+    if (toIn && !fromIn) return { v: t.amount, dir: true };
+    if (fromIn && !toIn) return { v: -(t.amount + fee), dir: true };
+    return { v: -fee, dir: false };
+  };
+  const flows = new Map(chrono.map((t) => [t.id, flow(t)]));
+  const running = new Map(chrono.map((t) => { run += flows.get(t.id).v; return [t.id, run]; }));
   const ordered = state.detailNewest ? chrono.slice().reverse() : chrono;
   const by = state.detailGroup;
   const groups = new Map();
@@ -1525,17 +1548,20 @@ function renderDetails() {
     if (!groups.has(k)) groups.set(k, { label, items: [], inc: 0, exp: 0 });
     const g = groups.get(k);
     g.items.push(t);
-    if (t.type === 'INCOME') g.inc += t.amount; else if (t.type === 'EXPENSE') g.exp += t.amount;
+    const v = flows.get(t.id).v;
+    if (v > 0) g.inc += v; else g.exp -= v;
   });
   let entries = Array.from(groups.entries());
   if (by === 'tagging' || by === 'subgroup' || by === 'ledger' || by === 'account') entries.sort((a, b) => a[1].label.localeCompare(b[1].label));
-  const inc = chrono.filter((t) => t.type === 'INCOME').reduce((s, t) => s + t.amount, 0);
-  const exp = chrono.filter((t) => t.type === 'EXPENSE').reduce((s, t) => s + t.amount, 0);
+  const inc = chrono.reduce((s, t) => s + Math.max(0, flows.get(t.id).v), 0);
+  const exp = chrono.reduce((s, t) => s + Math.max(0, -flows.get(t.id).v), 0);
   const row = (t) => `<button class="dt-row" data-id="${esc(t.id)}">
       <span class="faint">${shortDate(t.epochDay)}</span>
       <span class="dt-main"><span class="tx-title">${esc(txTitle(t))}</span><span class="faint">${t.type === 'TRANSFER' ? `${esc(t.accountName)} → ${esc(t.toAccountName)}` : `${esc(t.accountName)} · ${esc(t.categoryName || '')}${t.subcategory ? ' / ' + esc(t.subcategory) : ''}`}</span></span>
-      <span>${t.tagging ? `<span class="pill tag">${esc(t.tagging)}</span>` : ''}</span>
-      <span class="num ${t.type === 'TRANSFER' ? 'transfer' : t.type.toLowerCase()}">${t.type === 'EXPENSE' ? '−' : t.type === 'INCOME' ? '+' : ''}${money(t.amount)}</span>
+      <span>${t.type === 'TRANSFER' && (t.tagging || t.toTagging) ? `<span class="pill tag">${esc(t.tagging || '—')} → ${esc(t.toTagging || '—')}</span>` : t.tagging ? `<span class="pill tag">${esc(t.tagging)}</span>` : ''}</span>
+      ${(() => { const f = flows.get(t.id); return t.type === 'TRANSFER' && !f.dir
+        ? `<span class="num transfer">${money(t.amount)}</span>`
+        : `<span class="num ${f.v >= 0 ? 'income' : 'expense'}">${f.v >= 0 ? '+' : '−'}${money(Math.abs(f.v))}</span>`; })()}
       <span class="num faint">${money(running.get(t.id))}</span>
     </button>`;
   const body = entries.map(([k, g]) => {
@@ -1551,20 +1577,16 @@ function renderDetails() {
     ${rangeControls()}
     ${state.range === 'month' ? monthStrip() : ''}
     <div class="chips dt-filters">
-      <div class="seg-mini">${[['ALL', 'All'], ['EXPENSE', 'Expenses'], ['INCOME', 'Income'], ['TRANSFER', 'Transfers']].map(([k, l]) => `<button data-dtype="${k}" class="${state.detailType === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+      ${choiceSelect('dt-type', 'Type', state.detailType, [['ALL', 'All'], ['EXPENSE', 'Expenses'], ['INCOME', 'Income'], ['TRANSFER', 'Transfers']], 'ALL')}
+      ${choiceSelect('dt-tag', 'Tagging', tagPick, [['*', 'All'], ...tags.map((t) => [t, t]), ['', 'Untagged']], '*')}
       <label class="select-chip active"><span>Group by</span><select id="dt-group">${DETAIL_GROUPS.map(([k, l]) => `<option value="${k}" ${k === by ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-      <button class="chip-btn" id="dt-order">${state.detailNewest ? 'Newest first' : 'Oldest first'}</button>
+      ${choiceSelect('dt-order', 'Order', state.detailNewest ? 'new' : 'old', [['new', 'Newest first'], ['old', 'Oldest first']], 'new')}
       ${entries.length > 1 && by !== 'none' ? `<button class="chip-btn" id="dt-expand">${entries.every(([k]) => state.detailOpen.has(String(k))) ? 'Collapse all' : 'Expand all'}</button>` : ''}
     </div>
-    <div class="chips dt-tags">
-      <button class="chip-btn sm ${picked.size ? '' : 'active'}" data-tagpick="*">All taggings</button>
-      ${tags.map((t) => `<button class="chip-btn sm ${picked.has(t) ? 'active' : ''}" data-tagpick="${esc(t)}">${esc(t)}</button>`).join('')}
-      <button class="chip-btn sm ${picked.has('') ? 'active' : ''}" data-tagpick="">Untagged</button>
-    </div>
     <div class="totals">
-      <div class="card stat"><div class="stat-label"><i class="dot income"></i>Income</div><div class="stat-value num income">${money(inc)}</div></div>
-      <div class="card stat"><div class="stat-label"><i class="dot expense"></i>Expenses</div><div class="stat-value num expense">${money(exp)}</div></div>
-      <div class="card stat hero-stat"><div class="stat-label">Net · ${chrono.length} entries</div><div class="stat-value num">${money(inc - exp)}</div></div>
+      <div class="card stat"><div class="stat-label"><i class="dot income"></i>Money in</div><div class="stat-value num income">${money(inc)}</div></div>
+      <div class="card stat"><div class="stat-label"><i class="dot expense"></i>Money out</div><div class="stat-value num expense">${money(exp)}</div></div>
+      <div class="card stat hero-stat"><div class="stat-label">Net · ${plural(chrono.length, 'entry', 'entries')}</div><div class="stat-value num">${money(inc - exp)}</div></div>
     </div>
     ${body || emptyState('No entries match', 'Change the dates, type or taggings.')}
   </div>`;
@@ -1572,9 +1594,10 @@ function renderDetails() {
   bindReportHead(main);
   bindRangeControls(main, () => renderView(false));
   bindMonthStrip(main);
-  $$('[data-dtype]', main).forEach((b) => b.addEventListener('click', () => { state.detailType = b.dataset.dtype; renderDetails(); }));
+  onChoice(main, 'dt-type', (v) => { state.detailType = v; renderDetails(); });
+  onChoice(main, 'dt-tag', (v) => { picked.clear(); if (v !== '*') picked.add(v); renderDetails(); });
   $('#dt-group', main).addEventListener('change', (e) => { state.detailGroup = e.target.value; state.detailOpen.clear(); renderDetails(); });
-  $('#dt-order', main).addEventListener('click', () => { state.detailNewest = !state.detailNewest; renderDetails(); });
+  onChoice(main, 'dt-order', (v) => { state.detailNewest = v === 'new'; renderDetails(); });
   const ex = $('#dt-expand', main);
   if (ex) ex.addEventListener('click', () => {
     const allOpen = entries.every(([k]) => state.detailOpen.has(String(k)));
@@ -1582,11 +1605,6 @@ function renderDetails() {
     if (!allOpen) entries.forEach(([k]) => state.detailOpen.add(String(k)));
     renderDetails();
   });
-  $$('[data-tagpick]', main).forEach((b) => b.addEventListener('click', () => {
-    const t = b.dataset.tagpick;
-    if (t === '*') picked.clear(); else if (picked.has(t)) picked.delete(t); else picked.add(t);
-    renderDetails();
-  }));
   $$('.dt-head', main).forEach((b) => b.addEventListener('click', () => {
     const k = b.dataset.k;
     if (state.detailOpen.has(k)) state.detailOpen.delete(k); else state.detailOpen.add(k);
