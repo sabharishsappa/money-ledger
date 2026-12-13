@@ -1508,77 +1508,80 @@ function detailKey(t, by) {
   switch (by) {
     case 'month': { const d = edDate(t.epochDay); return [d.getUTCFullYear() * 12 + d.getUTCMonth(), `${MONTHS_LONG[d.getUTCMonth()]} ${d.getUTCFullYear()}`]; }
     case 'date': return [t.epochDay, shortDate(t.epochDay)];
-    case 'tagging': return [(t.tagging || '').toLowerCase(), t.tagging || 'Untagged'];
+    case 'tagging': return [(t.legTag || '').toLowerCase(), t.legTag || 'Untagged'];
     case 'subgroup': return [t.type === 'TRANSFER' ? '~transfer' : (t.categoryName || ''), t.type === 'TRANSFER' ? 'Transfers' : (t.categoryName || 'No sub-group')];
     case 'ledger': return [t.type === 'TRANSFER' ? '~transfer' : (t.subcategory || t.categoryName || '').toLowerCase(), t.type === 'TRANSFER' ? 'Transfers' : (t.subcategory || t.categoryName || 'No ledger')];
-    case 'account': return [t.accountName, t.accountName];
+    case 'account': return [t.legAccountName, t.legAccountName];
     default: return ['all', 'All entries'];
   }
+}
+
+// One line per account movement: income and expense are one line each, a transfer is two
+// (the source account goes down by amount + fee, the destination goes up by amount).
+// Each line carries its own side's tagging, so picking a tagging or an account gives that
+// tagging's or account's running balance. Same rule as the phone report.
+function accountLegs(t) {
+  const base = { ...t };
+  if (t.type === 'INCOME') return [{ ...base, legKey: t.id, legAccountId: t.accountId, legAccountName: t.accountName, legTag: t.tagging || '', v: t.amount }];
+  if (t.type === 'EXPENSE') return [{ ...base, legKey: t.id, legAccountId: t.accountId, legAccountName: t.accountName, legTag: t.tagging || '', v: -t.amount }];
+  return [
+    { ...base, legKey: t.id + ':out', legAccountId: t.accountId, legAccountName: t.accountName, legTag: t.tagging || '', v: -(t.amount + (t.fee || 0)), legOther: t.toAccountName, legOut: true },
+    { ...base, legKey: t.id + ':in', legAccountId: t.toAccountId, legAccountName: t.toAccountName, legTag: t.toTagging || '', v: t.amount, legOther: t.accountName, legOut: false },
+  ];
 }
 
 function renderDetails() {
   const all = state.reportTx.items;
   const tags = Array.from(new Set(all.flatMap((t) => [t.tagging, t.toTagging]).filter(Boolean))).sort((a, b) => a.localeCompare(b));
   const picked = state.detailTags;
-  const typeOk = (t) => state.detailType === 'ALL' || t.type === state.detailType;
   const tagPick = picked.size ? Array.from(picked)[0] : '*';
-  const tagOk = (t) => !picked.size || (picked.has('') && (!t.tagging || (t.type === 'TRANSFER' && !t.toTagging))) || picked.has(t.tagging) || picked.has(t.toTagging);
+  const accPick = state.detailAccount || '';
+  const legs = all.filter((t) => state.detailType === 'ALL' || t.type === state.detailType).flatMap(accountLegs)
+    .filter((l) => !picked.size || picked.has(l.legTag))
+    .filter((l) => !accPick || l.legAccountId === accPick);
+  const accOpts = Array.from(new Map(all.flatMap((t) => [[t.accountId, t.accountName], ...(t.toAccountId ? [[t.toAccountId, t.toAccountName]] : [])])).entries())
+    .sort((x, y) => String(x[1]).localeCompare(String(y[1])));
   // Running total runs oldest to newest; the list can show either order.
-  const chrono = all.filter((t) => typeOk(t) && tagOk(t)).slice().sort((a, b) => a.epochDay - b.epochDay);
+  const chrono = legs.map((l, i) => [l, i]).sort((x, y) => x[0].epochDay - y[0].epochDay || x[1] - y[1]).map(([l]) => l);
   let run = 0;
-  // Same rule as the phone report (TaggingFlow.kt): a transfer that leaves the chosen tagging
-  // lowers the balance (fee included), one that arrives raises it, one that stays inside costs its fee.
-  const flow = (t) => {
-    if (t.type === 'INCOME') return { v: t.amount, dir: false };
-    if (t.type === 'EXPENSE') return { v: -t.amount, dir: false };
-    const fee = t.fee || 0;
-    const fromIn = picked.size ? picked.has(t.tagging || '') : !!t.tagging;
-    const toIn = picked.size ? picked.has(t.toTagging || '') : !!t.toTagging;
-    if (toIn && !fromIn) return { v: t.amount, dir: true };
-    if (fromIn && !toIn) return { v: -(t.amount + fee), dir: true };
-    return { v: -fee, dir: false };
-  };
-  const flows = new Map(chrono.map((t) => [t.id, flow(t)]));
-  const running = new Map(chrono.map((t) => { run += flows.get(t.id).v; return [t.id, run]; }));
+  const running = new Map(chrono.map((l) => { run += l.v; return [l.legKey, run]; }));
   const ordered = state.detailNewest ? chrono.slice().reverse() : chrono;
   const by = state.detailGroup;
   const groups = new Map();
-  ordered.forEach((t) => {
-    const [k, label] = detailKey(t, by);
+  ordered.forEach((l) => {
+    const [k, label] = detailKey(l, by);
     if (!groups.has(k)) groups.set(k, { label, items: [], inc: 0, exp: 0 });
     const g = groups.get(k);
-    g.items.push(t);
-    const v = flows.get(t.id).v;
-    if (v > 0) g.inc += v; else g.exp -= v;
+    g.items.push(l);
+    if (l.v > 0) g.inc += l.v; else g.exp -= l.v;
   });
   let entries = Array.from(groups.entries());
   if (by === 'tagging' || by === 'subgroup' || by === 'ledger' || by === 'account') entries.sort((a, b) => a[1].label.localeCompare(b[1].label));
-  const inc = chrono.reduce((s, t) => s + Math.max(0, flows.get(t.id).v), 0);
-  const exp = chrono.reduce((s, t) => s + Math.max(0, -flows.get(t.id).v), 0);
-  const row = (t) => `<button class="dt-row" data-id="${esc(t.id)}">
-      <span class="faint">${shortDate(t.epochDay)}</span>
-      <span class="dt-main"><span class="tx-title">${esc(txTitle(t))}</span><span class="faint">${t.type === 'TRANSFER' ? `${esc(t.accountName)} → ${esc(t.toAccountName)}` : `${esc(t.accountName)} · ${esc(t.categoryName || '')}${t.subcategory ? ' / ' + esc(t.subcategory) : ''}`}</span></span>
-      <span>${t.type === 'TRANSFER' && (t.tagging || t.toTagging) ? `<span class="pill tag">${esc(t.tagging || '—')} → ${esc(t.toTagging || '—')}</span>` : t.tagging ? `<span class="pill tag">${esc(t.tagging)}</span>` : ''}</span>
-      ${(() => { const f = flows.get(t.id); return t.type === 'TRANSFER' && !f.dir
-        ? `<span class="num transfer">${money(t.amount)}</span>`
-        : `<span class="num ${f.v >= 0 ? 'income' : 'expense'}">${f.v >= 0 ? '+' : '−'}${money(Math.abs(f.v))}</span>`; })()}
-      <span class="num faint">${money(running.get(t.id))}</span>
+  const inc = chrono.reduce((s, l) => s + Math.max(0, l.v), 0);
+  const exp = chrono.reduce((s, l) => s + Math.max(0, -l.v), 0);
+  const row = (l) => `<button class="dt-row" data-id="${esc(l.id)}">
+      <span class="faint">${shortDate(l.epochDay)}</span>
+      <span class="dt-main"><span class="tx-title">${esc(l.note || txTitle(l))}</span><span class="faint">${l.type === 'TRANSFER' ? `${l.legOut ? 'Transfer to' : 'Transfer from'} ${esc(l.legOther || '')}${l.legOut && l.fee ? ` · fee ${money(l.fee)}` : ''}` : `${esc(l.subcategory || l.categoryName || '')}`}${l.legTag ? ` · <span class="pill tag">${esc(l.legTag)}</span>` : ''}</span></span>
+      <span class="dt-acc">${esc(l.legAccountName || '')}</span>
+      <span class="num ${l.v >= 0 ? 'income' : 'expense'}">${l.v >= 0 ? '+' : '−'}${money(Math.abs(l.v))}</span>
+      <span class="num ${running.get(l.legKey) < 0 ? 'expense' : ''}">${money(running.get(l.legKey))}</span>
     </button>`;
   const body = entries.map(([k, g]) => {
     const open = by === 'none' || entries.length === 1 || state.detailOpen.has(String(k));
     return `<div class="card dt-group">
-      ${by === 'none' ? '' : `<button class="dt-head" data-k="${esc(String(k))}"><span class="caret ${open ? 'open' : ''}">${icon.right}</span><strong>${esc(g.label)}</strong><span class="faint">${g.items.length} ${g.items.length === 1 ? 'entry' : 'entries'}</span><span class="spacer"></span>
+      ${by === 'none' ? '' : `<button class="dt-head" data-k="${esc(String(k))}"><span class="caret ${open ? 'open' : ''}">${icon.right}</span><strong>${esc(g.label)}</strong><span class="faint">${plural(g.items.length, 'line')}</span><span class="spacer"></span>
         ${g.inc ? `<span class="num income">+${money(g.inc)}</span>` : ''}${g.exp ? `<span class="num expense">−${money(g.exp)}</span>` : ''}</button>`}
-      ${open ? `<div class="dt-cols"><span>Date</span><span>Entry</span><span>Tagging</span><span class="num">Amount</span><span class="num">Running</span></div>${g.items.map(row).join('')}` : ''}
+      ${open ? `<div class="dt-cols"><span>Date</span><span>Note 1</span><span>Account</span><span class="num">Amount</span><span class="num">Cumulative</span></div>${g.items.map(row).join('')}` : ''}
     </div>`;
   }).join('');
   $('#main').innerHTML = `<div class="page">
-    ${reportHead(`Every entry, grouped your way · ${rangeLabel()}`)}
+    ${reportHead(`Every account movement with its running balance · ${rangeLabel()}`)}
     ${rangeControls()}
     ${state.range === 'month' ? monthStrip() : ''}
     <div class="chips dt-filters">
       ${choiceSelect('dt-type', 'Type', state.detailType, [['ALL', 'All'], ['EXPENSE', 'Expenses'], ['INCOME', 'Income'], ['TRANSFER', 'Transfers']], 'ALL')}
       ${choiceSelect('dt-tag', 'Tagging', tagPick, [['*', 'All'], ...tags.map((t) => [t, t]), ['', 'Untagged']], '*')}
+      ${choiceSelect('dt-acc', 'Account', accPick, [['', 'All'], ...accOpts], '')}
       <label class="select-chip active"><span>Group by</span><select id="dt-group">${DETAIL_GROUPS.map(([k, l]) => `<option value="${k}" ${k === by ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       ${choiceSelect('dt-order', 'Order', state.detailNewest ? 'new' : 'old', [['new', 'Newest first'], ['old', 'Oldest first']], 'new')}
       ${entries.length > 1 && by !== 'none' ? `<button class="chip-btn" id="dt-expand">${entries.every(([k]) => state.detailOpen.has(String(k))) ? 'Collapse all' : 'Expand all'}</button>` : ''}
@@ -1586,7 +1589,7 @@ function renderDetails() {
     <div class="totals">
       <div class="card stat"><div class="stat-label"><i class="dot income"></i>Money in</div><div class="stat-value num income">${money(inc)}</div></div>
       <div class="card stat"><div class="stat-label"><i class="dot expense"></i>Money out</div><div class="stat-value num expense">${money(exp)}</div></div>
-      <div class="card stat hero-stat"><div class="stat-label">Net · ${plural(chrono.length, 'entry', 'entries')}</div><div class="stat-value num">${money(inc - exp)}</div></div>
+      <div class="card stat hero-stat"><div class="stat-label">Net · ${plural(chrono.length, 'line')}</div><div class="stat-value num">${money(inc - exp)}</div></div>
     </div>
     ${body || emptyState('No entries match', 'Change the dates, type or taggings.')}
   </div>`;
@@ -1596,6 +1599,7 @@ function renderDetails() {
   bindMonthStrip(main);
   onChoice(main, 'dt-type', (v) => { state.detailType = v; renderDetails(); });
   onChoice(main, 'dt-tag', (v) => { picked.clear(); if (v !== '*') picked.add(v); renderDetails(); });
+  onChoice(main, 'dt-acc', (v) => { state.detailAccount = v; renderDetails(); });
   $('#dt-group', main).addEventListener('change', (e) => { state.detailGroup = e.target.value; state.detailOpen.clear(); renderDetails(); });
   onChoice(main, 'dt-order', (v) => { state.detailNewest = v === 'new'; renderDetails(); });
   const ex = $('#dt-expand', main);
