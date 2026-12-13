@@ -655,8 +655,6 @@ private fun DayGroupHeader(
     val weekday = remember(group.epochDay) { LedgerFormatters.weekdayShort(group.epochDay) }
     val monthYear = remember(group.epochDay) { LedgerFormatters.formatShortDate(group.epochDay).substringAfter(' ') }
     val isToday = remember(group.epochDay) { group.epochDay == LedgerFormatters.todayEpochDay() }
-    val hasIncome = group.dayIncome.roundToLong() > 0L
-    val hasExpense = group.dayExpense.roundToLong() > 0L
 
     // Highlighted date strip: the day stands out, the entries below stay calm.
     Row(
@@ -701,23 +699,6 @@ private fun DayGroupHeader(
             softWrap = false,
             modifier = Modifier.weight(1f)
         )
-        if (hasIncome) {
-            com.example.ui.components.FitText(
-                text = LedgerFormatters.formatAmount(group.dayIncome, symbol),
-                style = TabularAmountStyle.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Bold),
-                color = LedgerBlue,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Start
-            )
-        }
-        if (hasIncome && hasExpense) Spacer(modifier = Modifier.width(10.dp))
-        if (hasExpense) {
-            com.example.ui.components.FitText(
-                text = LedgerFormatters.formatAmount(group.dayExpense, symbol),
-                style = TabularAmountStyle.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Bold),
-                color = LedgerCoral,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Start
-            )
-        }
     }
 }
 
