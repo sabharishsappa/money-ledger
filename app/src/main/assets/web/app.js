@@ -467,17 +467,11 @@ function renderTransactions() {
 
   const days = Array.from(byDay.entries()).map(([ed, items], i) => {
     const date = edDate(ed);
-    const income = items.filter((t) => t.type === 'INCOME').reduce((s, t) => s + t.amount, 0);
-    const expense = items.filter((t) => t.type === 'EXPENSE').reduce((s, t) => s + t.amount, 0);
     const label = ed === today ? `Today · ${WEEKDAYS[date.getUTCDay()]}` : ed === today - 1 ? `Yesterday · ${WEEKDAYS[date.getUTCDay()]}` : WEEKDAYS[date.getUTCDay()];
-    const total = expense > 0
-      ? `<span class="expense">${money(expense)}</span>${income > 0 ? `<small class="income">+${money(income)}</small>` : ''}`
-      : income > 0 ? `<span class="income">${money(income)}</span>` : '<span class="faint">—</span>';
     return `<section class="day" id="day-${ed}" style="animation-delay:${Math.min(i, 8) * 25}ms">
       <div class="day-head row-grid">
         <div class="day-num num">${String(date.getUTCDate()).padStart(2, '0')}</div>
         <div><div class="day-title">${label}</div><div class="day-sub">${MONTHS[date.getUTCMonth()]} ${date.getUTCFullYear()} · ${items.length} ${items.length === 1 ? 'entry' : 'entries'}</div></div>
-        <div class="day-total num">${total}</div>
       </div>
       <div class="tx-list">${items.map((t) => txRow(t)).join('')}</div>
     </section>`;
