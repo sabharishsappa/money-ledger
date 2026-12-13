@@ -491,7 +491,7 @@ class LedgerWebApi(private val service: LedgerService) {
                         put("share", if (total > 0) (amount / total * 1000).let { kotlin.math.round(it) / 10.0 } else 0.0)
                         put("count", txs.size)
                         putJsonArray("ledgers") {
-                            txs.groupBy { it.subcategory?.trim()?.takeIf { s -> s.isNotEmpty() } ?: "General" }
+                            txs.groupBy { it.subcategory?.trim()?.takeIf { s -> s.isNotEmpty() } ?: "(no ledger)" }
                                 .map { (name, list) -> name to list.sumOf { it.amount } }
                                 .sortedByDescending { it.second }
                                 .forEach { (name, value) ->

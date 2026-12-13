@@ -30,6 +30,10 @@ const state = {
   filterAccount: '',
   filterCategory: '',
   filterTag: '',
+  filterLedger: '',
+  backTo: null,
+  txView: 'daily',         // daily | calendar | monthly | note
+  noteOpen: new Set(),           // { view, label } after opening entries from another page
   catType: 'EXPENSE',
   budgets: null,
   statement: null,         // { accountId, data }
@@ -238,8 +242,9 @@ function renderShell() {
   });
 }
 
-function go(view) {
+function go(view, keepBack = false) {
   if (view !== state.view) state.statement = null;
+  if (!keepBack) state.backTo = null;
   state.view = view;
   history.replaceState(null, '', '#' + view);
   $$('.nav-item[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
@@ -308,6 +313,36 @@ function setMonth(y, m) {
   renderView(false);
 }
 
+/* ---------------------------------------------------------------- Opening entries from other pages */
+
+// Attributes that make an element open the matching entries on the Transactions page.
+function drill({ cat = '', ledger = '', acc = '', from, to, label = '' }) {
+  return `data-drill="1" data-dcat="${esc(cat)}" data-dledger="${esc(ledger)}" data-dacc="${esc(acc)}" data-dfrom="${from}" data-dto="${to}" data-dlabel="${esc(label)}" title="Open these entries"`;
+}
+
+function showEntries({ cat = '', ledger = '', acc = '', from, to }) {
+  const back = { accounts: 'Accounts', categories: 'Income & Expenses', budgets: 'Budgets', reports: 'Reports', data: 'Settings' }[state.view];
+  state.backTo = back ? { view: state.view, label: back } : null;
+  state.filterCategory = cat; state.filterLedger = ledger; state.filterAccount = acc;
+  state.filterTag = ''; state.query = ''; state.typeFilter = 'ALL';
+  const a = edDate(from); const z = edDate(to);
+  const [mFrom, mTo] = monthBounds(a.getUTCFullYear(), a.getUTCMonth());
+  if (from === mFrom && to === mTo) { state.range = 'month'; state.year = a.getUTCFullYear(); state.month = a.getUTCMonth(); }
+  else if (a.getUTCMonth() === 0 && a.getUTCDate() === 1 && z.getUTCMonth() === 11 && z.getUTCDate() === 31 && a.getUTCFullYear() === z.getUTCFullYear()) { state.range = 'year'; state.year = a.getUTCFullYear(); }
+  else if (from <= 0) state.range = 'all';
+  else { state.range = 'custom'; state.customFrom = from; state.customTo = to; }
+  state.monthly = null;
+  go('transactions', true);
+}
+
+document.addEventListener('click', (e) => {
+  const el = e.target.closest && e.target.closest('[data-drill]');
+  if (!el || !$('#main') || !$('#main').contains(el)) return;
+  e.preventDefault();
+  e.stopPropagation();
+  showEntries({ cat: el.dataset.dcat, ledger: el.dataset.dledger, acc: el.dataset.dacc, from: +el.dataset.dfrom, to: +el.dataset.dto });
+}, true);
+
 /* ---------------------------------------------------------------- Transactions */
 
 function currentRange() {
@@ -343,6 +378,7 @@ function visibleTransactions() {
     if (['INCOME', 'EXPENSE', 'TRANSFER'].includes(state.typeFilter) && t.type !== state.typeFilter) return false;
     if (state.filterAccount && t.accountId !== state.filterAccount && t.toAccountId !== state.filterAccount) return false;
     if (state.filterCategory && t.categoryId !== state.filterCategory) return false;
+    if (state.filterLedger && (t.subcategory || '').toLowerCase() !== state.filterLedger.toLowerCase()) return false;
     if (state.filterTag && t.tagging !== state.filterTag && t.toTagging !== state.filterTag) return false;
     if (!q) return true;
     return [t.note, t.note2, t.description, t.subcategory, t.tagging, t.toTagging, t.accountName, t.toAccountName, t.categoryName, money(t.amount)]
@@ -435,7 +471,7 @@ function renderTransactions() {
     const total = expense > 0
       ? `<span class="expense">${money(expense)}</span>${income > 0 ? `<small class="income">+${money(income)}</small>` : ''}`
       : income > 0 ? `<span class="income">${money(income)}</span>` : '<span class="faint">—</span>';
-    return `<section class="day" style="animation-delay:${Math.min(i, 8) * 25}ms">
+    return `<section class="day" id="day-${ed}" style="animation-delay:${Math.min(i, 8) * 25}ms">
       <div class="day-head row-grid">
         <div class="day-num num">${String(date.getUTCDate()).padStart(2, '0')}</div>
         <div><div class="day-title">${label}</div><div class="day-sub">${MONTHS[date.getUTCMonth()]} ${date.getUTCFullYear()} · ${items.length} ${items.length === 1 ? 'entry' : 'entries'}</div></div>
@@ -445,7 +481,10 @@ function renderTransactions() {
     </section>`;
   }).join('');
 
-  const net = d.net;
+  const filtered = !!(state.filterAccount || state.filterCategory || state.filterLedger || state.filterTag || state.typeFilter !== 'ALL' || state.query);
+  const shownIncome = filtered ? list.filter((t) => t.type === 'INCOME').reduce((sum, t) => sum + t.amount, 0) : d.income;
+  const shownExpense = filtered ? list.filter((t) => t.type === 'EXPENSE').reduce((sum, t) => sum + t.amount, 0) : d.expense;
+  const net = filtered ? shownIncome - shownExpense : d.net;
   const topSpend = topCategories(d.items);
   const filters = [['ALL', 'All'], ['EXPENSE', 'Expenses'], ['INCOME', 'Income'], ['TRANSFER', 'Transfers'], ['FAV', '★ Favourites']];
 
@@ -465,28 +504,30 @@ function renderTransactions() {
     ${state.range === 'month' ? monthStrip() : ''}
     <div class="split">
       <div>
-        <div class="chips">${filters.map(([k, l]) => `<button class="chip-btn ${state.typeFilter === k ? 'active' : ''}" data-filter="${k}">${l}</button>`).join('')}</div>
+        <div class="chips">${state.backTo ? `<button class="chip-btn back-chip" id="go-back">${icon.left}Back to ${esc(state.backTo.label)}</button>` : ''}${filters.map(([k, l]) => `<button class="chip-btn ${state.typeFilter === k ? 'active' : ''}" data-filter="${k}">${l}</button>`).join('')}</div>
         <div class="chips">
           ${filterSelect('f-acc', 'Account', state.filterAccount, allAccountOptions(state.filterAccount))}
           ${filterSelect('f-cat', 'Sub-group', state.filterCategory, allCategoryOptions(state.filterCategory))}
           ${filterSelect('f-tg', 'Tagging', state.filterTag, state.boot.taggings.map((t) => `<option ${t === state.filterTag ? 'selected' : ''}>${esc(t)}</option>`).join(''))}
-          ${(state.filterAccount || state.filterCategory || state.filterTag || state.typeFilter !== 'ALL' || state.query) ? '<button class="chip-btn" id="clear-filters">Clear filters</button>' : ''}
+          ${state.filterLedger ? `<button class="chip-btn active" id="clear-ledger" title="Show every ledger">Ledger: ${esc(state.filterLedger)} ✕</button>` : ''}
+          ${(state.filterAccount || state.filterCategory || state.filterLedger || state.filterTag || state.typeFilter !== 'ALL' || state.query) ? '<button class="chip-btn" id="clear-filters">Clear filters</button>' : ''}
           <a class="chip-btn link-chip" href="/api/export/transactions.csv?from=${currentRange()[0]}&to=${currentRange()[1]}" download>${icon.download}Export CSV</a>
         </div>
-        <div id="days">${days || emptyState(state.query || state.typeFilter !== 'ALL' ? 'No entries match' : 'No entries in this period', state.query || state.typeFilter !== 'ALL' ? 'Try another search or filter.' : 'Add one here or on the phone. It shows up in both places.')}</div>
+        <div class="seg-mini tx-views">${[['daily', 'Daily'], ['calendar', 'Calendar'], ['monthly', 'Monthly'], ['note', 'Note']].map(([k, l]) => `<button data-txview="${k}" class="${state.txView === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+        <div id="days">${state.txView !== 'daily' && list.length ? txAltView(list) : days || emptyState(state.query || state.typeFilter !== 'ALL' ? 'No entries match' : 'No entries in this period', state.query || state.typeFilter !== 'ALL' ? 'Try another search or filter.' : 'Add one here or on the phone. It shows up in both places.')}</div>
       </div>
       <aside class="aside">
         <div class="hero">
-          <div class="hero-label">Net for ${rangeLabel()}</div>
+          <div class="hero-label">Net for ${rangeLabel()}${filtered ? ' · filtered' : ''}</div>
           <div class="hero-value num">${money(net)}<span class="badge">${net >= 0 ? 'Surplus' : 'Deficit'}</span></div>
           <div class="hero-split">
-            <div><span><i class="dot income"></i>Income</span><strong class="num">${money(d.income)}</strong></div>
-            <div><span><i class="dot expense"></i>Expenses</span><strong class="num">${money(d.expense)}</strong></div>
+            <div><span><i class="dot income"></i>Income</span><strong class="num">${money(shownIncome)}</strong></div>
+            <div><span><i class="dot expense"></i>Expenses</span><strong class="num">${money(shownExpense)}</strong></div>
           </div>
         </div>
         <div class="card card-pad">
           <h3 class="card-title">Top spending</h3>
-          ${topSpend.length ? topSpend.map((c) => `<div class="mini-row"><i class="dot" style="background:${safeColor(c.color)}"></i><span class="name">${esc(c.name)}</span><span class="num">${money(c.amount)}</span></div>`).join('') : '<div class="faint">No expenses in this period.</div>'}
+          ${topSpend.length ? topSpend.map((c) => `<div class="mini-row ${c.id ? 'link-row' : ''}" ${c.id ? `data-topcat="${esc(c.id)}" title="Show only ${esc(c.name)}"` : ''}><i class="dot" style="background:${safeColor(c.color)}"></i><span class="name">${esc(c.name)}</span><span class="num">${money(c.amount)}</span></div>`).join('') : '<div class="faint">No expenses in this period.</div>'}
         </div>
         <div class="card card-pad">
           <h3 class="card-title">Shortcuts</h3>
@@ -500,10 +541,30 @@ function renderTransactions() {
   bindMonthStrip(main);
   bindRangeControls(main, () => renderView(false));
   [['#f-acc', 'filterAccount'], ['#f-cat', 'filterCategory'], ['#f-tg', 'filterTag']].forEach(([sel, key]) => {
-    $(sel, main).addEventListener('change', (e) => { state[key] = e.target.value; renderTransactions(); });
+    $(sel, main).addEventListener('change', (e) => { state[key] = e.target.value; if (key === 'filterCategory') state.filterLedger = ''; renderTransactions(); });
   });
   const clear = $('#clear-filters', main);
-  if (clear) clear.addEventListener('click', () => { state.filterAccount = ''; state.filterCategory = ''; state.filterTag = ''; state.typeFilter = 'ALL'; state.query = ''; renderTransactions(); });
+  if (clear) clear.addEventListener('click', () => { state.filterAccount = ''; state.filterCategory = ''; state.filterLedger = ''; state.filterTag = ''; state.typeFilter = 'ALL'; state.query = ''; renderTransactions(); });
+  const clearLedger = $('#clear-ledger', main);
+  if (clearLedger) clearLedger.addEventListener('click', () => { state.filterLedger = ''; renderTransactions(); });
+  $$('[data-topcat]', main).forEach((r) => r.addEventListener('click', () => { state.filterCategory = r.dataset.topcat; state.filterLedger = ''; renderTransactions(); }));
+  $$('[data-txview]', main).forEach((b) => b.addEventListener('click', () => { state.txView = b.dataset.txview; renderTransactions(); }));
+  $$('[data-calday]', main).forEach((c) => c.addEventListener('click', () => {
+    state.txView = 'daily'; renderTransactions();
+    const el = document.getElementById('day-' + c.dataset.calday);
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }));
+  $$('[data-monthpick]', main).forEach((r) => r.addEventListener('click', () => {
+    const [y, m] = r.dataset.monthpick.split('-').map(Number);
+    state.range = 'month'; state.txView = 'daily'; setMonth(y, m);
+  }));
+  $$('[data-note]', main).forEach((h) => h.addEventListener('click', () => {
+    const k = h.dataset.note;
+    if (state.noteOpen.has(k)) state.noteOpen.delete(k); else state.noteOpen.add(k);
+    renderTransactions();
+  }));
+  const back = $('#go-back', main);
+  if (back) back.addEventListener('click', () => go(state.backTo.view));
   $('#new-entry').addEventListener('click', () => openDrawer(null));
   $('#refresh').addEventListener('click', () => refresh(true));
   const search = $('#search');
@@ -522,11 +583,54 @@ function renderTransactions() {
   }));
 }
 
+// Calendar, Monthly and Note views, like the phone's Transactions tabs.
+function txAltView(list) {
+  const sumType = (items, type) => items.filter((t) => t.type === type).reduce((sum, t) => sum + t.amount, 0);
+  if (state.txView === 'calendar') {
+    if (state.range !== 'month') return `<div class="card card-pad faint">The calendar shows one month. Pick <strong>Month</strong> above.</div>`;
+    const [from, to] = monthBounds(state.year, state.month);
+    const byDay = new Map();
+    list.forEach((t) => { if (!byDay.has(t.epochDay)) byDay.set(t.epochDay, []); byDay.get(t.epochDay).push(t); });
+    const startDow = edDate(from).getUTCDay();
+    const cells = [];
+    for (let i = 0; i < startDow; i++) cells.push('<div class="cal-cell blank"></div>');
+    for (let ed = from; ed <= to; ed++) {
+      const items = byDay.get(ed) || [];
+      const inc = sumType(items, 'INCOME'); const exp = sumType(items, 'EXPENSE');
+      cells.push(`<div class="cal-cell ${items.length ? 'has' : ''} ${ed === state.boot.today ? 'today' : ''}" ${items.length ? `data-calday="${ed}" title="${items.length} ${items.length === 1 ? 'entry' : 'entries'}"` : ''}>
+        <span class="cal-day">${edDate(ed).getUTCDate()}</span>
+        ${inc ? `<span class="num income">${compact(inc)}</span>` : ''}${exp ? `<span class="num expense">${compact(exp)}</span>` : ''}</div>`);
+    }
+    return `<div class="card cal"><div class="cal-head">${WEEKDAYS.map((d) => `<span>${d}</span>`).join('')}</div><div class="cal-grid">${cells.join('')}</div></div>`;
+  }
+  if (state.txView === 'monthly') {
+    const byMonth = new Map();
+    list.forEach((t) => { const d = edDate(t.epochDay); const k = `${d.getUTCFullYear()}-${d.getUTCMonth()}`; if (!byMonth.has(k)) byMonth.set(k, []); byMonth.get(k).push(t); });
+    const rows = Array.from(byMonth.entries()).map(([k, items]) => {
+      const [y, m] = k.split('-').map(Number);
+      const inc = sumType(items, 'INCOME'); const exp = sumType(items, 'EXPENSE');
+      return `<button class="nw-row month-row" data-monthpick="${k}"><span>${MONTHS_LONG[m]} ${y}</span><span class="faint">${items.length} ${items.length === 1 ? 'entry' : 'entries'}</span>
+        <span class="num income">${money(inc)}</span><span class="num expense">${money(exp)}</span><span class="num strong">${money(inc - exp)}</span></button>`;
+    }).join('');
+    return `<div class="card nw-table"><div class="nw-row head month-row"><span>Month</span><span>Entries</span><span>Income</span><span>Expenses</span><span>Net</span></div>${rows}</div>`;
+  }
+  // Note: entries with the same Note 1 together.
+  const byNote = new Map();
+  list.forEach((t) => { const label = (t.note || '').trim() || '(no note)'; const k = label.toLowerCase(); if (!byNote.has(k)) byNote.set(k, { label, items: [] }); byNote.get(k).items.push(t); });
+  return Array.from(byNote.entries()).sort((a, b) => b[1].items.length - a[1].items.length || a[1].label.localeCompare(b[1].label)).map(([k, g]) => {
+    const open = state.noteOpen.has(k);
+    const inc = sumType(g.items, 'INCOME'); const exp = sumType(g.items, 'EXPENSE');
+    return `<div class="card dt-group"><button class="dt-head" data-note="${esc(k)}"><span class="caret ${open ? 'open' : ''}">${icon.right}</span><strong>${esc(g.label)}</strong><span class="faint">${g.items.length} ${g.items.length === 1 ? 'entry' : 'entries'}</span><span class="spacer"></span>
+      ${inc ? `<span class="num income">+${money(inc)}</span>` : ''}${exp ? `<span class="num expense">−${money(exp)}</span>` : ''}</button>
+      ${open ? `<div class="tx-list" style="padding:0 12px 12px">${g.items.map(txRow).join('')}</div>` : ''}</div>`;
+  }).join('');
+}
+
 function topCategories(items) {
   const map = new Map();
   items.filter((t) => t.type === 'EXPENSE').forEach((t) => {
     const key = t.categoryId || '-';
-    const e = map.get(key) || { name: t.categoryName || 'Uncategorised', color: t.categoryColor, amount: 0 };
+    const e = map.get(key) || { id: t.categoryId || '', name: t.categoryName || 'Uncategorised', color: t.categoryColor, amount: 0 };
     e.amount += t.amount;
     map.set(key, e);
   });
@@ -777,7 +881,7 @@ function renderCategories() {
         return `<div class="lvl lvl-sub ${collapsed ? 'collapsed' : ''}" data-csub="${esc(sg.id)}">
           ${icon.chevron}<span class="label"><i class="dot" style="background:${safeColor(sg.color)};display:inline-block;margin-right:8px"></i>${esc(sg.name)}<small>${sg.ledgers.length} ledgers · ${sg.entryCount} entries</small></span>
           <span class="amt"><span class="row-tools"><button class="tool" data-cact="edit" data-id="${esc(sg.id)}" title="Edit sub-group">${icon.edit}</button></span></span></div>
-          ${collapsed ? '' : sg.ledgers.map((l) => `<div class="lvl lvl-leaf"><i class="node"></i><span class="label">${esc(l)}<small>${sg.ledgerCounts[l] || 0} entries</small></span>
+          ${collapsed ? '' : sg.ledgers.map((l) => `<div class="lvl lvl-leaf"><i class="node"></i><span class="label ${sg.ledgerCounts[l] ? 'link-text' : ''}" ${sg.ledgerCounts[l] ? drill({ cat: sg.id, ledger: l, from: 0, to: state.boot.today + 3660 }) : ''}>${esc(l)}<small>${sg.ledgerCounts[l] || 0} entries</small></span>
             <span class="amt"><span class="row-tools"><button class="tool" data-lact="edit" data-id="${esc(sg.id)}" data-name="${esc(l)}" title="Rename or delete ledger">${icon.edit}</button></span></span></div>`).join('')}
           ${collapsed ? '' : `<button class="lvl lvl-leaf add-row" data-lact="add" data-id="${esc(sg.id)}"><i class="node add">+</i><span class="label">Add ledger</span><span></span></button>`}`;
       }).join('')}
@@ -873,6 +977,7 @@ function renderBudgets() {
   const b = state.budgets;
   const withLimit = b.items.filter((i) => i.limit || i.ledgers.some((l) => l.limit));
   const left = b.totalLimit - b.items.filter((i) => i.limit).reduce((s, i) => s + i.spent, 0);
+  const [bFrom, bTo] = monthBounds(state.year, state.month);
   const row = (it) => {
     const color = safeColor(it.color);
     const open = state.openCategories.has('b:' + it.categoryId);
@@ -883,7 +988,8 @@ function renderBudgets() {
         <span class="brk-amt num">${money(it.spent)}${it.limit ? ' / ' + money(it.limit) : ''}${status}</span>
         <button class="tool" data-blimit="${esc(it.categoryId)}" title="Set limit">${icon.edit}</button>
       </div>
-      ${open ? `<div class="brk-ledgers">${it.ledgers.map((l) => `<div class="mini-row three"><span class="name">${esc(l.name)}</span><span class="num">${money(l.spent)}${l.limit ? ' / ' + money(l.limit) : ''}</span><button class="tool" data-blimit="${esc(it.categoryId)}" data-ledger="${esc(l.name)}" title="Set ledger limit">${icon.edit}</button></div>`).join('') || '<div class="faint">No ledgers.</div>'}</div>` : ''}`;
+      ${open ? `<div class="brk-ledgers">${it.ledgers.map((l) => `<div class="mini-row three"><span class="name link-text" ${drill({ cat: it.categoryId, ledger: l.name, from: bFrom, to: bTo })}>${esc(l.name)}</span><span class="num">${money(l.spent)}${l.limit ? ' / ' + money(l.limit) : ''}</span><button class="tool" data-blimit="${esc(it.categoryId)}" data-ledger="${esc(l.name)}" title="Set ledger limit">${icon.edit}</button></div>`).join('') || '<div class="faint">No ledgers.</div>'}
+        <div class="mini-row three link-row all-link" ${drill({ cat: it.categoryId, from: bFrom, to: bTo })}><span class="name">All ${esc(it.name)} entries this month</span><span></span><span class="go">${icon.right}</span></div></div>` : ''}`;
   };
   $('#main').innerHTML = `<div class="page">
     <div class="page-head">
@@ -1121,7 +1227,7 @@ function renderInsights() {
     const m = new Map();
     list.filter((t) => t.type === 'EXPENSE').forEach((t) => {
       const k = t.categoryId || '';
-      const e = m.get(k) || { name: t.categoryName || 'No sub-group', color: t.categoryColor, amount: 0 };
+      const e = m.get(k) || { id: k, name: t.categoryName || 'No sub-group', color: t.categoryColor, amount: 0 };
       e.amount += t.amount; m.set(k, e);
     });
     return m;
@@ -1130,14 +1236,14 @@ function renderInsights() {
   const keys = new Set([...now.keys(), ...before.keys()]);
   const movers = Array.from(keys).map((k) => {
     const a = now.get(k); const b = before.get(k);
-    return { name: (a || b).name, color: (a || b).color, now: a ? a.amount : 0, before: b ? b.amount : 0 };
+    return { id: k, name: (a || b).name, color: (a || b).color, now: a ? a.amount : 0, before: b ? b.amount : 0 };
   }).map((x) => ({ ...x, change: x.now - x.before })).filter((x) => Math.abs(x.change) >= 0.005)
     .sort((x, y) => Math.abs(y.change) - Math.abs(x.change)).slice(0, 6);
 
   const ledgerTotals = new Map();
   thisMonth.filter((t) => t.type === 'EXPENSE').forEach((t) => {
     const k = `${t.categoryName || ''}|${t.subcategory || ''}`;
-    const e = ledgerTotals.get(k) || { name: t.subcategory || t.categoryName || 'No ledger', group: t.subcategory ? t.categoryName : '', color: t.categoryColor, amount: 0, count: 0 };
+    const e = ledgerTotals.get(k) || { cat: t.categoryId || '', ledger: t.subcategory || '', name: t.subcategory || t.categoryName || 'No ledger', group: t.subcategory ? t.categoryName : '', color: t.categoryColor, amount: 0, count: 0 };
     e.amount += t.amount; e.count++; ledgerTotals.set(k, e);
   });
   const topLedgers = Array.from(ledgerTotals.values()).sort((a, b) => b.amount - a.amount).slice(0, 6);
@@ -1175,13 +1281,13 @@ function renderInsights() {
     <div class="report-two">
       <div class="card card-pad">
         <h3 class="card-title">Biggest movers <small class="faint">vs last month</small></h3>
-        ${movers.length ? movers.map((m) => `<div class="mini-row three"><span class="name"><i class="dot" style="background:${safeColor(m.color)}"></i>${esc(m.name)}</span>
+        ${movers.length ? movers.map((m) => `<div class="mini-row three ${m.id ? 'link-row' : ''}" ${m.id ? drill({ cat: m.id, from: mFrom, to: mTo }) : ''}><span class="name"><i class="dot" style="background:${safeColor(m.color)}"></i>${esc(m.name)}</span>
           <span class="num faint">${money(m.before)} → ${money(m.now)}</span>
           <span class="num ${m.change > 0 ? 'expense' : 'income'}">${m.change > 0 ? '+' : '−'}${money(Math.abs(m.change))}</span></div>`).join('') : '<div class="faint">Nothing to compare yet.</div>'}
       </div>
       <div class="card card-pad">
         <h3 class="card-title">Top ledgers</h3>
-        ${topLedgers.length ? topLedgers.map((l) => `<div class="mini-row three"><span class="name"><i class="dot" style="background:${safeColor(l.color)}"></i>${esc(l.name)}${l.group ? `<small class="faint"> ${esc(l.group)}</small>` : ''}</span>
+        ${topLedgers.length ? topLedgers.map((l) => `<div class="mini-row three ${l.cat ? 'link-row' : ''}" ${l.cat ? drill({ cat: l.cat, ledger: l.ledger, from: mFrom, to: mTo }) : ''}><span class="name"><i class="dot" style="background:${safeColor(l.color)}"></i>${esc(l.name)}${l.group ? `<small class="faint"> ${esc(l.group)}</small>` : ''}</span>
           <span class="faint">${l.count} ${l.count === 1 ? 'entry' : 'entries'}</span><span class="num">${money(l.amount)}</span></div>`).join('') : '<div class="faint">No spending this month.</div>'}
       </div>
       <div class="card card-pad">
@@ -1282,7 +1388,7 @@ function renderNetWorth() {
         <h3 class="card-title">By sub-group <small class="faint">${esc(periodLabel(p.period))}</small></h3>
         ${p.groups.length ? p.groups.map((g) => {
           const d = prevGroups.has(g.name) ? g.balance - prevGroups.get(g.name) : null;
-          return `<div class="mini-row three"><span class="name">${esc(g.name)}</span><span class="num ${d == null || Math.abs(d) < 0.005 ? 'faint' : d > 0 ? 'income' : 'expense'}">${d == null || Math.abs(d) < 0.005 ? '' : (d > 0 ? '+' : '−') + money(Math.abs(d))}</span><span class="num ${g.balance < 0 ? 'expense' : ''}">${money(g.balance)}</span></div>`;
+          return `<div class="mini-row three link-row" data-goto="accounts" title="Open Accounts"><span class="name">${esc(g.name)}</span><span class="num ${d == null || Math.abs(d) < 0.005 ? 'faint' : d > 0 ? 'income' : 'expense'}">${d == null || Math.abs(d) < 0.005 ? '' : (d > 0 ? '+' : '−') + money(Math.abs(d))}</span><span class="num ${g.balance < 0 ? 'expense' : ''}">${money(g.balance)}</span></div>`;
         }).join('') : '<div class="faint">No accounts are counted in net worth.</div>'}
         <p class="faint" style="margin-top:10px">Only accounts set to count in net worth are included, the same as on the phone.</p>
       </div>
@@ -1291,6 +1397,7 @@ function renderNetWorth() {
   const main = $('#main');
   bindReportHead(main);
   $$('[data-nwmode]', main).forEach((b) => b.addEventListener('click', () => { state.netWorthMode = b.dataset.nwmode; state.netWorthIndex = null; renderView(false); }));
+  $$('[data-goto]', main).forEach((b) => b.addEventListener('click', () => go(b.dataset.goto)));
   $$('.nw-hit, .nw-row[data-i]', main).forEach((b) => b.addEventListener('click', () => { state.netWorthIndex = +b.dataset.i; renderNetWorth(); }));
 }
 
@@ -1320,17 +1427,22 @@ function renderAnalytics(type) {
   const avg = monthsElapsed ? grand / monthsElapsed : 0;
   const maxCell = Math.max(1, ...sorted.flatMap((g) => g.months));
   const tone = isExpense ? 'var(--expense)' : 'var(--income)';
-  const cell = (v, m, catId, strong = false) => {
+  const [yFrom, yTo] = [Math.round(Date.UTC(state.year, 0, 1) / DAY), Math.round(Date.UTC(state.year, 11, 31) / DAY)];
+  const cell = (v, m, catId, ledger = '', strong = false) => {
     const a = v > 0 ? Math.round(8 + (v / maxCell) * 40) : 0;
     const future = state.year > currentYear || (state.year === currentYear && m >= monthsElapsed);
-    return `<td class="num ${strong ? 'strong' : ''} ${v ? 'has' : ''} ${future && !v ? 'future' : ''}" ${catId != null && v ? `data-cat="${esc(catId)}" data-m="${m}"` : ''}
+    const [cf, ct] = monthBounds(state.year, m);
+    return `<td class="num ${strong ? 'strong' : ''} ${v ? 'has' : ''} ${future && !v ? 'future' : ''}" ${catId && v ? drill({ cat: catId, ledger, from: cf, to: ct }) : ''}
       style="${a ? `background:color-mix(in srgb, ${tone} ${a}%, transparent)` : ''}">${v ? compact(v) : '–'}</td>`;
   };
   const rows = sorted.map((g) => {
     const open = state.analyticsOpen.has(g.id);
-    const ledgerRows = open ? Array.from(g.ledgers.values()).sort((a, b) => b.total - a.total).map((l) => `<tr class="sub"><th><span class="indent">${esc(l.name)}</span></th>${l.months.map((v, m) => cell(v, m, null)).join('')}<td class="num">${money(l.total)}</td></tr>`).join('') : '';
+    const ledgerRows = open ? Array.from(g.ledgers.values()).sort((a, b) => b.total - a.total).map((l) => {
+      const ln = l.name === '(no ledger)' ? '' : l.name;
+      return `<tr class="sub"><th><span class="indent">${esc(l.name)}</span></th>${l.months.map((v, m) => cell(v, m, g.id, ln)).join('')}<td class="num has" ${g.id ? drill({ cat: g.id, ledger: ln, from: yFrom, to: yTo }) : ''}>${money(l.total)}</td></tr>`;
+    }).join('') : '';
     return `<tr class="grp" data-open="${esc(g.id)}"><th><span class="caret ${open ? 'open' : ''}">${icon.right}</span><i class="dot" style="background:${safeColor(g.color)}"></i>${esc(g.name)}</th>
-      ${g.months.map((v, m) => cell(v, m, g.id)).join('')}<td class="num strong">${money(g.total)}</td></tr>${ledgerRows}`;
+      ${g.months.map((v, m) => cell(v, m, g.id)).join('')}<td class="num strong has" ${g.id ? drill({ cat: g.id, from: yFrom, to: yTo }) : ''}>${money(g.total)}</td></tr>${ledgerRows}`;
   }).join('');
   $('#main').innerHTML = `<div class="page">
     ${reportHead(`${isExpense ? 'Expenses' : 'Income'} by sub-group and month · ${state.year}`, `<div class="year-step"><button class="icon-btn sm" data-ystep="-1" aria-label="Previous year">${icon.left}</button><strong>${state.year}</strong><button class="icon-btn sm" data-ystep="1" aria-label="Next year">${icon.right}</button></div>`)}
@@ -1343,24 +1455,16 @@ function renderAnalytics(type) {
       <thead><tr><th>Sub-group</th>${MONTHS.map((m) => `<th class="num">${m}</th>`).join('')}<th class="num">Total</th></tr></thead>
       <tbody>${rows}</tbody>
       <tfoot><tr><th>Total</th>${colTotals.map((v) => `<td class="num strong">${v ? compact(v) : '–'}</td>`).join('')}<td class="num strong">${money(grand)}</td></tr></tfoot>
-    </table></div><p class="faint" style="margin-top:10px">Click a sub-group to see its ledgers. Click a month cell to open those entries.</p>`
+    </table></div><p class="faint" style="margin-top:10px">Click a sub-group name to see its ledgers. Click any amount to open those entries.</p>`
       : emptyState(`No ${isExpense ? 'expenses' : 'income'} in ${state.year}`, 'Pick another year.')}
   </div>`;
   const main = $('#main');
   bindReportHead(main);
   $$('[data-ystep]', main).forEach((b) => b.addEventListener('click', () => { state.year += +b.dataset.ystep; state.monthly = null; renderView(false); }));
-  $$('tr.grp', main).forEach((r) => r.addEventListener('click', (e) => {
-    if (e.target.closest('td[data-cat]')) return;
+  $$('tr.grp', main).forEach((r) => r.addEventListener('click', () => {
     const id = r.dataset.open;
     if (state.analyticsOpen.has(id)) state.analyticsOpen.delete(id); else state.analyticsOpen.add(id);
     renderAnalytics(type);
-  }));
-  $$('td[data-cat]', main).forEach((c) => c.addEventListener('click', () => {
-    if (!c.dataset.cat) return;
-    state.filterCategory = c.dataset.cat;
-    state.filterAccount = ''; state.filterTag = ''; state.query = ''; state.typeFilter = 'ALL';
-    state.range = 'month'; state.month = +c.dataset.m;
-    go('transactions');
   }));
 }
 
@@ -1497,7 +1601,9 @@ function renderStats() {
   const rows = items.map((it, i) => {
     const color = safeColor(it.color);
     const open = state.openCategories.has(it.categoryId);
-    const ledgers = open && it.ledgers.length ? `<div class="brk-ledgers">${it.ledgers.map((l) => `<div class="mini-row"><span class="name">${esc(l.name)}</span><span class="num">${money(l.amount)}</span></div>`).join('')}</div>` : '';
+    const [sFrom, sTo] = monthBounds(state.year, state.month);
+    const ledgers = open ? `<div class="brk-ledgers">${it.ledgers.map((l) => `<div class="mini-row three link-row" ${drill({ cat: it.categoryId, ledger: l.name === '(no ledger)' ? '' : l.name, from: sFrom, to: sTo })}><span class="name">${esc(l.name)}</span><span class="num">${money(l.amount)}</span><span class="go">${icon.right}</span></div>`).join('')}
+      <div class="mini-row three link-row all-link" ${drill({ cat: it.categoryId, from: sFrom, to: sTo })}><span class="name">All ${esc(it.name)} entries</span><span></span><span class="go">${icon.right}</span></div></div>` : '';
     return `<button class="brk" data-cat="${esc(it.categoryId)}" data-i="${i}" aria-expanded="${open}">
         <span class="pct" style="background:color-mix(in srgb, ${color} 16%, transparent);color:${color}">${Math.round(it.share)}%</span>
         <span style="min-width:0"><span class="brk-name">${esc(it.name)}${it.mainGroup ? `<small>${esc(it.mainGroup)}</small>` : ''}</span>
