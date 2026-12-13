@@ -685,3 +685,37 @@ a.icon-btn { text-decoration: none; }
 @media (max-width: 1180px) {
   .report-two.nw { grid-template-columns: 1fr; }
 }
+
+/* ---------- One control height everywhere (40px) and a compact month bar ---------- */
+.months { gap: 8px; margin-bottom: 20px; }
+.months .icon-btn { width: 40px; height: 40px; flex: none; }
+.month-track { display: flex; gap: 2px; padding: 3px; flex: 1; min-width: 0; height: 40px; border-radius: 999px; border: 1px solid var(--divider); background: var(--surface); }
+.month-pill { flex: 1 1 0; min-width: 0; height: 32px; border: 0; border-radius: 999px; background: none; flex-direction: row; gap: 4px; color: var(--text-2); font-size: 14px; font-weight: 500; white-space: nowrap; box-shadow: none; }
+.month-pill .yr { color: var(--text-3); font-size: 12.5px; }
+.month-pill:hover { background: var(--surface-2); color: var(--text); }
+.month-pill.active { color: #fff; box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 30%, transparent); }
+.month-pill.active .yr { color: rgba(255, 255, 255, .8); }
+
+.chip-btn { height: 40px; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; flex: none; }
+.chip-btn.sm { height: 32px; }
+.select-chip { height: 40px; flex: none; white-space: nowrap; max-width: none; }
+.select-chip > span { white-space: nowrap; flex: none; }
+.select-chip select { max-width: 150px; height: 36px; text-overflow: ellipsis; }
+.seg-mini { height: 40px; padding: 3px; align-items: center; }
+.seg-mini button { height: 32px; padding: 0 14px; display: inline-flex; align-items: center; }
+.range-bar { gap: 8px; }
+.date-chip { height: 40px; }
+.filter-row { gap: 8px; align-items: center; }
+.search { height: 40px; }
+.page-actions .icon-btn, .page-actions .btn { height: 40px; }
+.page-actions .icon-btn { width: 40px; }
+.clear-chip { margin-left: auto; }
+.filter-row.selects { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.filter-row.selects .select-chip { min-width: 0; }
+.filter-row.selects .select-chip select { flex: 1; min-width: 0; max-width: none; width: 100%; }
+.filter-row.selects #clear-ledger { grid-column: 1 / -1; justify-self: start; }
+.hero-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.hero-top .badge { flex: none; }
+.hero-value { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.filter-row.selects { grid-template-columns: repeat(3, minmax(0, 1fr)) auto; }
+.filter-row.selects .clear-chip { margin-left: 0; }
