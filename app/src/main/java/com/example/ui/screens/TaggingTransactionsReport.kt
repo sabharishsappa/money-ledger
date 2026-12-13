@@ -283,8 +283,8 @@ fun TaggingTransactionsReportContent(
                 accumulatedBalance = running,
                 accountId = entry.accountId,
                 accountLabel = when (entry.legKey) {
-                    "out" -> "${bundle.accountName(entry.accountId)} · Transfer to ${bundle.accountName(entry.counterpartAccountId)}"
-                    "in" -> "${bundle.accountName(entry.accountId)} · Transfer from ${bundle.accountName(entry.counterpartAccountId)}"
+                    "out" -> "${bundle.accountName(entry.accountId)} · to ${bundle.accountName(entry.counterpartAccountId)}"
+                    "in" -> "${bundle.accountName(entry.accountId)} · from ${bundle.accountName(entry.counterpartAccountId)}"
                     else -> null
                 }
             )
