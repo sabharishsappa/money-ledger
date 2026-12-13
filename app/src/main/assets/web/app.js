@@ -288,7 +288,7 @@ function monthStrip() {
     const m = d.getUTCMonth();
     const active = offset === 0;
     items.push(`<button class="month-pill ${active ? 'active' : ''}" data-y="${y}" data-m="${m}">
-      ${MONTHS[m]}<small>${active ? y : "'" + String(y).slice(2)}</small></button>`);
+      ${MONTHS[m]} <span class="yr">'${String(y).slice(2)}</span></button>`);
   }
   return `<div class="months">
     <button class="icon-btn" data-step="-1" aria-label="Previous month">${icon.left}</button>
@@ -507,20 +507,21 @@ function renderTransactions() {
     ${state.range === 'month' ? monthStrip() : ''}
     <div class="split">
       <div>
-        <div class="chips filter-row">${state.backTo ? `<button class="chip-btn back-chip" id="go-back">${icon.left}Back to ${esc(state.backTo.label)}</button>` : ''}${filters.map(([k, l]) => `<button class="chip-btn ${state.typeFilter === k ? 'active' : ''}" data-filter="${k}">${l}</button>`).join('')}</div>
-        <div class="chips filter-row">
+        <div class="chips filter-row">${state.backTo ? `<button class="chip-btn back-chip" id="go-back">${icon.left}Back to ${esc(state.backTo.label)}</button>` : ''}${filters.map(([k, l]) => `<button class="chip-btn ${state.typeFilter === k ? 'active' : ''}" data-filter="${k}">${l}</button>`).join('')}
+        </div>
+        <div class="chips filter-row selects">
           ${filterSelect('f-acc', 'Account', state.filterAccount, allAccountOptions(state.filterAccount))}
           ${filterSelect('f-cat', 'Sub-group', state.filterCategory, allCategoryOptions(state.filterCategory))}
           ${filterSelect('f-tg', 'Tagging', state.filterTag, state.boot.taggings.map((t) => `<option ${t === state.filterTag ? 'selected' : ''}>${esc(t)}</option>`).join(''))}
+          ${(state.filterAccount || state.filterCategory || state.filterLedger || state.filterTag || state.typeFilter !== 'ALL' || state.query) ? '<button class="chip-btn clear-chip" title="Clear all filters" id="clear-filters">Clear</button>' : ''}
           ${state.filterLedger ? `<button class="chip-btn active" id="clear-ledger" title="Show every ledger">Ledger: ${esc(state.filterLedger)} ✕</button>` : ''}
-          ${(state.filterAccount || state.filterCategory || state.filterLedger || state.filterTag || state.typeFilter !== 'ALL' || state.query) ? '<button class="chip-btn" id="clear-filters">Clear filters</button>' : ''}
         </div>
         <div id="days">${state.txView !== 'daily' && list.length ? txAltView(list) : days || emptyState(state.query || state.typeFilter !== 'ALL' ? 'No entries match' : 'No entries in this period', state.query || state.typeFilter !== 'ALL' ? 'Try another search or filter.' : 'Add one here or on the phone. It shows up in both places.')}</div>
       </div>
       <aside class="aside">
         <div class="hero">
-          <div class="hero-label">Net for ${rangeLabel()}${filtered ? ' · filtered' : ''}</div>
-          <div class="hero-value num">${money(net)}${Math.abs(net) >= 0.005 ? `<span class="badge">${net > 0 ? 'Surplus' : 'Deficit'}</span>` : ''}</div>
+          <div class="hero-top"><div class="hero-label">Net for ${rangeLabel()}${filtered ? ' · filtered' : ''}</div>${Math.abs(net) >= 0.005 ? `<span class="badge">${net > 0 ? 'Surplus' : 'Deficit'}</span>` : ''}</div>
+          <div class="hero-value num">${money(net)}</div>
           <div class="hero-split">
             <div><span><i class="dot income"></i>Income</span><strong class="num">${money(shownIncome)}</strong></div>
             <div><span><i class="dot expense"></i>Expenses</span><strong class="num">${money(shownExpense)}</strong></div>
