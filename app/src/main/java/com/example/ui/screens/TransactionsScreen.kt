@@ -77,6 +77,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.layout.RowScope
+import com.example.ui.components.ListGeometry
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -598,7 +602,7 @@ private fun DailyTransactionsList(
                         .widthIn(max = 760.dp)
                         .fillMaxWidth()
                         .animateItem()
-                        .padding(horizontal = 14.dp)
+                        .padding(horizontal = ListGeometry.Gutter)
                 )
             }
             itemsIndexed(
@@ -613,21 +617,25 @@ private fun DailyTransactionsList(
                         .widthIn(max = 760.dp)
                         .fillMaxWidth()
                         .animateItem()
-                        .padding(horizontal = 4.dp)
+                        .padding(horizontal = ListGeometry.Gutter)
                 ) {
+                    // Same gutter + inset as the date strip, so text starts under the day badge and
+                    // amounts end exactly under the day total.
                     TransactionRowItem(
                         tx = tx,
                         bundle = bundle,
                         symbol = symbol,
                         selectedFields = selectedFields,
                         compact = compact,
+                        horizontalPadding = ListGeometry.Inset,
+                        shape = RoundedCornerShape(12.dp),
                         onClick = { onEditTransaction(tx) }
                     )
                     if (!isLast) {
                         HorizontalDivider(
                             color = LedgerDivider.copy(alpha = 0.7f),
                             thickness = 0.5.dp,
-                            modifier = Modifier.padding(start = 64.dp, end = 14.dp)
+                            modifier = Modifier.padding(horizontal = ListGeometry.Inset)
                         )
                     }
                 }
@@ -658,7 +666,7 @@ private fun DayGroupHeader(
             .padding(top = 10.dp, bottom = 2.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(LedgerAccent.copy(alpha = if (isToday) 0.20f else 0.12f))
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .padding(horizontal = ListGeometry.Inset, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
@@ -726,6 +734,13 @@ fun TransactionRowItem(
     symbol: String,
     selectedFields: Set<MainTransactionField> = MainTransactionField.DEFAULT,
     compact: Boolean = false,
+    horizontalPadding: Dp = 12.dp,
+    shape: Shape? = null,
+    /** Fixed width for the amount column, so a list's amounts line up with a heading's total column. */
+    amountColumnWidth: Dp? = null,
+    /** Extra content after the amount (for example a cumulative pill in reports). */
+    trailing: (@Composable RowScope.() -> Unit)? = null,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     val txType = tx.txType()
@@ -825,12 +840,12 @@ fun TransactionRowItem(
     }
 
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .heightIn(min = if (compact) 42.dp else 52.dp)
-            .background(androidx.compose.ui.graphics.Color.Transparent)
+            .then(if (shape != null) Modifier.clip(shape) else Modifier)
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = if (compact) 6.dp else 10.dp)
+            .padding(horizontal = horizontalPadding, vertical = if (compact) 6.dp else 10.dp)
             .testTag("tx_row_${tx.id}"),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -1045,19 +1060,16 @@ fun TransactionRowItem(
         if (showAmount) {
             val amountFontSize = if (formattedAmount.length > 12) 12.sp else 13.5.sp
             Column(
-                modifier = Modifier.widthIn(min = 84.dp),
+                modifier = if (amountColumnWidth != null) Modifier.width(amountColumnWidth) else Modifier.widthIn(min = 84.dp),
                 horizontalAlignment = Alignment.End
             ) {
-                Text(
+                com.example.ui.components.FitText(
                     text = formattedAmount,
                     style = TabularAmountStyle.copy(
                         fontSize = amountFontSize,
                         fontWeight = FontWeight.Normal
                     ),
-                    color = amountColor,
-                    textAlign = TextAlign.End,
-                    maxLines = 1,
-                    softWrap = false
+                    color = amountColor
                 )
                 if (showFee && txType == TransactionType.TRANSFER && tx.feeAmount > 0.0) {
                     Text(
@@ -1071,6 +1083,7 @@ fun TransactionRowItem(
                 }
             }
         }
+        trailing?.invoke(this)
     }
 }
 

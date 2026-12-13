@@ -63,6 +63,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.example.ui.components.ListGeometry
 import androidx.compose.ui.unit.sp
 import com.example.data.LedgerTransaction
 import com.example.data.TransactionType
@@ -368,8 +369,9 @@ fun TaggingTransactionsReportContent(
             .background(LedgerBackground)
     ) {
         val contentWidth = maxWidth.coerceAtMost(760.dp)
-        val valueColWidth = (contentWidth * 0.28f).coerceIn(98.dp, 132.dp)
-        val accColWidth = (contentWidth * 0.25f).coerceIn(88.dp, 116.dp)
+        // Shared by group headings and entry rows so their Total / amount and Cumulative columns line up.
+        val valueColWidth = (contentWidth * 0.24f).coerceIn(88.dp, 124.dp)
+        val accColWidth = (contentWidth * 0.20f).coerceIn(74.dp, 104.dp)
 
         Column(
             modifier = Modifier.fillMaxSize(),
@@ -622,12 +624,14 @@ fun TaggingTransactionsReportContent(
                                     symbol = symbol,
                                     selectedFields = rowFields,
                                     showCumulative = TransactionDetailField.ACCUMULATED in selectedFields,
+                                    valueColWidth = valueColWidth,
+                                    accColWidth = accColWidth,
                                     onClick = { onEditTransaction(row.tx) }
                                 )
                                 HorizontalDivider(
                                     color = LedgerDivider.copy(alpha = 0.55f),
                                     thickness = 0.5.dp,
-                                    modifier = Modifier.padding(start = 64.dp, end = 14.dp)
+                                    modifier = Modifier.padding(horizontal = ListGeometry.ContentEdge)
                                 )
                             }
                         }
@@ -680,12 +684,14 @@ fun TaggingTransactionsReportContent(
                                             symbol = symbol,
                                             selectedFields = rowFields,
                                             showCumulative = TransactionDetailField.ACCUMULATED in selectedFields,
+                                            valueColWidth = valueColWidth,
+                                            accColWidth = accColWidth,
                                             onClick = { onEditTransaction(row.tx) }
                                         )
                                         HorizontalDivider(
                                             color = LedgerDivider.copy(alpha = 0.55f),
                                             thickness = 0.5.dp,
-                                            modifier = Modifier.padding(start = 64.dp, end = 14.dp)
+                                            modifier = Modifier.padding(horizontal = ListGeometry.ContentEdge)
                                         )
                                     }
                                 }
@@ -770,6 +776,8 @@ private fun DetailMainStyleRow(
     symbol: String,
     selectedFields: Set<TransactionDetailField>,
     showCumulative: Boolean,
+    valueColWidth: Dp,
+    accColWidth: Dp,
     onClick: () -> Unit
 ) {
     val mainFields = remember(selectedFields) {
@@ -785,47 +793,24 @@ private fun DetailMainStyleRow(
             add(com.example.data.MainTransactionField.FEE)
         }
     }
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-        Box(modifier = Modifier.weight(1f)) {
-            TransactionRowItem(
-                tx = row.tx,
-                bundle = bundle,
-                symbol = symbol,
-                selectedFields = mainFields,
-                onClick = onClick
-            )
-        }
-        if (showCumulative) {
-            val acc = row.accumulatedBalance
-            val accRounded = acc.roundToLong()
-            Column(
-                horizontalAlignment = Alignment.End,
-                modifier = Modifier
-                    .padding(end = 12.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(LedgerSurfaceElevated)
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
-                    .widthIn(min = 52.dp)
-            ) {
-                Text(
-                    text = "Cum.",
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                    color = LedgerTextMuted
-                )
-                Text(
-                    text = LedgerFormatters.formatLakhs(acc, symbol),
-                    style = TabularAmountStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
-                    color = when {
-                        accRounded < 0L -> LedgerCoral
-                        accRounded > 0L -> LedgerGreen
-                        else -> LedgerTextPrimary
-                    },
-                    maxLines = 1,
-                    softWrap = false
-                )
+    // Same gutter, inset and column widths as the group headings above.
+    TransactionRowItem(
+        tx = row.tx,
+        bundle = bundle,
+        symbol = symbol,
+        selectedFields = mainFields,
+        horizontalPadding = ListGeometry.Inset,
+        shape = RoundedCornerShape(12.dp),
+        amountColumnWidth = valueColWidth,
+        trailing = if (showCumulative) {
+            {
+                Spacer(modifier = Modifier.width(DetailColumnGap))
+                CumulativePill(label = "Cum.", value = row.accumulatedBalance, width = accColWidth)
             }
-        }
-    }
+        } else null,
+        onClick = onClick,
+        modifier = Modifier.padding(horizontal = ListGeometry.Gutter)
+    )
 }
 
 @Composable
