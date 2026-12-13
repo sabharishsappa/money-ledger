@@ -723,3 +723,19 @@ a.icon-btn { text-decoration: none; }
 .range-bar .select-chip select, .tx-views .select-chip select, .dt-filters .select-chip select { max-width: 170px; }
 .toolbar-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .filter-row.selects { grid-template-columns: repeat(3, minmax(0, 1fr)) auto; margin-bottom: 14px; }
+
+/* Tag-wise view on Accounts: one column per tagging, then Untagged and Total, lined up across cards */
+.tag-split { display: grid; grid-template-columns: repeat(var(--tagcols, 3), 118px); column-gap: 8px; text-align: right; }
+.tag-split > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tag-split .zero { color: var(--text-3); font-weight: 400; }
+.tag-split .tot { font-weight: 700; }
+.tag-head { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px; align-items: center; padding: 12px 20px 12px 52px; margin-bottom: 10px; }
+.tag-head .label { font-weight: 600; }
+.tag-head.totals-row { margin-bottom: 18px; font-weight: 600; }
+.tag-split.head { font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); font-weight: 600; }
+.tools-pad.on { width: 32px; }
+.tree.tag-wise .row-tools { width: 32px; justify-content: flex-end; }
+.tree.tag-wise { grid-template-columns: minmax(0, 1fr); }
+.tree.tag-wise .lvl .amt { gap: 6px; }
+.tag-head { column-gap: 0; }
+.tools-pad.on { margin-left: 6px; }

@@ -147,6 +147,11 @@ class LedgerWebApiTest {
             assertEquals(listOf("HDFC Bank", "Cash Wallet"), ledgers.map { it.jsonObject["name"]!!.jsonPrimitive.content })
             // 1000 opening balance minus the 250 expense.
             assertEquals(750.0, ledgers[0].jsonObject["balance"]!!.jsonPrimitive.content.toDouble(), 0.001)
+            // Tag-wise view: the tagging split plus the untagged part adds up to the balance.
+            val hdfc = ledgers[0].jsonObject
+            val split = hdfc["tagBalances"]!!.jsonObject.values.sumOf { it.jsonPrimitive.content.toDouble() } +
+                hdfc["untaggedBalance"]!!.jsonPrimitive.content.toDouble()
+            assertEquals(750.0, split, 0.001)
             val expense = boot["categories"]!!.jsonObject["expense"]!!.jsonArray
             assertEquals("Lifestyle", expense[0].jsonObject["name"]!!.jsonPrimitive.content)
         }
