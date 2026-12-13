@@ -153,7 +153,9 @@ internal class GroupableRow<R>(
     val isNonDirectionalTransfer: Boolean,
     val accumulated: Double,
     /** Position in chronological order, used to find each group's closing balance. */
-    val chronoIndex: Int
+    val chronoIndex: Int,
+    /** The account this row moves money in or out of (one side of a transfer). */
+    val accountName: String? = null
 )
 
 private class Bucket<R>(val label: String, val isBlank: Boolean, val sortText: String, val firstSeen: Int) {
@@ -190,7 +192,7 @@ internal fun <R> buildDetailGroupTree(
             DetailGroupLevel.NOTE_1 -> textBucket(tx.note, "No Note 1")
             DetailGroupLevel.NOTE_2 -> textBucket(tx.note2, "No Note 2")
             DetailGroupLevel.ACCOUNT -> {
-                val name = if (tx.txType() == TransactionType.TRANSFER) {
+                val name = item.accountName ?: if (tx.txType() == TransactionType.TRANSFER) {
                     "${bundle.accountName(tx.accountId)} → ${bundle.accountName(tx.toAccountId)}"
                 } else {
                     bundle.accountName(tx.accountId)
