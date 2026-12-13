@@ -106,7 +106,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -250,6 +249,7 @@ fun AccountsScreen(
     // instead of a guessed width (which left the Total column half off-screen on phones).
     val amountMeasurer = androidx.compose.ui.text.rememberTextMeasurer()
     val density = androidx.compose.ui.platform.LocalDensity.current
+    val tableAmountStyle = TabularAmountStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium)
     val widestAmount: Dp = remember(natureSections, grandTagTotals, grandUntaggedTotal, bundle.netTotal, symbol, showTagSplitColumns, density) {
         if (!showTagSplitColumns) return@remember 0.dp
         var longest = ""
@@ -269,10 +269,7 @@ fun AccountsScreen(
                 }
             }
         }
-        val px = amountMeasurer.measure(
-            longest,
-            TabularAmountStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium)
-        ).size.width
+        val px = amountMeasurer.measure(longest, tableAmountStyle).size.width
         with(density) { px.toDp() }
     }
 
@@ -671,12 +668,11 @@ fun AccountsScreen(
                                                     )
                                                 }
                                             }
-                                            Text(
+                                            com.example.ui.components.FitText(
                                                 text = LedgerFormatters.formatSignedWhole(natureSection.subtotal, symbol),
                                                 style = TabularAmountStyle.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
                                                 color = if (natureSection.subtotal.roundToLong() < 0L) LedgerCoral else accentColor,
-                                                maxLines = 1,
-                                                softWrap = false
+                                                textAlign = androidx.compose.ui.text.style.TextAlign.Start
                                             )
                                         }
                                     }
@@ -757,12 +753,11 @@ fun AccountsScreen(
                                                             )
                                                         }
                                                     }
-                                                    Text(
+                                                    com.example.ui.components.FitText(
                                                         text = LedgerFormatters.formatSignedWhole(section.subtotal, symbol),
                                                         style = TabularAmountStyle.copy(fontSize = 13.5.sp, fontWeight = FontWeight.Medium),
                                                         color = if (section.subtotal.roundToLong() < 0L) LedgerCoral else LedgerBlue,
-                                                        maxLines = 1,
-                                                        softWrap = false
+                                                        textAlign = androidx.compose.ui.text.style.TextAlign.Start
                                                     )
                                                 }
                                             }
@@ -845,12 +840,11 @@ fun AccountsScreen(
                                                                 }
                                                             }
                                                         }
-                                                        Text(
+                                                        com.example.ui.components.FitText(
                                                             text = LedgerFormatters.formatSignedWhole(item.balance, symbol),
                                                             style = TabularAmountStyle.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
                                                             color = if (item.balance.roundToLong() < 0L) LedgerCoral else LedgerBlue,
-                                                            maxLines = 1,
-                                                            softWrap = false
+                                                            textAlign = androidx.compose.ui.text.style.TextAlign.Start
                                                         )
                                                     }
                                                 }
@@ -956,12 +950,11 @@ private fun NetWorthLegend(
             color = LedgerTextMuted,
             maxLines = 1
         )
-        Text(
+        com.example.ui.components.FitText(
             text = value,
             style = TabularAmountStyle.copy(fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold),
             color = color,
-            maxLines = 1,
-            softWrap = false
+            textAlign = androidx.compose.ui.text.style.TextAlign.Start
         )
     }
 }
@@ -1299,16 +1292,13 @@ private fun AmountSplitCell(
             .padding(horizontal = 8.dp, vertical = vPad),
         contentAlignment = Alignment.CenterEnd
     ) {
-        Text(
+        com.example.ui.components.FitText(
             text = text,
             style = TabularAmountStyle.copy(
                 fontSize = 12.sp,
                 fontWeight = if (isBold) FontWeight.Medium else FontWeight.Normal
             ),
             color = textColor,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.End
         )
     }
@@ -1705,13 +1695,13 @@ fun AccountDetailScreen(
                 }
                 Spacer(modifier = Modifier.height(4.dp))
                 val heroBalance = if (hasActiveFilters) statementResult.closingCumulative else liveBalance
-                Text(
+                com.example.ui.components.FitText(
                     text = LedgerFormatters.formatSignedWhole(heroBalance, symbol),
                     style = TabularAmountStyle.copy(fontSize = 26.sp, fontWeight = FontWeight.SemiBold),
                     color = if (heroBalance.roundToLong() < 0L) LedgerCoral else LedgerBlue,
-                    maxLines = 1,
-                    softWrap = false,
                     modifier = Modifier.testTag("account_detail_hero_balance")
+                ,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Start
                 )
 
                 if (tagSplits.isNotEmpty()) {
@@ -1740,7 +1730,7 @@ fun AccountDetailScreen(
                             imageVector = Icons.Filled.KeyboardArrowDown,
                             contentDescription = if (showTagBreakdown) "Hide tag split" else "Show tag split",
                             tint = LedgerTextSecondary,
-                            modifier = Modifier.size(18.dp).rotate(splitArrowRot)
+                            modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = splitArrowRot }
                         )
                     }
                     AnimatedVisibility(
@@ -2137,13 +2127,11 @@ private fun AccountMetricMini(
             maxLines = 1
         )
         Spacer(modifier = Modifier.height(2.dp))
-        Text(
+        com.example.ui.components.FitText(
             text = value,
             style = TabularAmountStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium),
             color = valueColor,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis
+            textAlign = androidx.compose.ui.text.style.TextAlign.Start
         )
     }
 }

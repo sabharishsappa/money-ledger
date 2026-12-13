@@ -1129,14 +1129,11 @@ private fun DetailTransactionRow(
                 modifier = Modifier.width(valueColWidth),
                 horizontalAlignment = Alignment.End
             ) {
-                Text(
+                com.example.ui.components.FitText(
                     text = valueText,
                     style = TabularAmountStyle.copy(fontSize = valueFontSize, fontWeight = FontWeight.Normal),
                     color = deltaColor,
-                    textAlign = TextAlign.End,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis
+                    textAlign = TextAlign.End
                 )
                 if (txType == TransactionType.TRANSFER && tx.feeAmount > 0.0 && row.signedDelta <= 0.0) {
                     Text(
@@ -1163,14 +1160,11 @@ private fun DetailTransactionRow(
                 border = BorderStroke(0.75.dp, LedgerBorder.copy(alpha = 0.55f)),
                 modifier = Modifier.width(accColWidth)
             ) {
-                Text(
+                com.example.ui.components.FitText(
                     text = accText,
                     style = TabularAmountStyle.copy(fontSize = accFontSize, fontWeight = FontWeight.Medium),
                     color = accColor,
                     textAlign = TextAlign.End,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 6.dp, vertical = 6.dp)

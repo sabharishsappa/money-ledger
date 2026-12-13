@@ -536,13 +536,11 @@ fun SummaryMetricColumn(
             overflow = TextOverflow.Ellipsis
         )
         Spacer(modifier = Modifier.height(3.dp))
-        Text(
+        com.example.ui.components.FitText(
             text = value,
             style = TabularAmountStyle.copy(fontSize = 13.5.sp, fontWeight = FontWeight.Medium),
             color = valueColor,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis
+            textAlign = androidx.compose.ui.text.style.TextAlign.Start
         )
     }
 }
@@ -676,12 +674,11 @@ private fun DayGroupHeader(
                 .background(LedgerAccent),
             contentAlignment = Alignment.Center
         ) {
-            Text(
+            com.example.ui.components.FitText(
                 text = dayNum,
                 style = TabularAmountStyle.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold),
                 color = androidx.compose.ui.graphics.Color.White,
-                maxLines = 1,
-                softWrap = false
+                textAlign = androidx.compose.ui.text.style.TextAlign.Start
             )
         }
         Spacer(modifier = Modifier.width(10.dp))
@@ -705,22 +702,20 @@ private fun DayGroupHeader(
             modifier = Modifier.weight(1f)
         )
         if (hasIncome) {
-            Text(
+            com.example.ui.components.FitText(
                 text = LedgerFormatters.formatAmount(group.dayIncome, symbol),
                 style = TabularAmountStyle.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Bold),
                 color = LedgerBlue,
-                maxLines = 1,
-                softWrap = false
+                textAlign = androidx.compose.ui.text.style.TextAlign.Start
             )
         }
         if (hasIncome && hasExpense) Spacer(modifier = Modifier.width(10.dp))
         if (hasExpense) {
-            Text(
+            com.example.ui.components.FitText(
                 text = LedgerFormatters.formatAmount(group.dayExpense, symbol),
                 style = TabularAmountStyle.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Bold),
                 color = LedgerCoral,
-                maxLines = 1,
-                softWrap = false
+                textAlign = androidx.compose.ui.text.style.TextAlign.Start
             )
         }
     }
@@ -1279,13 +1274,11 @@ private fun HeroStat(label: String, value: Double, color: Color, modifier: Modif
             color = LedgerTextMuted,
             maxLines = 1
         )
-        Text(
+        com.example.ui.components.FitText(
             text = LedgerFormatters.formatAmount(value),
             style = TabularAmountStyle.copy(fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold),
             color = color,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis
+            textAlign = androidx.compose.ui.text.style.TextAlign.Start
         )
     }
 }

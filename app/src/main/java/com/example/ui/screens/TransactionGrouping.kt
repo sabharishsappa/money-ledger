@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.ui.graphics.graphicsLayer
 import com.example.ui.theme.LedgerAccent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
@@ -48,7 +49,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -481,7 +481,7 @@ fun TransactionGroupingHeaderRow(
                 tint = chevronTint,
                 modifier = Modifier
                     .size(if (node.depth == 0) 20.dp else 18.dp)
-                    .rotate(chevronRotation)
+                    .graphicsLayer { rotationZ = chevronRotation }
             )
             Spacer(modifier = Modifier.width(5.dp))
 
@@ -574,34 +574,31 @@ fun TransactionGroupingHeaderRow(
                     verticalArrangement = Arrangement.spacedBy(1.dp)
                 ) {
                     if (hasIncome) {
-                        Text(
+                        com.example.ui.components.FitText(
                             text = LedgerFormatters.formatWholeAmount(node.totalIncome, symbol),
                             style = TabularAmountStyle.copy(fontSize = amountSize, fontWeight = FontWeight.Medium),
                             color = LedgerBlue,
-                            maxLines = 1,
-                            softWrap = false
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Start
                         )
                     }
                     if (hasExpense) {
-                        Text(
+                        com.example.ui.components.FitText(
                             text = LedgerFormatters.formatWholeAmount(node.totalExpense, symbol),
                             style = TabularAmountStyle.copy(fontSize = amountSize, fontWeight = FontWeight.Medium),
                             color = LedgerCoral,
-                            maxLines = 1,
-                            softWrap = false
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Start
                         )
                     }
                 }
             } else if (hasTransfer) {
-                Text(
+                com.example.ui.components.FitText(
                     text = LedgerFormatters.formatWholeAmount(node.totalTransfer, symbol),
                     style = TabularAmountStyle.copy(
                         fontSize = if (node.depth == 0) 12.sp else 11.5.sp,
                         fontWeight = FontWeight.Normal
                     ),
                     color = LedgerTextSecondary,
-                    maxLines = 1,
-                    softWrap = false
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Start
                 )
             }
         }
