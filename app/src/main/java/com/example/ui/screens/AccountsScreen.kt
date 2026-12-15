@@ -411,7 +411,18 @@ fun AccountsScreen(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(16.dp))
                     .background(LedgerSurface)
-                    .border(1.dp, LedgerBorder.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+                    .background(
+                        Brush.linearGradient(
+                            listOf(LedgerBlue.copy(alpha = 0.12f), Color.Transparent, LedgerAccent.copy(alpha = 0.14f))
+                        )
+                    )
+                    .border(
+                        1.dp,
+                        Brush.linearGradient(
+                            listOf(LedgerBlue.copy(alpha = 0.45f), LedgerBorder.copy(alpha = 0.30f), LedgerAccent.copy(alpha = 0.55f))
+                        ),
+                        RoundedCornerShape(16.dp)
+                    )
                     .testTag("accounts_net_worth_card")
             ) {
                 Row(

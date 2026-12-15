@@ -837,7 +837,14 @@ private fun LedgerBottomBar(
                                     .matchParentSize()
                                     .graphicsLayer { alpha = pillAlpha }
                                     .clip(RoundedCornerShape(14.dp))
-                                    .background(LedgerAccent.copy(alpha = 0.16f))
+                                    .background(
+                                        androidx.compose.ui.graphics.Brush.linearGradient(
+                                            listOf(
+                                                LedgerAccent.copy(alpha = 0.32f),
+                                                com.example.ui.theme.LedgerAccentDeep.copy(alpha = 0.14f)
+                                            )
+                                        )
+                                    )
                             )
                             Icon(
                                 imageVector = tabIcon(tab, selected),

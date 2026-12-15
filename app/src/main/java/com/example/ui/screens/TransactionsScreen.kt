@@ -661,7 +661,14 @@ private fun DayGroupHeader(
         modifier = modifier
             .padding(top = 10.dp, bottom = 2.dp)
             .clip(RoundedCornerShape(14.dp))
-            .background(LedgerAccent.copy(alpha = if (isToday) 0.20f else 0.12f))
+            .background(
+                Brush.horizontalGradient(
+                    listOf(
+                        LedgerAccent.copy(alpha = if (isToday) 0.28f else 0.17f),
+                        LedgerAccent.copy(alpha = 0.03f)
+                    )
+                )
+            )
             .padding(horizontal = ListGeometry.Inset, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -669,7 +676,7 @@ private fun DayGroupHeader(
             modifier = Modifier
                 .size(width = 38.dp, height = 32.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .background(LedgerAccent),
+                .background(Brush.linearGradient(listOf(LedgerAccentDeep, LedgerAccent))),
             contentAlignment = Alignment.Center
         ) {
             com.example.ui.components.FitText(
@@ -1218,12 +1225,26 @@ private fun TransactionsHeroCard(
     totalRounded: Long,
     modifier: Modifier = Modifier
 ) {
-    // Slim one-line summary: Income | Expenses | Net, all on a single row.
+    // Slim one-line summary: Income | Expenses | Net, all on a single row, on a soft
+    // brand-tinted glass with a gradient edge.
+    val accent = LedgerAccent
+    val incomeTint = LedgerBlue
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
             .background(LedgerSurface)
-            .border(1.dp, LedgerBorder.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+            .background(
+                Brush.linearGradient(
+                    listOf(accent.copy(alpha = 0.16f), Color.Transparent, incomeTint.copy(alpha = 0.10f))
+                )
+            )
+            .border(
+                1.dp,
+                Brush.linearGradient(
+                    listOf(accent.copy(alpha = 0.55f), LedgerBorder.copy(alpha = 0.30f), incomeTint.copy(alpha = 0.45f))
+                ),
+                RoundedCornerShape(16.dp)
+            )
             .padding(horizontal = 14.dp, vertical = 9.dp)
             .testTag("tx_hero_card"),
         verticalAlignment = Alignment.CenterVertically
@@ -1259,12 +1280,21 @@ private fun HeroDivider() {
 @Composable
 private fun HeroStat(label: String, value: Double, color: Color, modifier: Modifier = Modifier) {
     Column(modifier = modifier) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
-            color = LedgerTextMuted,
-            maxLines = 1
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(6.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(color)
+            )
+            Spacer(modifier = Modifier.width(5.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                color = LedgerTextMuted,
+                maxLines = 1
+            )
+        }
         com.example.ui.components.FitText(
             text = LedgerFormatters.formatAmount(value),
             style = TabularAmountStyle.copy(fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold),

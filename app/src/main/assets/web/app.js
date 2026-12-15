@@ -219,7 +219,7 @@ function renderShell() {
         <div class="brand">
           <div class="logo">${icon.logo}</div>
           <div>
-            <div class="brand-name">${esc(state.appName)}</div>
+            <div class="brand-name">${esc(state.appName)}<span class="premium-badge" title="Premium member">Premium</span></div>
             <div class="brand-sub"><span class="live-dot"></span><span class="live-label">Connected to phone</span></div>
           </div>
         </div>
@@ -250,6 +250,7 @@ function go(view, keepBack = false) {
   state.view = view;
   history.replaceState(null, '', '#' + view);
   $$('.nav-item[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
+  state.pendingEnter = 'enter';
   renderView(true);
 }
 
@@ -268,9 +269,50 @@ async function renderView(showSkeleton) {
       case 'data': renderData(); break;
       default: await loadTransactions(); renderTransactions();
     }
+    if (state.pendingEnter) { playEntrance(); state.pendingEnter = null; }
   } catch (err) {
     handleError(err);
   }
+}
+
+/* ---------------------------------------------------------------- Motion */
+
+// Entrance motion runs only when a page is opened or the month changes, never on the
+// 20-second refresh, a filter change or typing, so the page stays calm and quick.
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+let enterTimer = 0;
+function playEntrance() {
+  const main = $('#main');
+  if (!main || reduceMotion.matches) return;
+  main.classList.remove('enter');
+  void main.offsetWidth; // restart the CSS animations
+  main.classList.add('enter');
+  clearTimeout(enterTimer);
+  enterTimer = setTimeout(() => main.classList.remove('enter'), 1300);
+  countUp(main);
+}
+
+// Headline amounts roll up from zero, like a banking app. Only plain money figures are animated.
+const MONEY_TEXT = /^([\u2212-]?)([\d,]+\.\d{2})$/;
+function countUp(root) {
+  const els = $$('.hero-value, .stat-value', root).filter((el) => el.childElementCount === 0 && MONEY_TEXT.test(el.textContent.trim()));
+  if (!els.length) return;
+  const targets = els.map((el) => {
+    const [, sign, digits] = el.textContent.trim().match(MONEY_TEXT);
+    return { el, final: el.textContent, value: Number(digits.replace(/,/g, '')) * (sign ? -1 : 1) };
+  });
+  const start = performance.now();
+  const duration = 750;
+  const ease = (t) => 1 - Math.pow(1 - t, 3);
+  function frame(now) {
+    const t = Math.min(1, (now - start) / duration);
+    targets.forEach((x) => {
+      if (!x.el.isConnected) return;
+      x.el.textContent = t >= 1 ? x.final : money(x.value * ease(t));
+    });
+    if (t < 1) requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
 }
 
 function skeleton() {
@@ -312,6 +354,7 @@ function setMonth(y, m) {
   state.year = y;
   state.month = m;
   if (yearChanged) state.monthly = null;
+  state.pendingEnter = 'month';
   renderView(false);
 }
 
@@ -469,6 +512,7 @@ function txRow(t, withDate = false) {
   </button>`;
 }
 
+let searchTimer = 0;
 function renderTransactions() {
   const d = state.txData;
   const list = visibleTransactions();
@@ -574,13 +618,18 @@ function renderTransactions() {
   $('#new-entry').addEventListener('click', () => openDrawer(null));
   $('#refresh').addEventListener('click', () => refresh(true));
   const search = $('#search');
+  // Wait for a short pause in typing before redrawing, so long months stay smooth to search.
   search.addEventListener('input', () => {
     state.query = search.value;
-    const pos = search.selectionStart;
-    renderTransactions();
-    const again = $('#search');
-    again.focus();
-    again.setSelectionRange(pos, pos);
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+      const box = $('#search');
+      const pos = box ? box.selectionStart : state.query.length;
+      renderTransactions();
+      const again = $('#search');
+      again.focus();
+      again.setSelectionRange(pos, pos);
+    }, 120);
   });
   onChoice(main, 'f-type', (v) => { state.typeFilter = v; renderTransactions(); });
   $$('.tx', main).forEach((row) => row.addEventListener('click', () => {
@@ -1190,6 +1239,7 @@ function bindReportHead(root) {
   $$('[data-report]', root).forEach((b) => b.addEventListener('click', () => {
     if (state.reportTab === b.dataset.report) return;
     state.reportTab = b.dataset.report;
+    state.pendingEnter = 'enter';
     renderView(true);
   }));
 }
