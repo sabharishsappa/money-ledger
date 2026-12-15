@@ -209,17 +209,33 @@ fun MoreScreen(
                         .padding(horizontal = 14.dp, vertical = 8.dp)
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(22.dp))
-                        .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(LedgerAccentDeep, LedgerAccent)))
+                        .background(
+                            androidx.compose.ui.graphics.Brush.linearGradient(
+                                listOf(LedgerAccentDeep, LedgerAccent, LedgerAccent.copy(alpha = 0.82f))
+                            )
+                        )
+                        .background(
+                            androidx.compose.ui.graphics.Brush.radialGradient(
+                                listOf(Color.White.copy(alpha = 0.16f), Color.Transparent)
+                            )
+                        )
                         .clickable { showLocalDataDialog = true }
                         .padding(16.dp)
                         .testTag("more_local_data_tile")
                 ) {
-                    Text(
-                        text = "YOUR LEDGER",
-                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.1.sp),
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color.White.copy(alpha = 0.72f)
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "YOUR LEDGER",
+                            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.1.sp),
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White.copy(alpha = 0.72f),
+                            modifier = Modifier.weight(1f)
+                        )
+                        com.example.ui.components.PremiumBadge()
+                    }
                     Spacer(modifier = Modifier.height(10.dp))
                     Row(modifier = Modifier.fillMaxWidth()) {
                         listOf(

@@ -24,6 +24,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.filled.WorkspacePremium
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -191,6 +196,9 @@ fun LedgerLoadingScreen(modifier: Modifier = Modifier) {
             fontWeight = FontWeight.SemiBold,
             color = LedgerTextPrimary
         )
+        Spacer(modifier = Modifier.height(6.dp))
+        PremiumBadge()
+        Spacer(modifier = Modifier.height(6.dp))
         Text(
             text = "Preparing your ledger…",
             style = MaterialTheme.typography.bodySmall,
@@ -204,5 +212,57 @@ fun LedgerLoadingScreen(modifier: Modifier = Modifier) {
             ShimmerBlock(Modifier.fillMaxWidth().height(96.dp))
             repeat(5) { ShimmerBlock(Modifier.fillMaxWidth().height(56.dp), cornerRadius = 14.dp) }
         }
+    }
+}
+
+
+/**
+ * Gold "Premium" chip with a soft light sweep, shown to paying members (Settings card,
+ * launch screen). The sweep is drawn in the draw phase only, so it never recomposes.
+ */
+@Composable
+fun PremiumBadge(modifier: Modifier = Modifier, label: String = "PREMIUM") {
+    val transition = rememberInfiniteTransition(label = "premium_badge")
+    val sweep by transition.animateFloat(
+        initialValue = -1f,
+        targetValue = 2.6f,
+        animationSpec = infiniteRepeatable(animation = tween(2800, easing = LinearEasing)),
+        label = "premium_sweep"
+    )
+    val ink = Color(0xFF3B2604)
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(50))
+            .background(
+                Brush.linearGradient(listOf(Color(0xFFFDE68A), Color(0xFFF5C451), Color(0xFFC9902B)))
+            )
+            .drawWithContent {
+                drawContent()
+                val w = size.width
+                drawRect(
+                    brush = Brush.linearGradient(
+                        colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.6f), Color.Transparent),
+                        start = Offset(w * sweep - w * 0.45f, 0f),
+                        end = Offset(w * sweep, size.height)
+                    )
+                )
+            }
+            .padding(horizontal = 9.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = Icons.Filled.WorkspacePremium,
+            contentDescription = null,
+            tint = ink,
+            modifier = Modifier.size(12.dp)
+        )
+        Spacer(modifier = Modifier.width(4.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, letterSpacing = 1.sp),
+            fontWeight = FontWeight.ExtraBold,
+            color = ink,
+            maxLines = 1
+        )
     }
 }
