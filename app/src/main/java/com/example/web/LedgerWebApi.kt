@@ -8,7 +8,10 @@ import com.example.data.TransactionType
 import com.example.domain.LedgerRuleException
 import com.example.domain.LedgerService
 import com.example.util.LedgerFormatters
+import com.example.viewmodel.ClassLevel
 import com.example.viewmodel.LedgerDataBundle
+import com.example.viewmodel.ReclassSource
+import com.example.viewmodel.ReclassTarget
 import com.sappa.lanserver.ApiException
 import com.sappa.lanserver.bool
 import com.sappa.lanserver.double
@@ -180,6 +183,50 @@ class LedgerWebApi(private val service: LedgerService) {
             call.ok()
         }
 
+        // ---------------- Order and moves across Accounts and Income & Expenses
+        put("/structure/order") {
+            val body = call.receiveJsonObject()
+            val kind = when (body.string("kind")) {
+                "main" -> LedgerService.OrderKind.MAIN_GROUP
+                "sub" -> LedgerService.OrderKind.ACCOUNT_SUB_GROUP
+                "ledger" -> LedgerService.OrderKind.ACCOUNT_LEDGER
+                "category" -> LedgerService.OrderKind.CATEGORY
+                else -> throw ApiException.badRequest("Unknown item to move")
+            }
+            val up = when (body.string("direction")) {
+                "up" -> true
+                "down" -> false
+                else -> throw ApiException.badRequest("Direction must be up or down")
+            }
+            write { b -> service.move(b, kind, body.string("id").orEmpty(), up) }
+            call.ok()
+        }
+        post("/structure/reclassify") {
+            val body = call.receiveJsonObject()
+            var summary = ""
+            writeLock.withLock {
+                val b = service.snapshot()
+                val item = reclassSource(b, body)
+                val level = when (body.string("level")?.uppercase()) {
+                    "MAIN_GROUP" -> ClassLevel.MAIN_GROUP
+                    "SUB_GROUP" -> ClassLevel.SUB_GROUP
+                    else -> ClassLevel.LEDGER
+                }
+                val target = ReclassTarget(
+                    level = level,
+                    mainGroup = body.string("mainGroup").orEmpty(),
+                    name = body.string("name").orEmpty(),
+                    subGroup = body.string("subGroup").orEmpty(),
+                    nature = body.nature(),
+                    openingBalance = body.double("openingBalance"),
+                    includeInNetWorth = body.bool("includeInNetWorth")
+                )
+                summary = service.reclassify(b, item, target)
+                    .getOrElse { err -> throw ApiException.badRequest(err.message ?: "Couldn't move it") }
+            }
+            call.respondJson(buildJsonObject { put("ok", true); put("summary", summary) })
+        }
+
         // ---------------- Income & expense sub-groups and their ledgers
         post("/categories") {
             val body = call.receiveJsonObject()
@@ -304,6 +351,24 @@ class LedgerWebApi(private val service: LedgerService) {
             put("totalAssets", bundle.totalAssets.money())
             put("totalLiabilities", bundle.totalLiabilities.money())
             put("netWorth", bundle.netTotal.money())
+            // The three figures at the top of Accounts: the "Assets" and "Liabilities" main groups only.
+            // Other main groups keep their own totals and are not folded into either figure.
+            putJsonObject("headline") {
+                val totals = bundle.accountHierarchy.map { it.mainGroup to it.subGroups.sumOf { s -> s.subtotal } }
+                val assetMains = totals.filter { headlineRole(it.first.name) == AccountNature.ASSET }
+                val liabilityMains = totals.filter { headlineRole(it.first.name) == AccountNature.LIABILITY }
+                val byName = assetMains.isNotEmpty() || liabilityMains.isNotEmpty()
+                val assets = if (byName) assetMains.sumOf { it.second } else bundle.totalAssets
+                val liabilities = if (byName) -liabilityMains.sumOf { it.second } else bundle.totalLiabilities
+                put("assets", assets.money())
+                put("liabilities", liabilities.money())
+                put("netWorth", (assets - liabilities).money())
+                putJsonArray("others") {
+                    if (byName) totals.filter { headlineRole(it.first.name) == null }.forEach { (mg, total) ->
+                        addJsonObject { put("id", mg.id); put("name", mg.name); put("total", total.money()) }
+                    }
+                }
+            }
             putJsonObject("tagTotals") { bundle.grandTagTotals.forEach { (k, v) -> put(k, v.money()) } }
             put("untaggedTotal", bundle.grandUntaggedTotal.money())
             putJsonArray("mainGroups") {
@@ -611,6 +676,30 @@ class LedgerWebApi(private val service: LedgerService) {
     private suspend fun ApplicationCall.ok(status: HttpStatusCode = HttpStatusCode.OK) =
         respondJson(buildJsonObject { put("ok", true) }, status)
 
+    private fun reclassSource(b: LedgerDataBundle, body: JsonObject): ReclassSource {
+        val id = body.string("id").orEmpty()
+        return when (body.string("kind")) {
+            "main" -> ReclassSource.AccountMainGroup(
+                b.effectiveMainGroups.firstOrNull { it.id == id } ?: throw ApiException.notFound("That main group no longer exists")
+            )
+            "sub" -> ReclassSource.AccountSubGroup(
+                b.accountGroups.firstOrNull { it.id == id } ?: throw ApiException.notFound("That sub-group no longer exists")
+            )
+            "ledger" -> ReclassSource.AccountLedger(
+                b.accounts.firstOrNull { it.id == id } ?: throw ApiException.notFound("That ledger no longer exists")
+            )
+            "category" -> ReclassSource.IncomeExpenseSubGroup(
+                b.categories.firstOrNull { it.id == id } ?: throw ApiException.notFound("That sub-group no longer exists")
+            )
+            "category-ledger" -> {
+                val cat = b.categories.firstOrNull { it.id == id } ?: throw ApiException.notFound("That sub-group no longer exists")
+                val ledger = body.string("ledger").orEmpty()
+                ReclassSource.IncomeExpenseLedger(cat.id, ledger)
+            }
+            else -> throw ApiException.badRequest("Unknown item to move")
+        }
+    }
+
     private fun JsonObject.nature(): AccountNature? = when (string("nature")?.uppercase()) {
         "ASSET" -> AccountNature.ASSET
         "LIABILITY" -> AccountNature.LIABILITY
@@ -814,6 +903,13 @@ class LedgerWebApi(private val service: LedgerService) {
         if (to < from) throw ApiException.badRequest("The end date is before the start date")
         if (to - from > 366L * 50) throw ApiException.badRequest("Pick a shorter date range")
         return from to to
+    }
+
+    /** Main groups called Assets or Liabilities make the headline figures; null for any other name. */
+    private fun headlineRole(name: String): AccountNature? = when (name.trim().lowercase()) {
+        "assets", "asset" -> AccountNature.ASSET
+        "liabilities", "liability" -> AccountNature.LIABILITY
+        else -> null
     }
 
     private fun Result<Unit>.orFail() {

@@ -62,7 +62,15 @@ class LedgerService(
         val type = tx.txType()
         if (type == TransactionType.TRANSFER) {
             if (tx.toAccountId.isNullOrBlank()) return "Please select a destination account"
-            if (tx.toAccountId == tx.accountId) return "Pick two different accounts for a transfer"
+            // Money can move inside one account only between two different taggings
+            // (for example from "Home" to "Office"); otherwise it would be a no-op.
+            if (tx.toAccountId == tx.accountId) {
+                val fromTag = tx.effectiveTagging()?.trim().orEmpty()
+                val toTag = tx.effectiveToTagging()?.trim().orEmpty()
+                if (fromTag.isEmpty() || toTag.isEmpty() || fromTag.equals(toTag, ignoreCase = true)) {
+                    return SAME_ACCOUNT_MESSAGE
+                }
+            }
         }
         if (bundle == null) return null
 
@@ -329,6 +337,120 @@ class LedgerService(
     private suspend fun saveCategoryLedgers(cat: com.example.data.Category, ledgers: List<String>): Result<Unit> =
         source.saveCategory(userId, cat.id, cat.name, cat.categoryType(), cat.colorHex, ledgers, cat.sortOrder, cat.mainGroup)
 
+    // ---------------------------------------------------------------- Order and moves
+
+    /** What [move] can put in another place in the list. */
+    enum class OrderKind { MAIN_GROUP, ACCOUNT_SUB_GROUP, ACCOUNT_LEDGER, CATEGORY }
+
+    /**
+     * Moves an item one place up ([up]) or down among its siblings: main groups among main groups,
+     * a sub-group inside its main group, a ledger inside its sub-group, an income/expense
+     * sub-group inside its main group. The phone, the web page and every report follow this order.
+     */
+    suspend fun move(bundle: LedgerDataBundle, kind: OrderKind, id: String, up: Boolean): Result<Unit> = runCatching {
+        fun <T> swapped(list: List<T>, index: Int): List<T>? {
+            val other = if (up) index - 1 else index + 1
+            if (index < 0 || other !in list.indices) return null
+            return list.toMutableList().also { java.util.Collections.swap(it, index, other) }
+        }
+        when (kind) {
+            OrderKind.MAIN_GROUP -> {
+                val list = bundle.effectiveMainGroups.filter { !it.archived }.sortedBy { it.sortOrder }
+                val next = swapped(list, list.indexOfFirst { it.id == id }) ?: return@runCatching
+                next.forEachIndexed { i, mg ->
+                    if (mg.sortOrder != i.toLong()) source.saveMainGroup(userId, mg.id, mg.name, mg.accountNature(), i.toLong()).getOrThrow()
+                }
+            }
+            OrderKind.ACCOUNT_SUB_GROUP -> {
+                val group = bundle.accountGroups.firstOrNull { it.id == id } ?: throw LedgerRuleException("That sub-group no longer exists")
+                val list = bundle.accountGroups.filter { !it.archived && it.resolvedMainGroupId() == group.resolvedMainGroupId() }.sortedBy { it.sortOrder }
+                val next = swapped(list, list.indexOfFirst { it.id == id }) ?: return@runCatching
+                val base = list.minOf { it.sortOrder }
+                next.forEachIndexed { i, g ->
+                    val order = base + i
+                    if (g.sortOrder != order) source.saveAccountGroup(userId, g.id, g.name, g.nature(), order, g.resolvedMainGroupId()).getOrThrow()
+                }
+            }
+            OrderKind.ACCOUNT_LEDGER -> {
+                val acc = bundle.accounts.firstOrNull { it.id == id } ?: throw LedgerRuleException("That ledger no longer exists")
+                val list = bundle.accounts.filter { !it.archived && it.groupId == acc.groupId }.sortedBy { it.sortOrder }
+                val next = swapped(list, list.indexOfFirst { it.id == id }) ?: return@runCatching
+                val base = list.minOf { it.sortOrder }
+                next.forEachIndexed { i, a ->
+                    val order = base + i
+                    if (a.sortOrder != order) {
+                        source.saveAccount(userId, a.id, a.groupId, a.name, a.initialBalance, a.nature(), a.note, order, a.includeInNetWorth).getOrThrow()
+                    }
+                }
+            }
+            OrderKind.CATEGORY -> {
+                val cat = bundle.categories.firstOrNull { it.id == id } ?: throw LedgerRuleException("That sub-group no longer exists")
+                val list = bundle.categories
+                    .filter { it.categoryType() == cat.categoryType() && it.mainGroupName().equals(cat.mainGroupName(), true) }
+                    .sortedWith(compareBy({ it.sortOrder }, { it.name.lowercase() }))
+                val next = swapped(list, list.indexOfFirst { it.id == id }) ?: return@runCatching
+                val base = list.minOf { it.sortOrder }
+                next.forEachIndexed { i, c ->
+                    val order = base + i
+                    if (c.sortOrder != order) {
+                        source.saveCategory(userId, c.id, c.name, c.categoryType(), c.colorHex, c.subcategories, order, c.mainGroup).getOrThrow()
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Moves a group, sub-group or ledger anywhere in either master, for example an account ledger
+     * into Expenses or an income ledger into Assets. Entries are converted on the way (see
+     * [com.example.viewmodel.ReclassPlanner]); a move that can't be done changes nothing.
+     *
+     * @return a short summary of what changed, for the person.
+     */
+    suspend fun reclassify(
+        bundle: LedgerDataBundle,
+        item: com.example.viewmodel.ReclassSource,
+        target: com.example.viewmodel.ReclassTarget
+    ): Result<String> = runCatching {
+        val plan = com.example.viewmodel.ReclassPlanner(bundle).plan(item, target)
+        plan.error?.let { throw LedgerRuleException(it) }
+        applyReclassPlan(bundle, plan)
+        plan.summary
+    }
+
+    /** Writes a plan worked out by [com.example.viewmodel.ReclassPlanner]. */
+    suspend fun applyReclassPlan(bundle: LedgerDataBundle, plan: com.example.viewmodel.ReclassPlan) {
+        val data = this.source
+        plan.mainGroups.forEach { data.saveMainGroup(userId, it.id, it.name, it.accountNature(), it.sortOrder).getOrThrow() }
+        plan.groups.forEach { data.saveAccountGroup(userId, it.id, it.name, it.nature(), it.sortOrder, it.mainGroupId).getOrThrow() }
+        plan.accounts.forEach {
+            data.saveAccount(userId, it.id, it.groupId, it.name, it.initialBalance, it.nature(), it.note, it.sortOrder, it.includeInNetWorth).getOrThrow()
+            if (!it.archived && bundle.accounts.firstOrNull { a -> a.id == it.id }?.archived == true) {
+                data.setAccountArchived(userId, it.id, false).getOrThrow()
+            }
+        }
+        plan.categories.forEach {
+            data.saveCategory(userId, it.id, it.name, it.categoryType(), it.colorHex, it.subcategories, it.sortOrder, it.mainGroup).getOrThrow()
+        }
+        plan.transactions.forEach { data.saveTransaction(userId, it.id, it).getOrThrow() }
+        plan.deleteAccounts.forEach { data.deleteAccount(userId, it).getOrThrow() }
+        plan.deleteGroups.forEach { data.deleteAccountGroup(userId, it).getOrThrow() }
+        plan.deleteMainGroups.forEach { data.deleteMainGroup(userId, it).getOrThrow() }
+        plan.deleteCategories.forEach { data.deleteCategory(userId, it).getOrThrow() }
+        if (plan.needsSubcategories && !bundle.settings.subcategoryEnabled) {
+            val st = bundle.settings
+            data.updateSettings(
+                userId = userId,
+                mainCurrencyCode = st.mainCurrencyCode,
+                mainCurrencySymbol = st.mainCurrencySymbol,
+                subcategoryEnabled = true,
+                startScreen = st.startScreen,
+                monthlyStartDate = st.monthlyStartDate,
+                weeklyStartDay = st.weeklyStartDay
+            ).getOrThrow()
+        }
+    }
+
     // ---------------------------------------------------------------- Budgets & taggings
 
     /** Sets a monthly limit for a sub-group (or one of its ledgers). A limit of 0 removes it. */
@@ -348,6 +470,8 @@ class LedgerService(
     companion object {
         val DEFAULT_COLORS = listOf("#F06458", "#F4974C", "#F2CC45", "#A5D65A", "#4FD1C5", "#5B9CF6", "#8C7BFF", "#E26BC5")
         const val MAX_AMOUNT = 1_000_000_000_000.0
+        const val SAME_ACCOUNT_MESSAGE =
+            "Pick two different accounts, or give the From and To sides two different taggings"
         const val MIN_EPOCH_DAY = 0L // 1 Jan 1970
         const val MAX_EPOCH_DAY = 84_000L // around the year 2199
     }
