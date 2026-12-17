@@ -290,7 +290,7 @@ kbd {
 .stat.hero-stat { color: #fff; background: linear-gradient(135deg, var(--accent-deep), var(--accent)); border: 0; }
 .stat.hero-stat .stat-label { color: rgba(255, 255, 255, .8); }
 
-.tree { display: grid; grid-template-columns: repeat(auto-fill, minmax(460px, 1fr)); gap: 18px; align-items: start; }
+.tree { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; align-items: start; }
 .tree-card { overflow: hidden; }
 .lvl {
   --indent: 0px;
@@ -733,8 +733,8 @@ a.icon-btn { text-decoration: none; }
 .tag-head .label { font-weight: 600; }
 .tag-head.totals-row { margin-bottom: 18px; font-weight: 600; }
 .tag-split.head { font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); font-weight: 600; }
-.tools-pad.on { width: 32px; }
-.tree.tag-wise .row-tools { width: 32px; justify-content: flex-end; }
+.tools-pad.on { width: var(--tools-w, 32px); }
+.tree.tag-wise .row-tools { width: var(--tools-w, 32px); justify-content: flex-end; }
 .tree.tag-wise { grid-template-columns: minmax(0, 1fr); }
 .tree.tag-wise .lvl .amt { gap: 6px; }
 .tag-head { column-gap: 0; }
@@ -786,19 +786,6 @@ body { background: var(--bg); }
 }
 .brand .logo { box-shadow: 0 8px 22px color-mix(in srgb, var(--accent) 45%, transparent); background: var(--grad-brand); }
 .brand-name { display: flex; align-items: center; gap: 8px; }
-.premium-badge {
-  font-size: 10px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: #3B2604;
-  padding: 3px 7px; border-radius: 999px; background: var(--grad-gold);
-  box-shadow: 0 2px 10px color-mix(in srgb, var(--gold) 45%, transparent);
-  position: relative; overflow: hidden;
-}
-.premium-badge::after {
-  content: ""; position: absolute; inset: 0; transform: translateX(-120%);
-  background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, .75) 50%, transparent 70%);
-  animation: sheen 3.6s 1.2s var(--ease) infinite;
-}
-@keyframes sheen { 0%, 70% { transform: translateX(-120%); } 100% { transform: translateX(120%); } }
-
 .nav-item { --hue: var(--accent); position: relative; transition: background .22s var(--ease), color .22s var(--ease), transform .18s var(--ease); }
 .nav-item[data-view="transactions"] { --hue: #8C7BFF; }
 .nav-item[data-view="accounts"] { --hue: #2FC7B2; }
@@ -959,12 +946,111 @@ body { background: var(--bg); }
 * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--accent) 35%, var(--surface-3)) transparent; }
 
 @media (max-width: 980px) {
-  .premium-badge { display: none; }
   .nav-item.active::before { left: -16px; }
 }
 @media (max-width: 640px) {
   .nav-item.active::before { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .premium-badge::after, .btn-primary::after { display: none; }
+  .btn-primary::after { display: none; }
 }
+
+/* =====================================================================
+   Refinement pass: one control system, text that sits on the same line
+   in every field, and calmer, more polished surfaces.
+   ===================================================================== */
+:root { --ctl: 40px; --ctl-radius: 12px; --tools-w: 32px; }
+.page { max-width: 1240px; }
+.page-title { font-size: 34px; }
+.page-head { align-items: center; margin-bottom: 22px; }
+.page-head .eyebrow { font-size: 11.5px; }
+
+/* Sidebar: quieter shortcut keys, clear active state. */
+.nav-item kbd { opacity: 0; transition: opacity .18s var(--ease); }
+.nav-item:hover kbd, .nav-item.active kbd { opacity: 1; }
+.brand-name { font-size: 18px; letter-spacing: -.02em; }
+
+/* Every text box, picker and select: same height, same padding, text centred on one line. */
+.field input:not([type=checkbox]):not([type=color]), .field select, .field textarea {
+  height: 44px; padding: 0 14px; line-height: 44px; border-radius: var(--ctl-radius); font-size: 15px;
+  background: var(--surface); border: 1px solid var(--border);
+}
+.field textarea { height: 92px; line-height: 1.5; padding: 11px 14px; }
+.field input::placeholder, .field textarea::placeholder { color: var(--text-3); opacity: 1; }
+.field select, .select-chip select {
+  -webkit-appearance: none; appearance: none; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238A93A6' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-size: 14px; background-position: right 12px center; padding-right: 34px;
+}
+.field input[type="date"] { line-height: normal; }
+.field label { font-size: 12.5px; font-weight: 600; letter-spacing: .02em; color: var(--text-2); }
+.field small.faint { font-size: 12.5px; line-height: 1.4; }
+
+/* Filter chips: label and value on one baseline, value never clipped. */
+.select-chip { height: var(--ctl); padding: 0 4px 0 14px; gap: 4px; border-radius: 999px; line-height: 1; }
+.select-chip > span { font-size: 13px; color: var(--text-3); font-weight: 500; }
+.select-chip.active > span { color: var(--accent); }
+.select-chip select { height: calc(var(--ctl) - 4px); line-height: calc(var(--ctl) - 4px); padding: 0 30px 0 4px; font-weight: 600; font-size: 14px; background-position: right 10px center; }
+.date-chip { height: var(--ctl); padding: 0 8px 0 14px; color: var(--text-3); font-size: 13px; }
+.date-chip input { height: calc(var(--ctl) - 4px); font-weight: 600; color: var(--text); font-size: 14px; }
+.search { height: var(--ctl); width: 320px; }
+.search input { height: 100%; font-size: 14.5px; }
+.search input::placeholder { color: var(--text-3); }
+.tx-views { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* Type-to-search picker: the group sits under the box, so it never covers what you type. */
+.combo-hint { position: static; transform: none; display: block; max-width: none; margin-top: 4px; font-size: 12px; min-height: 0; }
+.combo-hint:empty { display: none; }
+.field .combo-box input { padding-right: 36px; }
+
+/* Entry form */
+.drawer-body { padding: 8px 26px 26px; }
+.drawer-head { padding: 24px 26px 10px; }
+.drawer-foot { padding: 16px 26px; }
+.amount-box input { line-height: 1.15; }
+.field-pair { align-items: start; }
+
+/* Modal */
+.modal { width: min(520px, 100%); padding: 24px 26px; }
+.modal-intro { margin: 2px 0 16px; color: var(--text-2); font-size: 14px; line-height: 1.5; }
+.modal-body.checks { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; }
+.modal-body.checks .check { padding: 9px 10px; border-radius: 10px; color: var(--text); }
+.modal-body.checks .check:hover { background: var(--surface-2); }
+.modal-actions .btn.sm { height: 34px; }
+
+/* Transactions: rows without an icon, and Note 2 / Description lines. */
+.tx.no-avatar { grid-template-columns: minmax(0, 1fr) auto; }
+.tx.no-avatar + .tx::before, .tx + .tx.no-avatar::before { left: 20px; }
+.tx-extra { margin-top: 3px; font-size: 13px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tx-meta { gap: 6px; }
+.pill { line-height: 18px; padding: 1px 8px; border-radius: 6px; }
+.pill.soft { background: var(--surface-2); color: var(--text-2); font-weight: 500; }
+.field-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+.settings-grid .btn { align-self: flex-start; margin-top: auto; }
+
+/* Accounts: groups one under another; the headline note; arrows to reorder. */
+.tree { gap: 16px; }
+.tree-card { overflow: hidden; }
+.totals-note { margin: -8px 2px 20px; font-size: 13px; color: var(--text-3); }
+.totals-note strong { color: var(--text-2); font-weight: 600; }
+.row-tools .tool[data-order] svg { width: 15px; height: 15px; }
+.page.editing { --tools-w: 96px; }
+.lvl .amt { min-width: 0; }
+
+/* Transactions details report */
+.dt-cols, .dt-row { grid-template-columns: var(--dt-cols, 104px minmax(0, 1fr) 150px 128px 128px); }
+.dt-sub { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12.5px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dt-sub .pill { font-size: 11.5px; }
+.dt-acc { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-2); }
+.chip-btn svg { width: 16px; height: 16px; }
+
+/* Stat cards: label and value aligned on a shared left edge, calmer hover. */
+.stat { padding: 18px 22px; }
+.stat-label { font-size: 12.5px; font-weight: 600; letter-spacing: .02em; }
+.stat:hover { transform: none; }
+
+@media (max-width: 980px) {
+  .search { width: 220px; }
+  .modal-body.checks { grid-template-columns: 1fr; }
+}
+.check input { flex: none; }

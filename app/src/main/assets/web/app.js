@@ -49,9 +49,41 @@ const state = {
   detailGroup: 'month',
   detailNewest: true,
   detailOpen: new Set(),
+  txNewest: pref('ml-tx-order', 'new') !== 'old',
+  reportSort: pref('ml-report-sort', 'amount'),
 };
 
 const VIEWS = ['transactions', 'accounts', 'categories', 'budgets', 'reports', 'data'];
+
+/* ---------------------------------------------------------------- Saved choices (this browser only) */
+
+// Which details show on each entry. Saved in this browser; the phone keeps its own.
+const FIELD_DEFS = [
+  ['avatar', 'Icon'],
+  ['type', 'Type label'],
+  ['tagging', 'Tagging'],
+  ['account', 'Account'],
+  ['subgroup', 'Sub-group'],
+  ['ledger', 'Ledger'],
+  ['note2', 'Note 2'],
+  ['description', 'Description'],
+  ['repeat', 'Repeat'],
+  ['fee', 'Transfer fee'],
+  ['date', 'Date on entry lists'],
+  ['balance', 'Running balance (report)'],
+];
+const FIELD_DEFAULTS = { avatar: true, type: true, tagging: true, account: true, subgroup: true, ledger: true, note2: false, description: false, repeat: true, fee: true, date: true, balance: true };
+
+function loadFields() {
+  try { return { ...FIELD_DEFAULTS, ...JSON.parse(localStorage.getItem('ml-fields') || '{}') }; } catch (_) { return { ...FIELD_DEFAULTS }; }
+}
+let fields = loadFields();
+const show = (key) => fields[key] !== false;
+
+// Order of rows in reports: largest amount first, smallest first, A to Z, or the order set on the
+// Accounts and Income & Expenses pages ("Your order").
+const REPORT_SORTS = [['amount', 'Largest first'], ['amount-asc', 'Smallest first'], ['name', 'A to Z'], ['custom', 'Your order']];
+function pref(key, fallback) { return localStorage.getItem(key) || fallback; }
 
 /* ---------------------------------------------------------------- Utilities */
 
@@ -110,6 +142,10 @@ const icon = {
   edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg>',
   copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>',
   download: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
+  sliders: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>',
+  up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6"/></svg>',
+  down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>',
+  move: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h13M13 7l5 5-5 5"/><path d="M20 4v16"/></svg>',
   empty: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h10M4 17h7"/></svg>',
 };
 
@@ -219,7 +255,7 @@ function renderShell() {
         <div class="brand">
           <div class="logo">${icon.logo}</div>
           <div>
-            <div class="brand-name">${esc(state.appName)}<span class="premium-badge" title="Premium member">Premium</span></div>
+            <div class="brand-name">${esc(state.appName)}</div>
             <div class="brand-sub"><span class="live-dot"></span><span class="live-label">Connected to phone</span></div>
           </div>
         </div>
@@ -488,34 +524,108 @@ function txTitle(t) {
   return t.note || t.subcategory || t.categoryName || (t.type === 'TRANSFER' ? 'Transfer' : TYPE_LABEL[t.type]);
 }
 
+function tagPills(t) {
+  if (!show('tagging')) return '';
+  const from = t.tagging || ''; const to = t.toTagging || '';
+  if (t.type === 'TRANSFER' && to && to.toLowerCase() !== from.toLowerCase()) {
+    return `<span class="pill tag">${esc(from || 'Untagged')} → ${esc(to)}</span>`;
+  }
+  return from ? `<span class="pill tag">${esc(from)}</span>` : '';
+}
+
 function txRow(t, withDate = false) {
   const color = safeColor(t.categoryColor, t.type === 'INCOME' ? '#2FC7B2' : '#8C7BFF');
-  const avatar = t.type === 'TRANSFER'
+  const avatar = !show('avatar') ? '' : t.type === 'TRANSFER'
     ? `<div class="avatar" style="background:var(--surface-3);color:var(--text-2)">${icon.swap}</div>`
     : `<div class="avatar" style="background:color-mix(in srgb, ${color} 18%, transparent);color:${color}">${esc((t.categoryName || txTitle(t)).trim().charAt(0).toUpperCase() || '•')}</div>`;
-  const route = t.type === 'TRANSFER'
-    ? `${esc(t.accountName)} → ${esc(t.toAccountName)}`
-    : `${esc(t.accountName)}${t.categoryName ? ' · ' + esc(t.categoryName) + (t.subcategory && t.subcategory !== txTitle(t) ? ' / ' + esc(t.subcategory) : '') : ''}`;
+  const where = [];
+  if (t.type === 'TRANSFER') {
+    if (show('account')) where.push(t.accountId === t.toAccountId ? `${esc(t.accountName)} · between taggings` : `${esc(t.accountName)} → ${esc(t.toAccountName)}`);
+  } else {
+    if (show('account')) where.push(esc(t.accountName));
+    const sub = show('subgroup') && t.categoryName ? esc(t.categoryName) : '';
+    const led = show('ledger') && t.subcategory && t.subcategory !== txTitle(t) ? esc(t.subcategory) : '';
+    const both = [sub, led].filter(Boolean).join(' / ');
+    if (both) where.push(both);
+  }
+  const route = `${withDate && show('date') ? `${shortDate(t.epochDay)}${where.length ? ' · ' : ''}` : ''}${where.join(' · ')}`;
+  const extra = [show('note2') ? t.note2 : '', show('description') ? t.description : ''].filter((x) => x && String(x).trim());
   const typeClass = t.type.toLowerCase();
-  return `<button class="tx row-grid" data-id="${esc(t.id)}">
+  return `<button class="tx row-grid ${avatar ? '' : 'no-avatar'}" data-id="${esc(t.id)}">
     ${avatar}
     <div class="tx-main">
       <div class="tx-title">${esc(txTitle(t))}${t.favorite ? '<span class="star" title="Favourite">★</span>' : ''}</div>
       <div class="tx-meta">
-        <span class="pill ${typeClass}">${TYPE_LABEL[t.type]}</span>
-        ${t.tagging ? `<span class="pill tag">${esc(t.tagging)}</span>` : ''}
-        ${t.repeat ? `<span class="pill repeat">${esc(t.repeat)}</span>` : ''}
-        <span class="route">${withDate ? `${shortDate(t.epochDay)} · ` : ''}${route}</span>
+        ${show('type') ? `<span class="pill ${typeClass}">${TYPE_LABEL[t.type]}</span>` : ''}
+        ${tagPills(t)}
+        ${t.repeat && show('repeat') ? `<span class="pill repeat">${esc(t.repeat)}</span>` : ''}
+        ${route ? `<span class="route">${route}</span>` : ''}
       </div>
+      ${extra.length ? `<div class="tx-extra">${extra.map(esc).join(' · ')}</div>` : ''}
     </div>
-    <div class="tx-amount num ${t.type === 'TRANSFER' ? 'transfer' : typeClass}">${money(t.amount)}${t.fee > 0 ? `<small>fee ${money(t.fee)}</small>` : ''}</div>
+    <div class="tx-amount num ${t.type === 'TRANSFER' ? 'transfer' : typeClass}">${money(t.amount)}${t.fee > 0 && show('fee') ? `<small>fee ${money(t.fee)}</small>` : ''}</div>
   </button>`;
+}
+
+/** The "Fields" panel: pick what each entry shows. */
+function fieldsForm() {
+  openModal({
+    title: 'Fields to show',
+    intro: 'Pick the details each entry shows on this computer. Note 1 and the amount always show.',
+    fields: FIELD_DEFS.map(([k, label]) => ({ id: 'fld-' + k, label, type: 'checkbox', value: show(k) })),
+    actions: [{ label: 'Reset to default', run: async () => { localStorage.removeItem('ml-fields'); fields = loadFields(); closeModal(); toast('Fields reset'); await renderView(false); } }],
+    submit: async (v) => {
+      const next = {};
+      FIELD_DEFS.forEach(([k]) => { next[k] = !!v['fld-' + k]; });
+      localStorage.setItem('ml-fields', JSON.stringify(next));
+      fields = loadFields();
+      closeModal();
+      toast('Fields saved');
+      await renderView(false);
+    },
+  });
+}
+
+/* ---------------------------------------------------------------- Order in reports */
+
+// Where each item sits on the Accounts and Income & Expenses pages, for "Your order".
+function structureOrder() {
+  const o = { acc: new Map(), accName: new Map(), sub: new Map(), subName: new Map(), cat: new Map(), catName: new Map(), ledger: new Map() };
+  let i = 0;
+  state.boot.accounts.mainGroups.forEach((mg) => mg.subGroups.forEach((sg) => {
+    o.sub.set(sg.id, i); o.subName.set(sg.name.toLowerCase(), i); i++;
+    sg.ledgers.forEach((l) => { o.acc.set(l.id, i); o.accName.set(l.name.toLowerCase(), i); i++; });
+  }));
+  i = 0;
+  ['expense', 'income'].forEach((k) => (state.boot.categories[k] || []).forEach((mg) => mg.subGroups.forEach((sg) => {
+    o.cat.set(sg.id, i); o.catName.set(sg.name.toLowerCase(), i); i++;
+    sg.ledgers.forEach((l, j) => o.ledger.set(`${sg.id}|${l.toLowerCase()}`, j));
+  })));
+  return o;
+}
+
+/** Sorts report rows by the order picked in the report's Order menu. */
+function sortRows(list, { amount, name, order }) {
+  const byName = (a, b) => String(name(a) || '').localeCompare(String(name(b) || ''), undefined, { sensitivity: 'base' });
+  const at = (x) => { const v = order ? order(x) : undefined; return v == null ? 1e9 : v; };
+  const cmp = {
+    'amount-asc': (a, b) => amount(a) - amount(b) || byName(a, b),
+    name: byName,
+    custom: (a, b) => at(a) - at(b) || byName(a, b),
+  }[state.reportSort] || ((a, b) => amount(b) - amount(a) || byName(a, b));
+  return list.slice().sort(cmp);
+}
+
+function reportSortSelect() {
+  return choiceSelect('rep-sort', 'Sort rows', state.reportSort, REPORT_SORTS, 'amount');
 }
 
 let searchTimer = 0;
 function renderTransactions() {
   const d = state.txData;
-  const list = visibleTransactions();
+  // The phone sends entries newest date first and, within a day, in the order they were added
+  // (editing an entry never moves it). "Oldest first" simply reads that list backwards.
+  const list = state.txNewest ? visibleTransactions() : visibleTransactions().reverse();
   const byDay = new Map();
   list.forEach((t) => { if (!byDay.has(t.epochDay)) byDay.set(t.epochDay, []); byDay.get(t.epochDay).push(t); });
   const today = state.boot.today;
@@ -546,13 +656,14 @@ function renderTransactions() {
         <h1 class="page-title">Transactions</h1>
       </div>
       <div class="page-actions">
-        <label class="search">${icon.search}<input id="search" type="search" placeholder="Search notes, accounts, amounts" value="${esc(state.query)}"><kbd>/</kbd></label>
+        <label class="search">${icon.search}<input id="search" type="search" placeholder="Search notes, accounts, amounts" title="Search notes, accounts and amounts" value="${esc(state.query)}"><kbd>/</kbd></label>
+        <button class="icon-btn" id="fields-btn" title="Fields to show">${icon.sliders}</button>
         <a class="icon-btn" href="/api/export/transactions.csv?from=${currentRange()[0]}&to=${currentRange()[1]}" download title="Download these dates as CSV">${icon.download}</a>
         <button class="icon-btn" id="refresh" title="Refresh from phone">${icon.refresh}</button>
         <button class="btn btn-primary" id="new-entry">${icon.plus}New entry</button>
       </div>
     </div>
-    <div class="toolbar"><div class="toolbar-left">${rangeControls()}${choiceSelect('f-type', 'Type', state.typeFilter, filters, 'ALL')}</div><div class="tx-views">${choiceSelect('tx-view', 'View', state.txView, [['daily', 'Daily'], ['calendar', 'Calendar'], ['monthly', 'Monthly'], ['note', 'Note']], 'daily')}</div></div>
+    <div class="toolbar"><div class="toolbar-left">${rangeControls()}${choiceSelect('f-type', 'Type', state.typeFilter, filters, 'ALL')}</div><div class="tx-views">${choiceSelect('tx-order', 'Order', state.txNewest ? 'new' : 'old', [['new', 'Newest first'], ['old', 'Oldest first']], 'new')}${choiceSelect('tx-view', 'View', state.txView, [['daily', 'Daily'], ['calendar', 'Calendar'], ['monthly', 'Monthly'], ['note', 'Note']], 'daily')}</div></div>
     ${state.range === 'month' ? monthStrip() : ''}
     <div class="split">
       <div>
@@ -599,6 +710,8 @@ function renderTransactions() {
   if (clearLedger) clearLedger.addEventListener('click', () => { state.filterLedger = ''; renderTransactions(); });
   $$('[data-topcat]', main).forEach((r) => r.addEventListener('click', () => { state.filterCategory = r.dataset.topcat; state.filterLedger = ''; renderTransactions(); }));
   onChoice(main, 'tx-view', (v) => { state.txView = v; renderTransactions(); });
+  onChoice(main, 'tx-order', (v) => { state.txNewest = v === 'new'; localStorage.setItem('ml-tx-order', v); renderTransactions(); });
+  $('#fields-btn', main).addEventListener('click', fieldsForm);
   $$('[data-calday]', main).forEach((c) => c.addEventListener('click', () => {
     state.txView = 'daily'; renderTransactions();
     const el = document.getElementById('day-' + c.dataset.calday);
@@ -675,7 +788,7 @@ function txAltView(list) {
   return Array.from(byNote.entries()).sort((a, b) => b[1].items.length - a[1].items.length || a[1].label.localeCompare(b[1].label)).map(([k, g]) => {
     const open = state.noteOpen.has(k);
     const inc = sumType(g.items, 'INCOME'); const exp = sumType(g.items, 'EXPENSE');
-    return `<div class="card dt-group"><button class="dt-head" data-note="${esc(k)}"><span class="caret ${open ? 'open' : ''}">${icon.right}</span><strong>${esc(g.label)}</strong><span class="faint">${g.items.length} ${g.items.length === 1 ? 'entry' : 'entries'}</span><span class="spacer"></span>
+    return `<div class="card dt-group" style="--dt-cols:${dtCols}"><button class="dt-head" data-note="${esc(k)}"><span class="caret ${open ? 'open' : ''}">${icon.right}</span><strong>${esc(g.label)}</strong><span class="faint">${g.items.length} ${g.items.length === 1 ? 'entry' : 'entries'}</span><span class="spacer"></span>
       ${inc ? `<span class="num income">+${money(inc)}</span>` : ''}${exp ? `<span class="num expense">−${money(exp)}</span>` : ''}</button>
       ${open ? `<div class="tx-list flush">${g.items.map((t) => txRow(t, true)).join('')}</div>` : ''}</div>`;
   }).join('');
@@ -704,6 +817,7 @@ function tagWise() {
 
 function renderAccounts() {
   const a = state.boot.accounts;
+  const head = a.headline || { assets: a.totalAssets, liabilities: a.totalLiabilities, netWorth: a.netWorth, others: [] };
   const edit = state.editMode;
   const amountClass = (n) => (n < 0 ? 'neg' : '');
   // Tag-wise view (same as the phone): the balance split into one column per tagging,
@@ -713,7 +827,7 @@ function renderAccounts() {
   const splitCells = (tagMap, untagged, total, cls = '') => tagWise()
     ? `<span class="tag-split ${cls}">${tagCols.map((t) => { const v = (tagMap || {})[t] || 0; return `<span class="num ${amountClass(v)} ${Math.abs(v) < 0.005 ? 'zero' : ''}">${Math.abs(v) < 0.005 ? '–' : money(v)}</span>`; }).join('')}${showUntagged ? `<span class="num ${amountClass(untagged || 0)} ${Math.abs(untagged || 0) < 0.005 ? 'zero' : ''}">${Math.abs(untagged || 0) < 0.005 ? '–' : money(untagged)}</span>` : ''}<span class="num tot ${amountClass(total)}">${money(total)}</span></span>`
     : '';
-  const tools = (kind, id, extra = '') => edit ? `<span class="row-tools">${extra}<button class="tool" data-act="edit-${kind}" data-id="${esc(id)}" title="Edit">${icon.edit}</button></span>` : '';
+  const tools = (kind, id) => edit ? `<span class="row-tools">${orderTools(kind, id)}<button class="tool" data-act="edit-${kind}" data-id="${esc(id)}" title="Edit">${icon.edit}</button></span>` : '';
   const trees = a.mainGroups.map((mg) => {
     const barColor = mg.nature === 'LIABILITY' ? 'var(--expense)' : 'var(--income)';
     const subs = mg.subGroups.map((sg) => {
@@ -745,7 +859,7 @@ function renderAccounts() {
           <button class="chip-btn sm" data-restore="${k}" data-id="${esc(it.id)}">Restore</button></div>`).join('')).join('')}
     </section>` : '';
 
-  $('#main').innerHTML = `<div class="page" style="--tagcols:${tagCols.length + (showUntagged ? 1 : 0) + 1}">
+  $('#main').innerHTML = `<div class="page ${edit ? 'editing' : ''}" style="--tagcols:${tagCols.length + (showUntagged ? 1 : 0) + 1}">
     <div class="page-head">
       <div><div class="eyebrow">Balances today · click a ledger for its statement</div><h1 class="page-title">Accounts</h1></div>
       <div class="page-actions">
@@ -757,10 +871,11 @@ function renderAccounts() {
       </div>
     </div>
     <div class="totals">
-      <div class="card stat"><div class="stat-label"><i class="dot income"></i>Assets</div><div class="stat-value num">${money(a.totalAssets)}</div></div>
-      <div class="card stat"><div class="stat-label"><i class="dot expense"></i>Liabilities</div><div class="stat-value num">${money(a.totalLiabilities)}</div></div>
-      <div class="card stat hero-stat"><div class="stat-label">Net worth</div><div class="stat-value num">${money(a.netWorth)}</div></div>
+      <div class="card stat"><div class="stat-label"><i class="dot income"></i>Assets</div><div class="stat-value num">${money(head.assets)}</div></div>
+      <div class="card stat"><div class="stat-label"><i class="dot expense"></i>Liabilities</div><div class="stat-value num">${money(head.liabilities)}</div></div>
+      <div class="card stat hero-stat"><div class="stat-label">Net worth</div><div class="stat-value num">${money(head.netWorth)}</div></div>
     </div>
+    ${head.others && head.others.length ? `<p class="totals-note">Assets and Liabilities above count only those two groups. ${head.others.map((o) => `<strong>${esc(o.name)}</strong> <span class="num">${money(o.total)}</span>`).join(', ')} ${head.others.length === 1 ? 'is' : 'are'} listed below on ${head.others.length === 1 ? 'its' : 'their'} own.</p>` : ''}
     ${tagWise() ? `<div class="card tag-head"><span class="label">Tag-wise balances</span><span class="tag-split head">${tagCols.map((t) => `<span>${esc(t)}</span>`).join('')}${showUntagged ? '<span>Untagged</span>' : ''}<span>Total</span></span><span class="tools-pad ${edit ? 'on' : ''}"></span></div>
     <div class="card tag-head totals-row"><span class="label">All accounts</span>${splitCells(a.tagTotals, a.untaggedTotal, a.mainGroups.reduce((x, mg) => x + mg.total, 0))}<span class="tools-pad ${edit ? 'on' : ''}"></span></div>` : ''}
     <div class="tree ${tagWise() ? 'tag-wise' : ''}">${trees || emptyState('No accounts yet', 'Turn on Edit structure to add one.')}</div>
@@ -801,6 +916,7 @@ function renderAccounts() {
       'add-ledger': () => ledgerForm(null, id),
     })[b.dataset.act]();
   }));
+  bindOrderTools(main);
   $$('[data-restore]', main).forEach((b) => b.addEventListener('click', () => {
     const path = { main: 'main-groups', sub: 'sub-groups', ledger: 'ledgers' }[b.dataset.restore];
     mutate(`/structure/${path}/${encodeURIComponent(b.dataset.id)}`, 'PUT', { archived: false }, 'Restored');
@@ -815,6 +931,64 @@ function findSub(id) {
 function findLedger(id) {
   for (const mg of state.boot.accounts.mainGroups) for (const sg of mg.subGroups) { const l = sg.ledgers.find((x) => x.id === id); if (l) return { mg, sg, l }; }
   return null;
+}
+
+// Up / down arrows that change where an item sits among its siblings (Edit structure mode).
+function orderTools(kind, id) {
+  return `<button class="tool" data-order="${kind}" data-dir="up" data-id="${esc(id)}" title="Move up">${icon.up}</button><button class="tool" data-order="${kind}" data-dir="down" data-id="${esc(id)}" title="Move down">${icon.down}</button>`;
+}
+
+function bindOrderTools(root) {
+  $$('[data-order]', root).forEach((b) => b.addEventListener('click', async (e) => {
+    e.stopPropagation();
+    b.disabled = true;
+    try {
+      await api('/structure/order', { method: 'PUT', body: { kind: b.dataset.order, id: b.dataset.id, direction: b.dataset.dir } });
+      await refresh(false);
+    } catch (err) { handleError(err); b.disabled = false; }
+  }));
+}
+
+/**
+ * Moves an account ledger or sub-group into Income & Expenses, or an income / expense ledger or
+ * sub-group into Accounts (or anywhere else). The phone converts the entries so balances stay right.
+ */
+function moveForm({ kind, id, ledger = '', name, level = 'LEDGER', fromAccounts }) {
+  const accountMains = state.boot.accounts.mainGroups.map((m) => m.name);
+  const pnl = [['Expenses', 'Expenses (P&L)'], ['Income', 'Income (P&L)']];
+  const bs = accountMains.map((n) => [n, `${n} (Balance sheet)`]);
+  const options = fromAccounts ? [...pnl, ...bs] : [...bs, ...pnl];
+  const subsFor = (main) => {
+    const key = (main || '').toLowerCase();
+    if (key === 'expenses' || key === 'income') return categoryList(key === 'income' ? 'INCOME' : 'EXPENSE').flatMap((g) => g.subGroups.map((x) => x.name));
+    const mg = state.boot.accounts.mainGroups.find((m) => m.name.toLowerCase() === key);
+    return mg ? mg.subGroups.map((x) => x.name) : [];
+  };
+  const isLedger = level === 'LEDGER';
+  const fieldsList = [
+    { id: 'mainGroup', label: 'Move to', type: 'select', value: options[0][0], options },
+    ...(isLedger ? [{ id: 'subGroup', label: 'Sub-group', value: '', list: subsFor(options[0][0]), hint: 'Pick one or type a new name. Leave it empty to make the ledger its own sub-group.' }] : []),
+    { id: 'name', label: isLedger ? 'Ledger name' : 'Sub-group name', value: name, required: true },
+  ];
+  openModal({
+    title: `Move "${name}"`,
+    intro: fromAccounts
+      ? 'Entries move with it. A transfer into this account becomes an expense paid from the other account; a transfer out of it becomes income received there.'
+      : 'Entries move with it. An expense paid from an account becomes a transfer into this new account; income becomes a transfer out of it.',
+    fields: fieldsList,
+    saveLabel: 'Move',
+    after: (form) => {
+      const main = $('#m-mainGroup', form);
+      const list = $('#m-subGroup-list', form);
+      if (main && list) main.addEventListener('change', () => { list.innerHTML = subsFor(main.value).map((x) => `<option value="${esc(x)}">`).join(''); });
+    },
+    submit: async (v) => {
+      const res = await api('/structure/reclassify', { method: 'POST', body: { kind, id, ledger, level, mainGroup: v.mainGroup, subGroup: v.subGroup || '', name: v.name } });
+      closeModal();
+      toast(res && res.summary ? res.summary : 'Moved');
+      await refresh(false);
+    },
+  });
 }
 
 /** Runs a change on the phone, then reloads everything and shows [message]. */
@@ -853,6 +1027,7 @@ function subGroupForm(id, mainId) {
       { id: 'mainGroupId', label: 'Main group', type: 'select', value: found ? found.mg.id : mainId, options: mains, hint: 'Moving it takes its ledgers along.' },
     ],
     actions: found ? [
+      { label: 'Move to Income / Expenses', run: () => moveForm({ kind: 'sub', id, name: found.sg.name, level: 'SUB_GROUP', fromAccounts: true }) },
       { label: 'Archive', run: () => mutate(`/structure/sub-groups/${encodeURIComponent(id)}`, 'PUT', { archived: true }, 'Sub-group archived') },
       { label: 'Delete', danger: true, confirm: true, run: () => mutate(`/structure/sub-groups/${encodeURIComponent(id)}`, 'DELETE', undefined, 'Sub-group deleted') },
     ] : [],
@@ -877,6 +1052,7 @@ function ledgerForm(id, subId) {
     ],
     actions: found ? [
       { label: 'Statement', run: () => { closeModal(); openStatement(id); } },
+      { label: 'Move to Income / Expenses', run: () => moveForm({ kind: 'ledger', id, name: l.name, fromAccounts: true }) },
       { label: 'Archive', run: () => mutate(`/structure/ledgers/${encodeURIComponent(id)}`, 'PUT', { archived: true }, 'Ledger archived') },
       { label: 'Delete', danger: true, confirm: true, disabled: l.entryCount > 0, title: l.entryCount > 0 ? `Has ${l.entryCount} entries; archive it instead` : '', run: () => mutate(`/structure/ledgers/${encodeURIComponent(id)}`, 'DELETE', undefined, 'Ledger deleted') },
     ] : [],
@@ -950,7 +1126,7 @@ function renderCategories() {
         const collapsed = state.collapsed.has('c:' + sg.id);
         return `<div class="lvl lvl-sub ${collapsed ? 'collapsed' : ''}" data-csub="${esc(sg.id)}">
           ${icon.chevron}<span class="label"><i class="dot" style="background:${safeColor(sg.color)};display:inline-block;margin-right:8px"></i>${esc(sg.name)}<small>${plural(sg.ledgers.length, 'ledger')} · ${plural(sg.entryCount, 'entry', 'entries')}</small></span>
-          <span class="amt"><span class="row-tools"><button class="tool" data-cact="edit" data-id="${esc(sg.id)}" title="Edit sub-group">${icon.edit}</button></span></span></div>
+          <span class="amt"><span class="row-tools">${orderTools('category', sg.id)}<button class="tool" data-cact="edit" data-id="${esc(sg.id)}" title="Edit sub-group">${icon.edit}</button></span></span></div>
           ${collapsed ? '' : sg.ledgers.map((l) => `<div class="lvl lvl-leaf"><i class="node"></i><span class="label ${sg.ledgerCounts[l] ? 'link-text' : ''}" ${sg.ledgerCounts[l] ? drill({ cat: sg.id, ledger: l, from: 0, to: state.boot.today + 3660 }) : ''}>${esc(l)}<small>${plural(sg.ledgerCounts[l] || 0, 'entry', 'entries')}</small></span>
             <span class="amt"><span class="row-tools"><button class="tool" data-lact="edit" data-id="${esc(sg.id)}" data-name="${esc(l)}" title="Rename or delete ledger">${icon.edit}</button></span></span></div>`).join('')}
           ${collapsed ? '' : `<button class="lvl lvl-leaf add-row" data-lact="add" data-id="${esc(sg.id)}"><i class="node add">+</i><span class="label">Add ledger</span><span></span></button>`}`;
@@ -982,6 +1158,7 @@ function renderCategories() {
     e.stopPropagation();
     if (b.dataset.cact === 'add') categoryForm(null, b.dataset.group); else categoryForm(b.dataset.id);
   }));
+  bindOrderTools(main);
   $$('[data-lact]', main).forEach((b) => b.addEventListener('click', (e) => {
     e.stopPropagation();
     if (b.dataset.lact === 'add') categoryLedgerForm(b.dataset.id, null); else categoryLedgerForm(b.dataset.id, b.dataset.name);
@@ -1008,6 +1185,7 @@ function categoryForm(id, group) {
       { id: 'color', label: 'Colour', type: 'color', value: sg ? safeColor(sg.color) : '#8C7BFF' },
     ],
     actions: sg ? [
+      { label: 'Move to Accounts', run: () => moveForm({ kind: 'category', id, name: sg.name, level: 'SUB_GROUP', fromAccounts: false }) },
       { label: 'Delete', danger: true, confirm: true, disabled: sg.entryCount > 0 || sg.ledgers.length > 0, title: 'Only empty, unused sub-groups can be deleted', run: () => mutate(`/categories/${encodeURIComponent(id)}`, 'DELETE', undefined, 'Sub-group deleted') },
     ] : [],
     submit: (v) => sg ? mutate(`/categories/${encodeURIComponent(id)}`, 'PUT', v, 'Sub-group updated') : mutate('/categories', 'POST', v, 'Sub-group added'),
@@ -1023,6 +1201,7 @@ function categoryLedgerForm(categoryId, name) {
     title: name ? `Ledger in ${found.sg.name}` : `New ledger in ${found.sg.name}`,
     fields: [{ id: 'name', label: 'Name', value: name || '', required: true, hint: name && used ? `${used} entries will follow the new name.` : '' }],
     actions: name ? [
+      { label: 'Move to Accounts', run: () => moveForm({ kind: 'category-ledger', id: categoryId, ledger: name, name, fromAccounts: false }) },
       { label: 'Delete', danger: true, confirm: true, disabled: used > 0, title: used ? 'This ledger has entries' : '', run: () => mutate(`${base}?name=${encodeURIComponent(name)}`, 'DELETE', undefined, 'Ledger deleted') },
     ] : [],
     submit: (v) => name ? mutate(base, 'PUT', { oldName: name, newName: v.name }, 'Ledger renamed') : mutate(base, 'POST', { name: v.name }, 'Ledger added'),
@@ -1119,6 +1298,12 @@ function renderData() {
         <a class="btn btn-primary" href="/api/export/transactions.csv?from=${from}&to=${to}" download>${icon.download}Download CSV · ${rangeLabel()}</a>
       </section>
       <section class="card card-pad">
+        <h3 class="card-title">Fields on entries</h3>
+        <p class="muted">Choose what each entry shows on this computer: tagging, account, sub-group, ledger, notes and more.</p>
+        <div class="field-chips">${FIELD_DEFS.filter(([k]) => show(k)).map(([, l]) => `<span class="pill soft">${esc(l.replace(/ \(.*\)$/, ''))}</span>`).join('')}</div>
+        <button class="btn" id="settings-fields">${icon.sliders}Choose fields</button>
+      </section>
+      <section class="card card-pad">
         <h3 class="card-title">Taggings</h3>
         <p class="muted">Rename a tagging on every entry that uses it.</p>
         ${state.boot.taggings.length ? `<div class="tag-list">${state.boot.taggings.map((t) => `<div class="mini-row three"><span class="name"><span class="pill tag">${esc(t)}</span></span><span></span><button class="chip-btn sm" data-tag="${esc(t)}">Rename</button></div>`).join('')}</div>` : '<div class="faint">No taggings yet. Add one on an entry.</div>'}
@@ -1146,6 +1331,7 @@ function renderData() {
     renderData();
   }));
   $('#settings-logout', main).addEventListener('click', () => $('#logout-btn').click());
+  $('#settings-fields', main).addEventListener('click', fieldsForm);
   $$('[data-tag]', main).forEach((b) => b.addEventListener('click', () => {
     const old = b.dataset.tag;
     openModal({
@@ -1158,7 +1344,7 @@ function renderData() {
 
 /* ---------------------------------------------------------------- Modal form */
 
-function openModal({ title, fields, submit, actions = [] }) {
+function openModal({ title, fields, submit, actions = [], intro = '', after = null, saveLabel = 'Save' }) {
   closeModal();
   const field = (f) => {
     const common = `id="m-${f.id}" name="${f.id}" ${f.required ? 'required' : ''}`;
@@ -1173,12 +1359,13 @@ function openModal({ title, fields, submit, actions = [] }) {
     <div class="modal-scrim" id="modal">
       <form class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" autocomplete="off">
         <div class="drawer-head" style="padding:0 0 10px"><h2 id="modal-title">${esc(title)}</h2><span style="flex:1"></span><button type="button" class="icon-btn" data-close aria-label="Close">${icon.close}</button></div>
-        <div class="modal-body">${fields.map(field).join('')}</div>
+        ${intro ? `<p class="modal-intro">${esc(intro)}</p>` : ''}
+        <div class="modal-body ${fields.every((f) => f.type === 'checkbox') ? 'checks' : ''}">${fields.map(field).join('')}</div>
         <div class="form-error" id="modal-error"></div>
         ${actions.length ? `<div class="modal-actions">${actions.map((a, i) => `<button type="button" class="btn sm ${a.danger ? 'btn-danger' : ''}" data-action="${i}" ${a.disabled ? 'disabled' : ''} title="${esc(a.title || '')}">${esc(a.label)}</button>`).join('')}</div>` : ''}
         <div class="modal-foot">
           <button type="button" class="btn" data-close>Cancel</button>
-          <button type="submit" class="btn btn-primary">Save</button>
+          <button type="submit" class="btn btn-primary">${esc(saveLabel)}</button>
         </div>
       </form>
     </div>`);
@@ -1186,7 +1373,8 @@ function openModal({ title, fields, submit, actions = [] }) {
   const form = $('form', modal);
   const err = $('#modal-error');
   requestAnimationFrame(() => modal.classList.add('open'));
-  const first = $('input, select', form); if (first) { first.focus(); if (first.select) first.select(); }
+  const first = $('input:not([type=checkbox]), select', form); if (first) { first.focus(); if (first.select) first.select(); }
+  if (after) after(form);
   $$('[data-close]', modal).forEach((b) => b.addEventListener('click', closeModal));
   modal.addEventListener('mousedown', (e) => { if (e.target === modal) closeModal(); });
   const run = async (fn) => {
@@ -1229,13 +1417,14 @@ const REPORT_TABS = [
 function reportHead(eyebrow, extra = '') {
   return `<div class="page-head">
       <div><div class="eyebrow">${eyebrow}</div><h1 class="page-title">Reports</h1></div>
-      <div class="page-actions">${extra}<button class="icon-btn" id="refresh" title="Refresh from phone">${icon.refresh}</button></div>
+      <div class="page-actions">${extra}${['stats', 'networth', 'income', 'expense', 'details'].includes(state.reportTab) ? reportSortSelect() : ''}<button class="icon-btn" id="refresh" title="Refresh from phone">${icon.refresh}</button></div>
     </div>
     <div class="report-tabs" role="tablist">${REPORT_TABS.map(([k, l]) => `<button role="tab" data-report="${k}" class="${state.reportTab === k ? 'on' : ''}" aria-selected="${state.reportTab === k}">${l}</button>`).join('')}</div>`;
 }
 
 function bindReportHead(root) {
   $('#refresh', root).addEventListener('click', () => refresh(true));
+  onChoice(root, 'rep-sort', (v) => { state.reportSort = v; localStorage.setItem('ml-report-sort', v); renderReports(); });
   $$('[data-report]', root).forEach((b) => b.addEventListener('click', () => {
     if (state.reportTab === b.dataset.report) return;
     state.reportTab = b.dataset.report;
@@ -1456,6 +1645,7 @@ function renderNetWorth() {
   const prev = points[i - 1];
   const change = p && prev ? p.net - prev.net : null;
   const prevGroups = new Map((prev ? prev.groups : []).map((g) => [g.name, g.balance]));
+  const nwOrd = structureOrder();
   const rows = points.slice().reverse().map((q) => {
     const idx = points.indexOf(q);
     const before = points[idx - 1];
@@ -1483,7 +1673,7 @@ function renderNetWorth() {
       </div>
       <div class="card card-pad">
         <h3 class="card-title">By sub-group <small class="faint">${esc(periodLabel(p.period))}</small></h3>
-        ${p.groups.length ? p.groups.map((g) => {
+        ${p.groups.length ? sortRows(p.groups, { amount: (g) => Math.abs(g.balance), name: (g) => g.name, order: (g) => nwOrd.subName.get(g.name.toLowerCase()) }).map((g) => {
           const d = prevGroups.has(g.name) ? g.balance - prevGroups.get(g.name) : null;
           return `<div class="mini-row three link-row" data-goto="accounts" title="Open Accounts"><span class="name">${esc(g.name)}</span><span class="num ${d == null || Math.abs(d) < 0.005 ? 'faint' : d > 0 ? 'income' : 'expense'}">${d == null || Math.abs(d) < 0.005 ? '' : (d > 0 ? '+' : '−') + money(Math.abs(d))}</span><span class="num ${g.balance < 0 ? 'expense' : ''}">${money(g.balance)}</span></div>`;
         }).join('') : '<div class="faint">No accounts are counted in net worth.</div>'}
@@ -1517,8 +1707,10 @@ function renderAnalytics(type) {
     if (!l) { l = { name: ln, months: new Array(12).fill(0), total: 0 }; g.ledgers.set(ln.toLowerCase(), l); }
     l.months[m] += t.amount; l.total += t.amount;
   });
-  const sorted = Array.from(groups.values()).sort((a, b) => b.total - a.total);
+  const ord = structureOrder();
+  const sorted = sortRows(Array.from(groups.values()), { amount: (g) => g.total, name: (g) => g.name, order: (g) => ord.cat.get(g.id) });
   const grand = colTotals.reduce((s, v) => s + v, 0);
+  const top = Array.from(groups.values()).reduce((best, g) => (!best || g.total > best.total ? g : best), null);
   const currentYear = edDate(today).getUTCFullYear();
   const monthsElapsed = state.year < currentYear ? 12 : state.year > currentYear ? 0 : edDate(today).getUTCMonth() + 1;
   const avg = monthsElapsed ? grand / monthsElapsed : 0;
@@ -1534,7 +1726,7 @@ function renderAnalytics(type) {
   };
   const rows = sorted.map((g) => {
     const open = state.analyticsOpen.has(g.id);
-    const ledgerRows = open ? Array.from(g.ledgers.values()).sort((a, b) => b.total - a.total).map((l) => {
+    const ledgerRows = open ? sortRows(Array.from(g.ledgers.values()), { amount: (l) => l.total, name: (l) => l.name, order: (l) => ord.ledger.get(`${g.id}|${l.name.toLowerCase()}`) }).map((l) => {
       const ln = l.name === '(no ledger)' ? '' : l.name;
       return `<tr class="sub"><th><span class="indent">${esc(l.name)}</span></th>${l.months.map((v, m) => cell(v, m, g.id, ln)).join('')}<td class="num has" ${g.id ? drill({ cat: g.id, ledger: ln, from: yFrom, to: yTo }) : ''}>${money(l.total)}</td></tr>`;
     }).join('') : '';
@@ -1546,7 +1738,7 @@ function renderAnalytics(type) {
     <div class="totals">
       <div class="card stat"><div class="stat-label"><i class="dot ${isExpense ? 'expense' : 'income'}"></i>${isExpense ? 'Spent' : 'Earned'} in ${state.year}</div><div class="stat-value num ${isExpense ? 'expense' : 'income'}">${money(grand)}</div></div>
       <div class="card stat"><div class="stat-label">Monthly average</div><div class="stat-value num">${money(avg)}</div><div class="stat-sub">${monthsElapsed ? `over ${monthsElapsed} month${monthsElapsed === 1 ? '' : 's'}` : 'year not started'}</div></div>
-      <div class="card stat hero-stat"><div class="stat-label">Biggest sub-group</div><div class="stat-value">${sorted[0] ? esc(sorted[0].name) : '–'}</div><div class="stat-sub">${sorted[0] ? money(sorted[0].total) : '&nbsp;'}</div></div>
+      <div class="card stat hero-stat"><div class="stat-label">Biggest sub-group</div><div class="stat-value">${top ? esc(top.name) : '–'}</div><div class="stat-sub">${top ? money(top.total) : '&nbsp;'}</div></div>
     </div>
     ${sorted.length ? `<div class="card analytics-wrap"><table class="analytics">
       <thead><tr><th>Sub-group</th>${MONTHS.map((m) => `<th class="num">${m}</th>`).join('')}<th class="num">Total</th></tr></thead>
@@ -1621,22 +1813,42 @@ function renderDetails() {
     if (l.v > 0) g.inc += l.v; else g.exp -= l.v;
   });
   let entries = Array.from(groups.entries());
-  if (by === 'tagging' || by === 'subgroup' || by === 'ledger' || by === 'account') entries.sort((a, b) => a[1].label.localeCompare(b[1].label));
+  if (by === 'tagging' || by === 'subgroup' || by === 'ledger' || by === 'account') {
+    const ord = structureOrder();
+    const tagAt = new Map(state.boot.taggings.map((t, i) => [t.toLowerCase(), i]));
+    const orderOf = ([, g]) => {
+      const k = g.label.toLowerCase();
+      if (by === 'account') return ord.accName.get(k);
+      if (by === 'subgroup') return ord.catName.get(k);
+      if (by === 'tagging') return tagAt.get(k);
+      return undefined;
+    };
+    entries = sortRows(entries, { amount: ([, g]) => g.inc + g.exp, name: ([, g]) => g.label, order: orderOf });
+  }
   const inc = chrono.reduce((s, l) => s + Math.max(0, l.v), 0);
   const exp = chrono.reduce((s, l) => s + Math.max(0, -l.v), 0);
-  const row = (l) => `<button class="dt-row" data-id="${esc(l.id)}">
+  const showAcc = show('account');
+  const showBal = show('balance');
+  const dtCols = ['104px', 'minmax(0, 1fr)', ...(showAcc ? ['minmax(120px, 170px)'] : []), '128px', ...(showBal ? ['128px'] : [])].join(' ');
+  const row = (l) => {
+    const sub = l.type === 'TRANSFER'
+      ? `${l.legOut ? 'To' : 'From'} ${esc(l.legOther || '')}${l.legOut && l.fee && show('fee') ? ` · fee ${money(l.fee)}` : ''}`
+      : [show('subgroup') ? l.categoryName : '', show('ledger') ? l.subcategory : ''].filter(Boolean).map(esc).join(' / ');
+    const extra = [show('note2') ? l.note2 : '', show('description') ? l.description : ''].filter((x) => x && String(x).trim()).map(esc).join(' · ');
+    return `<button class="dt-row" data-id="${esc(l.id)}">
       <span class="faint">${shortDate(l.epochDay)}</span>
-      <span class="dt-main"><span class="tx-title">${esc(l.note || txTitle(l))}</span><span class="faint">${l.type === 'TRANSFER' ? `${l.legOut ? 'Transfer to' : 'Transfer from'} ${esc(l.legOther || '')}${l.legOut && l.fee ? ` · fee ${money(l.fee)}` : ''}` : `${esc(l.subcategory || l.categoryName || '')}`}${l.legTag ? ` · <span class="pill tag">${esc(l.legTag)}</span>` : ''}</span></span>
-      <span class="dt-acc">${esc(l.legAccountName || '')}</span>
+      <span class="dt-main"><span class="tx-title">${esc(l.note || txTitle(l))}</span><span class="dt-sub">${sub}${l.legTag && show('tagging') ? `<span class="pill tag">${esc(l.legTag)}</span>` : ''}</span>${extra ? `<span class="dt-sub">${extra}</span>` : ''}</span>
+      ${showAcc ? `<span class="dt-acc">${esc(l.legAccountName || '')}</span>` : ''}
       <span class="num ${l.v >= 0 ? 'income' : 'expense'}">${l.v >= 0 ? '+' : '−'}${money(Math.abs(l.v))}</span>
-      <span class="num ${running.get(l.legKey) < 0 ? 'expense' : ''}">${money(running.get(l.legKey))}</span>
+      ${showBal ? `<span class="num ${running.get(l.legKey) < 0 ? 'expense' : ''}">${money(running.get(l.legKey))}</span>` : ''}
     </button>`;
+  };
   const body = entries.map(([k, g]) => {
     const open = by === 'none' || entries.length === 1 || state.detailOpen.has(String(k));
     return `<div class="card dt-group">
       ${by === 'none' ? '' : `<button class="dt-head" data-k="${esc(String(k))}"><span class="caret ${open ? 'open' : ''}">${icon.right}</span><strong>${esc(g.label)}</strong><span class="faint">${plural(g.items.length, 'line')}</span><span class="spacer"></span>
         ${g.inc ? `<span class="num income">+${money(g.inc)}</span>` : ''}${g.exp ? `<span class="num expense">−${money(g.exp)}</span>` : ''}</button>`}
-      ${open ? `<div class="dt-cols"><span>Date</span><span>Note 1</span><span>Account</span><span class="num">Amount</span><span class="num">Cumulative</span></div>${g.items.map(row).join('')}` : ''}
+      ${open ? `<div class="dt-cols"><span>Date</span><span>Note 1</span>${showAcc ? '<span>Account</span>' : ''}<span class="num">Amount</span>${showBal ? '<span class="num">Cumulative</span>' : ''}</div>${g.items.map(row).join('')}` : ''}
     </div>`;
   }).join('');
   $('#main').innerHTML = `<div class="page">
@@ -1648,7 +1860,8 @@ function renderDetails() {
       ${choiceSelect('dt-tag', 'Tagging', tagPick, [['*', 'All'], ...tags.map((t) => [t, t]), ['', 'Untagged']], '*')}
       ${choiceSelect('dt-acc', 'Account', accPick, [['', 'All'], ...accOpts], '')}
       <label class="select-chip active"><span>Group by</span><select id="dt-group">${DETAIL_GROUPS.map(([k, l]) => `<option value="${k}" ${k === by ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-      ${choiceSelect('dt-order', 'Order', state.detailNewest ? 'new' : 'old', [['new', 'Newest first'], ['old', 'Oldest first']], 'new')}
+      ${choiceSelect('dt-order', 'Dates', state.detailNewest ? 'new' : 'old', [['new', 'Newest first'], ['old', 'Oldest first']], 'new')}
+      <button class="chip-btn" id="dt-fields">${icon.sliders}Fields</button>
       ${entries.length > 1 && by !== 'none' ? `<button class="chip-btn" id="dt-expand">${entries.every(([k]) => state.detailOpen.has(String(k))) ? 'Collapse all' : 'Expand all'}</button>` : ''}
     </div>
     <div class="totals">
@@ -1667,6 +1880,7 @@ function renderDetails() {
   onChoice(main, 'dt-acc', (v) => { state.detailAccount = v; renderDetails(); });
   $('#dt-group', main).addEventListener('change', (e) => { state.detailGroup = e.target.value; state.detailOpen.clear(); renderDetails(); });
   onChoice(main, 'dt-order', (v) => { state.detailNewest = v === 'new'; renderDetails(); });
+  $('#dt-fields', main).addEventListener('click', fieldsForm);
   const ex = $('#dt-expand', main);
   if (ex) ex.addEventListener('click', () => {
     const allOpen = entries.every(([k]) => state.detailOpen.has(String(k)));
@@ -1704,14 +1918,16 @@ function renderStats() {
   const type = state.reportType;
   const rep = state.reports[type];
   const isExpense = type === 'EXPENSE';
-  const items = rep.items;
+  const ord = structureOrder();
+  const items = sortRows(rep.items, { amount: (x) => x.amount, name: (x) => x.name, order: (x) => ord.cat.get(x.categoryId) });
   const maxMonth = Math.max(1, ...state.monthly.months.map((m) => Math.max(m.income, m.expense)));
 
   const rows = items.map((it, i) => {
     const color = safeColor(it.color);
     const open = state.openCategories.has(it.categoryId);
     const [sFrom, sTo] = monthBounds(state.year, state.month);
-    const ledgers = open ? `<div class="brk-ledgers">${it.ledgers.map((l) => `<div class="mini-row three link-row" ${drill({ cat: it.categoryId, ledger: l.name === '(no ledger)' ? '' : l.name, from: sFrom, to: sTo })}><span class="name">${esc(l.name)}</span><span class="num">${money(l.amount)}</span><span class="go">${icon.right}</span></div>`).join('')}
+    const ledgerRows = sortRows(it.ledgers, { amount: (l) => l.amount, name: (l) => l.name, order: (l) => ord.ledger.get(`${it.categoryId}|${l.name.toLowerCase()}`) });
+    const ledgers = open ? `<div class="brk-ledgers">${ledgerRows.map((l) => `<div class="mini-row three link-row" ${drill({ cat: it.categoryId, ledger: l.name === '(no ledger)' ? '' : l.name, from: sFrom, to: sTo })}><span class="name">${esc(l.name)}</span><span class="num">${money(l.amount)}</span><span class="go">${icon.right}</span></div>`).join('')}
       <div class="mini-row three link-row all-link" ${drill({ cat: it.categoryId, from: sFrom, to: sTo })}><span class="name">All ${esc(it.name)} entries</span><span></span><span class="go">${icon.right}</span></div></div>` : '';
     return `<button class="brk" data-cat="${esc(it.categoryId)}" data-i="${i}" aria-expanded="${open}">
         <span class="pct" style="background:color-mix(in srgb, ${color} 16%, transparent);color:${color}">${Math.round(it.share)}%</span>
@@ -1846,10 +2062,10 @@ function comboHtml(id, label, choices, selected, placeholder) {
     <div class="combo-box">
       <input id="${id}-text" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="${id}-list" autocomplete="off" spellcheck="false"
         placeholder="${esc(placeholder)}" value="${esc(pick ? pick.label : '')}">
-      <span class="combo-hint">${esc(pick && pick.hint ? pick.hint : '')}</span>
       <svg class="combo-caret" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
     </div>
     <div class="combo-list hidden" id="${id}-list" role="listbox"></div>
+    <span class="combo-hint">${esc(pick && pick.hint ? pick.hint : '')}</span>
   </div>`;
 }
 
@@ -2090,6 +2306,13 @@ async function saveEntry() {
   };
   if (drawerState.type === 'TRANSFER') {
     if (!v.toAccountId) { err.textContent = 'Pick the account the money goes to.'; return; }
+    if (v.toAccountId === v.accountId) {
+      const a = (v.tagging || '').trim(); const b = (v.toTagging || '').trim();
+      if (!a || !b || a.toLowerCase() === b.toLowerCase()) {
+        err.textContent = 'Within one account, give From and To two different taggings (for example Home → Trip). Otherwise pick another account.';
+        return;
+      }
+    }
     body.toAccountId = v.toAccountId;
     body.fee = parseFloat(String(v.fee || '0').replace(/,/g, '')) || 0;
     body.toTagging = v.toTagging || '';
