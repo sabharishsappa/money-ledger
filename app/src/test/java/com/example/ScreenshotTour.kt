@@ -102,6 +102,17 @@ class ScreenshotTour {
                     runCatching { clickText("Dec ${java.time.LocalDate.now().year}") }
                 }
             }
+            if (key == "transactions_details") {
+                step("dark_12b_report_details_month_note") {
+                    clickTag("tx_details_grouping_chip")
+                    settle()
+                    clickTag("detail_group_level_date")
+                    clickTag("detail_group_level_note_1")
+                    clickTag("detail_group_apply")
+                    settle()
+                    runCatching { clickText("Dec ${java.time.LocalDate.now().year}") }
+                }
+            }
             back()
         }
         step("dark_13_settings") { clickTag("bottom_tab_more") }
