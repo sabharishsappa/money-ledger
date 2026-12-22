@@ -274,7 +274,14 @@ internal sealed interface DetailListItem<R> {
         override val key: String = "h_${node.key}"
     }
 
-    class Leaf<R>(val parentKey: String, val row: R, val rowKey: String, val isLastInGroup: Boolean) : DetailListItem<R> {
+    class Leaf<R>(
+        val parentKey: String,
+        val row: R,
+        val rowKey: String,
+        val isLastInGroup: Boolean,
+        /** Depth of the heading this row sits under, so the row can start where that heading's name starts. */
+        val parentDepth: Int = 0
+    ) : DetailListItem<R> {
         override val key: String = "r_${parentKey}_$rowKey"
     }
 
@@ -302,7 +309,7 @@ internal fun <R> flattenDetailTree(
             node.children.forEach { walk(it) }
         } else {
             node.rows.forEachIndexed { i, r ->
-                out.add(DetailListItem.Leaf(node.key, r, rowKeyOf(r), i == node.rows.lastIndex))
+                out.add(DetailListItem.Leaf(node.key, r, rowKeyOf(r), i == node.rows.lastIndex, node.depth))
             }
         }
     }
@@ -363,7 +370,7 @@ internal fun DetailGroupHeaderRow(
                 .heightIn(min = if (node.depth == 0) 52.dp else 44.dp)
                 .clickable(onClick = onToggle)
                 .padding(
-                    start = ListGeometry.Inset + (10 * node.depth).dp,
+                    start = ListGeometry.Inset + DetailDepthStep * node.depth,
                     end = ListGeometry.Inset,
                     top = 7.dp,
                     bottom = 7.dp
@@ -376,10 +383,10 @@ internal fun DetailGroupHeaderRow(
                 contentDescription = if (expanded) "Collapse ${node.label}" else "Expand ${node.label}",
                 tint = if (expanded) depthAccent else LedgerTextMuted,
                 modifier = Modifier
-                    .size(if (node.depth == 0) 20.dp else 18.dp)
+                    .size(DetailChevronSize)
                     .graphicsLayer { rotationZ = rotation }
             )
-            Spacer(modifier = Modifier.width(5.dp))
+            Spacer(modifier = Modifier.width(DetailChevronGap))
             Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Surface(
@@ -455,15 +462,47 @@ internal fun DetailGroupHeaderRow(
 /** Space between the amount column and the cumulative column, in headings and rows alike. */
 internal val DetailColumnGap = 6.dp
 
+/** How much each heading level steps in. */
+internal val DetailDepthStep = 12.dp
+internal val DetailChevronSize = 18.dp
+internal val DetailChevronGap = 6.dp
+
+/**
+ * How far an entry row's text starts in from a plain row, when it sits under a heading of [parentDepth]:
+ * exactly where that heading's name starts (after its step-in and chevron), so rows read as nested.
+ */
+internal fun detailRowIndent(parentDepth: Int): Dp =
+    DetailDepthStep * parentDepth + DetailChevronSize + DetailChevronGap
+
 /** The running cumulative value (in Lakhs) shown at the right of Transactions Details headings and rows. */
 @Composable
 internal fun CumulativePill(
     label: String,
     value: Double,
     width: Dp,
-    emphasised: Boolean = false
+    emphasised: Boolean = false,
+    /** Entry rows: just the figure, no box and no label, lined up with the heading pills' figures. */
+    plain: Boolean = false
 ) {
     val rounded = value.roundToLong()
+    if (plain) {
+        Box(
+            modifier = Modifier.width(width).padding(horizontal = 8.dp),
+            contentAlignment = Alignment.CenterEnd
+        ) {
+            FitText(
+                text = LedgerFormatters.formatSignedLakhs(value),
+                style = TabularAmountStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Normal),
+                color = when {
+                    rounded < 0L -> LedgerCoral
+                    rounded > 0L -> LedgerGreen.copy(alpha = 0.85f)
+                    else -> LedgerTextSecondary
+                },
+                textAlign = TextAlign.End
+            )
+        }
+        return
+    }
     Surface(
         shape = RoundedCornerShape(10.dp),
         color = if (emphasised) LedgerSurfaceHighlight else LedgerSurfaceElevated,
@@ -474,7 +513,7 @@ internal fun CumulativePill(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
             horizontalAlignment = Alignment.End
         ) {
-            Text(
+            if (label.isNotEmpty()) Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
                 color = LedgerTextMuted,

@@ -234,7 +234,6 @@ fun MoreScreen(
                             color = Color.White.copy(alpha = 0.72f),
                             modifier = Modifier.weight(1f)
                         )
-                        com.example.ui.components.PremiumBadge()
                     }
                     Spacer(modifier = Modifier.height(10.dp))
                     Row(modifier = Modifier.fillMaxWidth()) {

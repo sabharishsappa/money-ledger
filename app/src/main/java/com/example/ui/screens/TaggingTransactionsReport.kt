@@ -728,6 +728,7 @@ fun TaggingTransactionsReportContent(
                                 }
                                 is DetailListItem.Leaf -> {
                                     val row = item.row
+                                    val indent = detailRowIndent(item.parentDepth)
                                     Column(
                                         modifier = Modifier
                                             .widthIn(max = 760.dp)
@@ -742,12 +743,13 @@ fun TaggingTransactionsReportContent(
                                             showCumulative = TransactionDetailField.ACCUMULATED in selectedFields,
                                             valueColWidth = valueColWidth,
                                             accColWidth = accColWidth,
+                                            indent = indent,
                                             onClick = { onEditTransaction(row.tx) }
                                         )
                                         HorizontalDivider(
                                             color = LedgerDivider.copy(alpha = 0.55f),
                                             thickness = 0.5.dp,
-                                            modifier = Modifier.padding(horizontal = ListGeometry.ContentEdge)
+                                            modifier = Modifier.padding(start = ListGeometry.ContentEdge + indent, end = ListGeometry.ContentEdge)
                                         )
                                     }
                                 }
@@ -834,6 +836,8 @@ private fun DetailMainStyleRow(
     showCumulative: Boolean,
     valueColWidth: Dp,
     accColWidth: Dp,
+    /** Extra start space so the row's text starts under its heading's name. */
+    indent: Dp = 0.dp,
     onClick: () -> Unit
 ) {
     val mainFields = remember(selectedFields) {
@@ -855,20 +859,23 @@ private fun DetailMainStyleRow(
         bundle = bundle,
         symbol = symbol,
         selectedFields = mainFields,
+        compact = true,
         horizontalPadding = ListGeometry.Inset,
         shape = RoundedCornerShape(12.dp),
         amountColumnWidth = valueColWidth,
+        showSign = false,
+        tagLast = true,
         signedAmount = row.signedDelta,
         accountText = row.accountLabel ?: row.accountId?.let { bundle.accountName(it) },
         tagText = if (row.isUntagged) "" else row.tagDisplayName,
         trailing = if (showCumulative) {
             {
                 Spacer(modifier = Modifier.width(DetailColumnGap))
-                CumulativePill(label = "Cum.", value = row.accumulatedBalance, width = accColWidth)
+                CumulativePill(label = "", value = row.accumulatedBalance, width = accColWidth, plain = true)
             }
         } else null,
         onClick = onClick,
-        modifier = Modifier.padding(horizontal = ListGeometry.Gutter)
+        modifier = Modifier.padding(start = ListGeometry.Gutter + indent, end = ListGeometry.Gutter)
     )
 }
 

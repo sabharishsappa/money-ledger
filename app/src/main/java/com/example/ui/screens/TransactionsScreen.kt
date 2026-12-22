@@ -730,6 +730,10 @@ fun TransactionRowItem(
     accountText: String? = null,
     /** Account-wise views: the tagging of this side of the entry ("" hides the tag). */
     tagText: String? = null,
+    /** Reports: show the amount without a + or − sign; the colour already says in or out. */
+    showSign: Boolean = true,
+    /** Reports: put the tag badge after the account, so every row's text starts on the same line. */
+    tagLast: Boolean = false,
     onClick: () -> Unit
 ) {
     val txType = tx.txType()
@@ -827,7 +831,11 @@ fun TransactionRowItem(
     }
     val formattedAmount = if (signedAmount != null) {
         val body = LedgerFormatters.formatAmount(kotlin.math.abs(signedAmount), symbol)
-        if (signedAmount < 0.0) "−$body" else "+$body"
+        when {
+            !showSign -> body
+            signedAmount < 0.0 -> "−$body"
+            else -> "+$body"
+        }
     } else {
         LedgerFormatters.formatAmount(tx.amount, symbol)
     }
@@ -934,7 +942,7 @@ fun TransactionRowItem(
                             }
                         }
 
-                        if (showTag && displayTagging != null) {
+                        if (showTag && displayTagging != null && !tagLast) {
                             Box(
                                 modifier = Modifier
                                     .align(Alignment.CenterVertically)
@@ -1001,6 +1009,26 @@ fun TransactionRowItem(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.align(Alignment.CenterVertically)
                             )
+                        }
+
+                        if (showTag && displayTagging != null && tagLast) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.CenterVertically)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(LedgerAmber.copy(alpha = 0.15f))
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = displayTagging,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+                                    fontWeight = FontWeight.Medium,
+                                    color = LedgerAmber,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
 
                         if (!showNote1 && !showNote2 && showFavorite) {

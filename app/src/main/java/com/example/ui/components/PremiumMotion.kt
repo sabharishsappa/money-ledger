@@ -197,8 +197,6 @@ fun LedgerLoadingScreen(modifier: Modifier = Modifier) {
             color = LedgerTextPrimary
         )
         Spacer(modifier = Modifier.height(6.dp))
-        PremiumBadge()
-        Spacer(modifier = Modifier.height(6.dp))
         Text(
             text = "Preparing your ledger…",
             style = MaterialTheme.typography.bodySmall,

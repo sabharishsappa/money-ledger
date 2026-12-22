@@ -601,9 +601,11 @@ fun AddEditTransactionScreen(
             if (resolvedToAccountId == resolvedAccountId) {
                 val cleanFromTag = taggingText.trim()
                 val cleanToTag = toTaggingText.trim()
-                val tagsDiffer = !cleanFromTag.equals(cleanToTag, ignoreCase = true)
+                // Within one account both sides need a tagging, and they must differ.
+                val tagsDiffer = cleanFromTag.isNotEmpty() && cleanToTag.isNotEmpty() &&
+                    !cleanFromTag.equals(cleanToTag, ignoreCase = true)
                 if (!tagsDiffer) {
-                    validationError = "Select a different destination account or assign different From/To tags"
+                    validationError = "Select a different destination account, or give From and To two different taggings"
                     return null
                 }
             }
@@ -644,7 +646,9 @@ fun AddEditTransactionScreen(
             amount = amount,
             feeAmount = fee,
             epochDay = targetEpochDay,
-            timestampMillis = System.currentTimeMillis(),
+            // An edit keeps its original time, so changing an entry never moves it up the list.
+            timestampMillis = existing?.takeIf { !clearId }?.timestampMillis?.takeIf { it > 0L }
+                ?: System.currentTimeMillis(),
             accountId = resolvedAccountId,
             toAccountId = if (txType == TransactionType.TRANSFER) resolvedToAccountId else null,
             categoryId = if (txType != TransactionType.TRANSFER) resolvedCategoryId else null,

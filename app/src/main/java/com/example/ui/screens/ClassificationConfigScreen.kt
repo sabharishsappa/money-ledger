@@ -101,6 +101,10 @@ fun ClassificationConfigScreen(
 ) {
     var tab by rememberSaveable { mutableStateOf(0) }
     var collapsed by remember { mutableStateOf(setOf<String>()) }
+    var query by rememberSaveable { mutableStateOf("") }
+    val needle = query.trim().lowercase(Locale.US)
+    val searching = needle.isNotEmpty()
+    fun hit(name: String) = name.lowercase(Locale.US).contains(needle)
     var dialog by remember { mutableStateOf<ClassDialog?>(null) }
 
     val accountEntries = remember(bundle.transactions) {
@@ -124,6 +128,16 @@ fun ClassificationConfigScreen(
     fun toggle(id: String) {
         collapsed = if (id in collapsed) collapsed - id else collapsed + id
     }
+    // Everything that can fold on the current tab, for Collapse all / Expand all.
+    val foldKeys: Set<String> = if (tab == 0) {
+        bundle.effectiveMainGroups.filter { !it.archived }.map { "mg_${it.id}" }.toSet() +
+            bundle.activeGroups.map { "grp_${it.id}" }
+    } else {
+        CategoryType.entries.map { "type_${it.name}" }.toSet() + bundle.categories.map { "cat_${it.id}" }
+    }
+    val allFolded = foldKeys.isNotEmpty() && foldKeys.all { it in collapsed }
+    // While searching, every match is shown open.
+    fun isOpen(key: String) = searching || key !in collapsed
     fun entriesLabel(n: Int) = if (n == 0) "No entries" else "$n ${if (n == 1) "entry" else "entries"}"
 
     Column(
@@ -163,6 +177,28 @@ fun ClassificationConfigScreen(
             }
         }
         HorizontalDivider(color = LedgerDivider)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 12.dp, end = 8.dp, top = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                singleLine = true,
+                placeholder = { Text("Search ledgers or groups", color = LedgerTextMuted) },
+                trailingIcon = if (query.isNotEmpty()) {
+                    { TextButton(onClick = { query = "" }) { Text("Clear") } }
+                } else null,
+                modifier = Modifier.weight(1f).testTag("classification_search")
+            )
+            TextButton(
+                onClick = { collapsed = if (allFolded) emptySet() else foldKeys },
+                enabled = !searching,
+                modifier = Modifier.testTag("classification_fold_all")
+            ) { Text(if (allFolded) "Expand all" else "Collapse all") }
+        }
         Text(
             text = "Tap ✎ on any group, sub-group or ledger to change its level or Main Group. It moves to the right tab and its entries follow.",
             style = MaterialTheme.typography.labelSmall,
@@ -172,14 +208,22 @@ fun ClassificationConfigScreen(
 
         LazyColumn(modifier = Modifier.fillMaxSize().testTag("classification_list"), contentPadding = PaddingValues(bottom = 32.dp)) {
             if (tab == 0) {
-                item(key = "add_main_group") {
+                if (!searching) item(key = "add_main_group") {
                     AddRow("Add Main Group", LedgerBlue, Modifier.testTag("add_main_group_row")) {
                         dialog = ClassDialog.MainGroupEdit(null)
                     }
                 }
                 val mains = bundle.effectiveMainGroups.filter { !it.archived }.sortedBy { it.sortOrder }
                 mains.forEach { mg ->
-                    val groups = bundle.activeGroups.filter { it.resolvedMainGroupId() == mg.id }.sortedBy { it.sortOrder }
+                    val allGroups = bundle.activeGroups.filter { it.resolvedMainGroupId() == mg.id }.sortedBy { it.sortOrder }
+                    val mgHit = searching && hit(mg.name)
+                    // A group shows when it, its main group or one of its ledgers matches the search.
+                    val shownLedgers = allGroups.associate { grp ->
+                        val all = bundle.activeAccounts.filter { it.groupId == grp.id }.sortedBy { it.sortOrder }
+                        grp.id to if (!searching || mgHit || hit(grp.name)) all else all.filter { hit(it.name) }
+                    }
+                    val groups = if (!searching || mgHit) allGroups else allGroups.filter { hit(it.name) || shownLedgers[it.id].orEmpty().isNotEmpty() }
+                    if (searching && groups.isEmpty() && !mgHit) return@forEach
                     val mgKey = "mg_${mg.id}"
                     item(key = mgKey) {
                         ClassRow(
@@ -187,7 +231,7 @@ fun ClassificationConfigScreen(
                             title = mg.name,
                             subtitle = "${if (mg.accountNature() == AccountNature.LIABILITY) "Liability" else "Asset"} type • ${groups.size} sub-groups",
                             accent = if (mg.accountNature() == AccountNature.LIABILITY) LedgerCoral else LedgerBlue,
-                            expanded = mgKey !in collapsed,
+                            expanded = isOpen(mgKey),
                             onToggle = { toggle(mgKey) },
                             onEdit = { dialog = ClassDialog.Reclass(ReclassSource.AccountMainGroup(mg)) },
                             onDelete = if (groups.isEmpty()) {
@@ -201,8 +245,8 @@ fun ClassificationConfigScreen(
                             addLabel = "Add sub-group"
                         )
                     }
-                    if (mgKey !in collapsed) groups.forEach { grp ->
-                        val ledgers = bundle.activeAccounts.filter { it.groupId == grp.id }.sortedBy { it.sortOrder }
+                    if (isOpen(mgKey)) groups.forEach { grp ->
+                        val ledgers = shownLedgers[grp.id].orEmpty()
                         val hasAnyLedger = bundle.accounts.any { it.groupId == grp.id }
                         val grpKey = "grp_${grp.id}"
                         item(key = grpKey) {
@@ -211,7 +255,7 @@ fun ClassificationConfigScreen(
                                 title = grp.name,
                                 subtitle = if (ledgers.isEmpty()) "No ledgers" else "${ledgers.size} ledgers",
                                 accent = LedgerTextSecondary,
-                                expanded = grpKey !in collapsed,
+                                expanded = isOpen(grpKey),
                                 onToggle = { toggle(grpKey) },
                                 onEdit = { dialog = ClassDialog.Reclass(ReclassSource.AccountSubGroup(grp)) },
                                 onDelete = if (!hasAnyLedger) {
@@ -225,7 +269,7 @@ fun ClassificationConfigScreen(
                                 addLabel = "Add ledger"
                             )
                         }
-                        if (grpKey !in collapsed) ledgers.forEach { acc ->
+                        if (isOpen(grpKey)) ledgers.forEach { acc ->
                             val n = accountEntries[acc.id] ?: 0
                             item(key = "acc_${acc.id}") {
                                 ClassRow(
@@ -248,7 +292,13 @@ fun ClassificationConfigScreen(
                 }
             } else {
                 listOf(CategoryType.INCOME to "Income", CategoryType.EXPENSE to "Expenses").forEach { (type, label) ->
-                    val cats = bundle.categories.filter { it.categoryType() == type }.sortedBy { it.sortOrder }
+                    val allCats = bundle.categories.filter { it.categoryType() == type }.sortedBy { it.sortOrder }
+                    val typeHit = searching && hit(label)
+                    val shownSubs = allCats.associate { cat ->
+                        cat.id to if (!searching || typeHit || hit(cat.name)) cat.subcategories else cat.subcategories.filter { hit(it) }
+                    }
+                    val cats = if (!searching || typeHit) allCats else allCats.filter { hit(it.name) || shownSubs[it.id].orEmpty().isNotEmpty() }
+                    if (searching && cats.isEmpty() && !typeHit) return@forEach
                     val typeKey = "type_${type.name}"
                     item(key = typeKey) {
                         ClassRow(
@@ -256,13 +306,13 @@ fun ClassificationConfigScreen(
                             title = label,
                             subtitle = "${cats.size} sub-groups",
                             accent = if (type == CategoryType.INCOME) LedgerBlue else LedgerCoral,
-                            expanded = typeKey !in collapsed,
+                            expanded = isOpen(typeKey),
                             onToggle = { toggle(typeKey) },
                             onAdd = { dialog = ClassDialog.IncomeExpenseSubGroupEdit(null, type) },
                             addLabel = "Add sub-group"
                         )
                     }
-                    if (typeKey !in collapsed) cats.forEach { cat ->
+                    if (isOpen(typeKey)) cats.forEach { cat ->
                         val catKey = "cat_${cat.id}"
                         val catUsed = (categoryEntries[cat.id] ?: 0) > 0
                         item(key = catKey) {
@@ -273,7 +323,7 @@ fun ClassificationConfigScreen(
                                     "Used as its own ledger • ${entriesLabel(categoryEntries[cat.id] ?: 0)}"
                                 } else "${cat.subcategories.size} ledgers",
                                 accent = LedgerTextSecondary,
-                                expanded = catKey !in collapsed,
+                                expanded = isOpen(catKey),
                                 onToggle = { toggle(catKey) },
                                 onEdit = { dialog = ClassDialog.Reclass(ReclassSource.IncomeExpenseSubGroup(cat)) },
                                 onDelete = if (cat.subcategories.isEmpty() && !catUsed) {
@@ -287,7 +337,7 @@ fun ClassificationConfigScreen(
                                 addLabel = "Add ledger"
                             )
                         }
-                        if (catKey !in collapsed) cat.subcategories.forEach { ledger ->
+                        if (isOpen(catKey)) shownSubs[cat.id].orEmpty().forEach { ledger ->
                             val n = ledgerEntries[cat.id to ledger.trim().lowercase(Locale.US)] ?: 0
                             item(key = "led_${cat.id}_$ledger") {
                                 ClassRow(

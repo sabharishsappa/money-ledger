@@ -93,7 +93,12 @@ class LedgerWebApiTest {
         assertEquals("\"Salary\" is an income sub-group", service.validateTransaction(expense(category = "c_salary"), bundle))
         assertEquals("\"Pizza\" is not a ledger of \"Food\"", service.validateTransaction(expense(ledger = "Pizza"), bundle))
         val selfTransfer = LedgerTransaction(type = TransactionType.TRANSFER.name, amount = 5.0, epochDay = day, accountId = "a_bank", toAccountId = "a_bank")
-        assertEquals("Pick two different accounts for a transfer", service.validateTransaction(selfTransfer))
+        assertEquals(LedgerService.SAME_ACCOUNT_MESSAGE, service.validateTransaction(selfTransfer))
+        // Within one account: allowed only between two different taggings.
+        assertEquals(LedgerService.SAME_ACCOUNT_MESSAGE, service.validateTransaction(selfTransfer.copy(tagging = "Home")))
+        assertEquals(LedgerService.SAME_ACCOUNT_MESSAGE, service.validateTransaction(selfTransfer.copy(tagging = "Home", toTagging = "home")))
+        assertNull(service.validateTransaction(selfTransfer.copy(tagging = "Home", toTagging = "Office")))
+        assertNull(service.validateTransaction(selfTransfer.copy(tagging = "Home", toTagging = "Office"), bundle))
     }
 
     @Test
@@ -220,6 +225,71 @@ class LedgerWebApiTest {
             assertTrue(yearly.any { it.jsonObject["period"]!!.jsonPrimitive.content == "2026" })
         }
     }
+
+    @Test
+    fun itemsMoveUpAndDownAmongTheirSiblings() = runBlocking {
+        val source = newSource()
+        val service = LedgerService(source, "u")
+        // HDFC Bank, then Cash Wallet: move Cash Wallet up.
+        service.move(service.snapshot(), LedgerService.OrderKind.ACCOUNT_LEDGER, "a_cash", up = true).getOrThrow()
+        val order = source.accounts.value.filter { it.groupId == "g_bank" && !it.archived }.sortedBy { it.sortOrder }.map { it.id }
+        assertEquals(listOf("a_cash", "a_bank"), order)
+        // Liabilities above Assets.
+        service.move(service.snapshot(), LedgerService.OrderKind.MAIN_GROUP, "mg_liabilities", up = true).getOrThrow()
+        assertEquals("mg_liabilities", source.mainGroups.value.minByOrNull { it.sortOrder }!!.id)
+        // The first item can't go further up: nothing changes, no error.
+        assertTrue(service.move(service.snapshot(), LedgerService.OrderKind.MAIN_GROUP, "mg_liabilities", up = true).isSuccess)
+    }
+
+    @Test
+    fun ledgerMovesFromAccountsToExpensesAndBack() = runBlocking {
+        val source = newSource()
+        source.transactions.value = source.transactions.value + LedgerTransaction(
+            id = "tx_move", type = TransactionType.TRANSFER.name, amount = 40.0, epochDay = day, accountId = "a_bank", toAccountId = "a_cash"
+        )
+        val service = LedgerService(source, "u")
+        val bundle = service.snapshot()
+        // Cash Wallet becomes an expense ledger: the transfer into it becomes an expense paid from HDFC Bank.
+        service.reclassify(
+            bundle,
+            com.example.viewmodel.ReclassSource.AccountLedger(bundle.accounts.first { it.id == "a_cash" }),
+            com.example.viewmodel.ReclassTarget(level = com.example.viewmodel.ClassLevel.LEDGER, mainGroup = "Expenses", name = "Pocket money", subGroup = "Food")
+        ).getOrThrow()
+        val moved = source.transactions.value.first { it.id == "tx_move" }
+        assertEquals(TransactionType.EXPENSE.name, moved.type)
+        assertEquals("a_bank", moved.accountId)
+        assertNull(source.accounts.value.firstOrNull { it.id == "a_cash" })
+    }
+
+    @Test
+    fun webMovesAndReorders() {
+        val source = newSource()
+        withApi(source) { client ->
+            val order = client.send("PUT", "/api/structure/order", """{"kind":"ledger","id":"a_cash","direction":"up"}""")
+            assertEquals(HttpStatusCode.OK, order.status)
+            val move = client.send("POST", "/api/structure/reclassify", """{"kind":"category-ledger","id":"c_food","ledger":"Restaurants","level":"LEDGER","mainGroup":"Assets","subGroup":"Bank Accounts","name":"Restaurants"}""")
+            assertEquals(HttpStatusCode.OK, move.status)
+            assertTrue(source.accounts.value.any { it.name == "Restaurants" })
+            val bad = client.send("PUT", "/api/structure/order", """{"kind":"ledger","id":"a_cash","direction":"sideways"}""")
+            assertEquals(HttpStatusCode.BadRequest, bad.status)
+        }
+    }
+
+    @Test
+    fun headlineCountsOnlyTheAssetsAndLiabilitiesGroups() {
+        val source = newSource().apply {
+            mainGroups.value = mainGroups.value + MainAccountGroup(id = "mg_other", name = "Investments", nature = AccountNature.ASSET.name, sortOrder = 2)
+            groups.value = groups.value + AccountGroup(id = "g_funds", mainGroupId = "mg_other", name = "Funds")
+            accounts.value = accounts.value + Account(id = "a_fund", groupId = "g_funds", name = "Index fund", initialBalance = 500.0)
+        }
+        withApi(source) { client ->
+            val head = client.json("/api/bootstrap")["accounts"]!!.jsonObject["headline"]!!.jsonObject
+            // HDFC Bank 1000 - 250 rent = 750; the Investments group stays out of the Assets figure.
+            assertEquals(750.0, head["assets"]!!.jsonPrimitive.content.toDouble(), 0.001)
+            assertEquals(750.0, head["netWorth"]!!.jsonPrimitive.content.toDouble(), 0.001)
+            assertEquals("Investments", head["others"]!!.jsonArray[0].jsonObject["name"]!!.jsonPrimitive.content)
+        }
+    }
 }
 
 /** Just enough of a data source for the web API: keeps everything in memory. */
@@ -247,16 +317,43 @@ private class FakeLedgerSource : LedgerDataSource {
         startScreen: String, monthlyStartDate: Long, weeklyStartDay: String
     ) = Result.success(Unit)
 
-    override suspend fun saveMainGroup(userId: String, existingId: String?, name: String, nature: AccountNature, sortOrder: Long) = Result.success(Unit)
+    override suspend fun saveMainGroup(userId: String, existingId: String?, name: String, nature: AccountNature, sortOrder: Long): Result<Unit> {
+        val id = existingId ?: "mg_${nextId++}"
+        val old = mainGroups.value.firstOrNull { it.id == id }
+        val next = (old ?: MainAccountGroup(id = id)).copy(name = name, nature = nature.name, sortOrder = sortOrder)
+        mainGroups.value = (mainGroups.value.filterNot { it.id == id } + next).sortedBy { it.sortOrder }
+        return Result.success(Unit)
+    }
     override suspend fun setMainGroupArchived(userId: String, mainGroupId: String, archived: Boolean) = Result.success(Unit)
-    override suspend fun deleteMainGroup(userId: String, mainGroupId: String) = Result.success(Unit)
-    override suspend fun saveAccountGroup(userId: String, existingId: String?, name: String, groupType: AccountNature, sortOrder: Long, mainGroupId: String) = Result.success(Unit)
+    override suspend fun deleteMainGroup(userId: String, mainGroupId: String): Result<Unit> {
+        mainGroups.value = mainGroups.value.filterNot { it.id == mainGroupId }
+        return Result.success(Unit)
+    }
+    override suspend fun saveAccountGroup(userId: String, existingId: String?, name: String, groupType: AccountNature, sortOrder: Long, mainGroupId: String): Result<Unit> {
+        val id = existingId ?: "g_${nextId++}"
+        val old = groups.value.firstOrNull { it.id == id }
+        val next = (old ?: AccountGroup(id = id)).copy(name = name, groupType = groupType.name, sortOrder = sortOrder, mainGroupId = mainGroupId)
+        groups.value = (groups.value.filterNot { it.id == id } + next).sortedBy { it.sortOrder }
+        return Result.success(Unit)
+    }
     override suspend fun setAccountGroupArchived(userId: String, groupId: String, archived: Boolean) = Result.success(Unit)
-    override suspend fun deleteAccountGroup(userId: String, groupId: String) = Result.success(Unit)
+    override suspend fun deleteAccountGroup(userId: String, groupId: String): Result<Unit> {
+        groups.value = groups.value.filterNot { it.id == groupId }
+        return Result.success(Unit)
+    }
     override suspend fun saveAccount(
         userId: String, existingId: String?, groupId: String, name: String, initialBalance: Double,
         accountType: AccountNature, note: String?, sortOrder: Long, includeInNetWorth: Boolean
-    ) = Result.success(Unit)
+    ): Result<Unit> {
+        val id = existingId ?: "a_${nextId++}"
+        val old = accounts.value.firstOrNull { it.id == id }
+        val next = (old ?: Account(id = id)).copy(
+            groupId = groupId, name = name, initialBalance = initialBalance, accountType = accountType.name,
+            note = note, sortOrder = sortOrder, includeInNetWorth = includeInNetWorth
+        )
+        accounts.value = (accounts.value.filterNot { it.id == id } + next).sortedBy { it.sortOrder }
+        return Result.success(Unit)
+    }
     override suspend fun setAccountArchived(userId: String, accountId: String, archived: Boolean) = Result.success(Unit)
     override suspend fun deleteAccount(userId: String, accountId: String): Result<Unit> {
         accounts.value = accounts.value.filterNot { it.id == accountId }
@@ -265,8 +362,20 @@ private class FakeLedgerSource : LedgerDataSource {
     override suspend fun saveCategory(
         userId: String, existingId: String?, name: String, type: CategoryType, colorHex: String,
         subcategories: List<String>, sortOrder: Long, mainGroup: String?
-    ) = Result.success(Unit)
-    override suspend fun deleteCategory(userId: String, categoryId: String) = Result.success(Unit)
+    ): Result<Unit> {
+        val id = existingId ?: "c_${nextId++}"
+        val old = categories.value.firstOrNull { it.id == id }
+        val next = (old ?: Category(id = id)).copy(
+            name = name, type = type.name, colorHex = colorHex, subcategories = subcategories,
+            sortOrder = sortOrder, mainGroup = mainGroup.orEmpty()
+        )
+        categories.value = (categories.value.filterNot { it.id == id } + next).sortedBy { it.sortOrder }
+        return Result.success(Unit)
+    }
+    override suspend fun deleteCategory(userId: String, categoryId: String): Result<Unit> {
+        categories.value = categories.value.filterNot { it.id == categoryId }
+        return Result.success(Unit)
+    }
 
     override suspend fun saveTransaction(userId: String, existingId: String?, tx: LedgerTransaction): Result<Unit> {
         val id = existingId ?: "tx_${nextId++}"
