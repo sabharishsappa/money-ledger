@@ -788,7 +788,7 @@ function txAltView(list) {
   return Array.from(byNote.entries()).sort((a, b) => b[1].items.length - a[1].items.length || a[1].label.localeCompare(b[1].label)).map(([k, g]) => {
     const open = state.noteOpen.has(k);
     const inc = sumType(g.items, 'INCOME'); const exp = sumType(g.items, 'EXPENSE');
-    return `<div class="card dt-group" style="--dt-cols:${dtCols}"><button class="dt-head" data-note="${esc(k)}"><span class="caret ${open ? 'open' : ''}">${icon.right}</span><strong>${esc(g.label)}</strong><span class="faint">${g.items.length} ${g.items.length === 1 ? 'entry' : 'entries'}</span><span class="spacer"></span>
+    return `<div class="card dt-group"><button class="dt-head" data-note="${esc(k)}"><span class="caret ${open ? 'open' : ''}">${icon.right}</span><strong>${esc(g.label)}</strong><span class="faint">${g.items.length} ${g.items.length === 1 ? 'entry' : 'entries'}</span><span class="spacer"></span>
       ${inc ? `<span class="num income">+${money(inc)}</span>` : ''}${exp ? `<span class="num expense">−${money(exp)}</span>` : ''}</button>
       ${open ? `<div class="tx-list flush">${g.items.map((t) => txRow(t, true)).join('')}</div>` : ''}</div>`;
   }).join('');
@@ -1080,9 +1080,24 @@ async function loadStatement() {
 
 function renderStatement() {
   const d = state.statement.data;
-  const rows = d.items.map((t) => {
-    const row = txRow(t, true);
-    return row.replace(/<div class="tx-amount[^"]*">[\s\S]*?<\/div>\s*<\/button>$/, `<div class="tx-amount num ${t.delta < 0 ? 'expense' : 'income'}">${t.delta < 0 ? '−' : '+'}${money(Math.abs(t.delta))}<small>bal ${money(t.balance)}</small></div></button>`);
+  // Grouped by date like the Transactions page. No + or − signs: red is money out, green is money in.
+  const row = (t) => txRow(t).replace(/<div class="tx-amount[^"]*">[\s\S]*?<\/div>\s*<\/button>$/,
+    `<div class="tx-amount num ${t.delta < 0 ? 'expense' : 'income'}">${money(Math.abs(t.delta))}<small class="${t.balance < 0 ? 'expense' : ''}">bal ${money(Math.abs(t.balance))}</small></div></button>`);
+  const byDay = new Map();
+  d.items.forEach((t) => { if (!byDay.has(t.epochDay)) byDay.set(t.epochDay, []); byDay.get(t.epochDay).push(t); });
+  const today = state.boot.today;
+  const rows = Array.from(byDay.entries()).map(([ed, items]) => {
+    const date = edDate(ed);
+    const label = ed === today ? `Today · ${WEEKDAYS[date.getUTCDay()]}` : ed === today - 1 ? `Yesterday · ${WEEKDAYS[date.getUTCDay()]}` : WEEKDAYS[date.getUTCDay()];
+    const dayNet = items.reduce((a, t) => a + t.delta, 0);
+    return `<section class="day">
+      <div class="day-head row-grid">
+        <div class="day-num num">${String(date.getUTCDate()).padStart(2, '0')}</div>
+        <div><div class="day-title">${label}</div><div class="day-sub">${MONTHS[date.getUTCMonth()]} ${date.getUTCFullYear()} · ${plural(items.length, 'entry', 'entries')}</div></div>
+        <div class="day-total num ${dayNet < 0 ? 'expense' : 'income'}">${money(Math.abs(dayNet))}</div>
+      </div>
+      <div class="tx-list">${items.map(row).join('')}</div>
+    </section>`;
   }).join('');
   $('#main').innerHTML = `<div class="page">
     <div class="page-head">
@@ -1100,7 +1115,7 @@ function renderStatement() {
       <div class="card stat"><div class="stat-label"><i class="dot expense"></i>Money out</div><div class="stat-value num expense">${money(d.out)}</div></div>
       <div class="card stat hero-stat"><div class="stat-label">Closing</div><div class="stat-value num">${money(d.closing)}</div></div>
     </div>
-    ${rows ? `<div class="tx-list">${rows}</div>` : emptyState('No entries in this period', 'Pick another month or range.')}
+    ${rows || emptyState('No entries in this period', 'Pick another month or range.')}
   </div>`;
   const main = $('#main');
   bindMonthStrip(main);
@@ -1839,15 +1854,21 @@ function renderDetails() {
       <span class="faint">${shortDate(l.epochDay)}</span>
       <span class="dt-main"><span class="tx-title">${esc(l.note || txTitle(l))}</span><span class="dt-sub">${sub}${l.legTag && show('tagging') ? `<span class="pill tag">${esc(l.legTag)}</span>` : ''}</span>${extra ? `<span class="dt-sub">${extra}</span>` : ''}</span>
       ${showAcc ? `<span class="dt-acc">${esc(l.legAccountName || '')}</span>` : ''}
-      <span class="num ${l.v >= 0 ? 'income' : 'expense'}">${l.v >= 0 ? '+' : '−'}${money(Math.abs(l.v))}</span>
-      ${showBal ? `<span class="num ${running.get(l.legKey) < 0 ? 'expense' : ''}">${money(running.get(l.legKey))}</span>` : ''}
+      <span class="num ${l.v >= 0 ? 'income' : 'expense'}">${money(Math.abs(l.v))}</span>
+      ${showBal ? `<span class="num ${running.get(l.legKey) < 0 ? 'expense' : ''}">${money(Math.abs(running.get(l.legKey)))}</span>` : ''}
     </button>`;
   };
+  const chronoAt = new Map(chrono.map((l, i) => [l.legKey, i]));
+  const tail = 1 + (showBal ? 1 : 0);
   const body = entries.map(([k, g]) => {
     const open = by === 'none' || entries.length === 1 || state.detailOpen.has(String(k));
-    return `<div class="card dt-group">
-      ${by === 'none' ? '' : `<button class="dt-head" data-k="${esc(String(k))}"><span class="caret ${open ? 'open' : ''}">${icon.right}</span><strong>${esc(g.label)}</strong><span class="faint">${plural(g.items.length, 'line')}</span><span class="spacer"></span>
-        ${g.inc ? `<span class="num income">+${money(g.inc)}</span>` : ''}${g.exp ? `<span class="num expense">−${money(g.exp)}</span>` : ''}</button>`}
+    const net = g.inc - g.exp;
+    const last = g.items.reduce((a, l) => (!a || chronoAt.get(l.legKey) > chronoAt.get(a.legKey) ? l : a), null);
+    const closing = last ? running.get(last.legKey) : 0;
+    // The group line uses the same columns as its rows, so its total sits right above the Amount column.
+    return `<div class="card dt-group" style="--dt-cols:${dtCols}">
+      ${by === 'none' ? '' : `<button class="dt-head dt-grid" data-k="${esc(String(k))}"><span class="dt-label" style="grid-column:1 / -${tail + 1}"><span class="caret ${open ? 'open' : ''}">${icon.right}</span><strong>${esc(g.label)}</strong><span class="faint">${plural(g.items.length, 'line')}</span></span>
+        <span class="num strong ${net < 0 ? 'expense' : 'income'}" title="In ${money(g.inc)} · out ${money(g.exp)}">${money(Math.abs(net))}</span>${showBal ? `<span class="num strong ${closing < 0 ? 'expense' : ''}" title="Running balance after the last line">${money(Math.abs(closing))}</span>` : ''}</button>`}
       ${open ? `<div class="dt-cols"><span>Date</span><span>Note 1</span>${showAcc ? '<span>Account</span>' : ''}<span class="num">Amount</span>${showBal ? '<span class="num">Cumulative</span>' : ''}</div>${g.items.map(row).join('')}` : ''}
     </div>`;
   }).join('');

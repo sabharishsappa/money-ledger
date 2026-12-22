@@ -1054,3 +1054,14 @@ body { background: var(--bg); }
   .modal-body.checks { grid-template-columns: 1fr; }
 }
 .check input { flex: none; }
+
+/* Transactions details: the group line sits on the rows' columns, so its totals line up with Amount and Cumulative. */
+.dt-head.dt-grid { display: grid; grid-template-columns: var(--dt-cols); gap: 12px; align-items: center; padding: 14px 18px; }
+.dt-head.dt-grid .dt-label { display: flex; align-items: center; gap: 10px; min-width: 0; white-space: nowrap; overflow: hidden; }
+.dt-head.dt-grid .dt-label strong { overflow: hidden; text-overflow: ellipsis; }
+.dt-head.dt-grid .num { text-align: right; }
+.dt-head.dt-grid .caret { margin-right: 0; flex: none; }
+.dt-group .dt-cols { background: color-mix(in srgb, var(--surface-2) 60%, transparent); }
+.dt-row > span { min-width: 0; }
+/* Statement: day total in the same column as entry amounts. */
+.day-head .day-total { font-size: 15px; }
