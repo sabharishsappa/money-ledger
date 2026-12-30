@@ -280,14 +280,18 @@ function renderShell() {
   });
 }
 
+// Each page remembers how far it was scrolled, so switching away and back keeps your place.
+const pageScroll = {};
+
 function go(view, keepBack = false) {
+  if (state.view && $('#main') && !state.statement) pageScroll[state.view] = window.scrollY;
   if (view !== state.view) state.statement = null;
   if (!keepBack) state.backTo = null;
   state.view = view;
   history.replaceState(null, '', '#' + view);
   $$('.nav-item[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
   state.pendingEnter = 'enter';
-  renderView(true);
+  renderView(true).then(() => { if (state.view === view) window.scrollTo(0, pageScroll[view] || 0); });
 }
 
 async function renderView(showSkeleton) {
@@ -2394,11 +2398,16 @@ function closeDrawer(immediate = false) {
 
 /* ---------------------------------------------------------------- Refresh & keys */
 
-async function refresh(announce) {
+async function refresh(announce, onlyIfChanged = false) {
   if (state.loading) return;
   state.loading = true;
   try {
-    state.boot = await api('/bootstrap');
+    const fresh = await api('/bootstrap');
+    const same = state.boot && fresh.revision != null && fresh.revision === state.boot.revision && fresh.today === state.boot.today;
+    state.boot = fresh;
+    // The automatic check redraws only when something changed on the phone, so a page being read
+    // or hovered is never disturbed (and the phone is not asked for the same entries again).
+    if (onlyIfChanged && same) return;
     state.monthly = null;
     await renderView(false);
     if (announce) toast('Up to date with the phone');
@@ -2436,8 +2445,8 @@ document.addEventListener('keydown', (e) => {
 
 // Pick up changes made on the phone: when the tab comes back into view, and every 20 seconds.
 const idle = () => !document.hidden && state.boot && !drawerState && !$('#modal') && $('#main') && !(document.activeElement && ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName));
-document.addEventListener('visibilitychange', () => { if (idle()) refresh(false); });
-setInterval(() => { if (idle()) refresh(false); }, 20000);
+document.addEventListener('visibilitychange', () => { if (idle()) refresh(false, true); });
+setInterval(() => { if (idle()) refresh(false, true); }, 20000);
 
 /* ---------------------------------------------------------------- Start */
 

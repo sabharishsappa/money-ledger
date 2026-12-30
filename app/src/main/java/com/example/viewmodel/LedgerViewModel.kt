@@ -681,6 +681,11 @@ class LedgerViewModel(
     private val _toastMessage = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val toastMessage: SharedFlow<String> = _toastMessage.asSharedFlow()
 
+    private val _deletedEntry = MutableSharedFlow<LedgerTransaction>(extraBufferCapacity = 8)
+
+    /** An entry that was just deleted, so the UI can offer Undo. */
+    val deletedEntry: SharedFlow<LedgerTransaction> = _deletedEntry.asSharedFlow()
+
     private var appliedInitialStartScreen = false
 
     init {
@@ -2455,14 +2460,24 @@ class LedgerViewModel(
 
     fun deleteTransaction(txId: String, onComplete: (Boolean) -> Unit = {}) {
         viewModelScope.launch {
+            val removed = (uiState.value as? UiState.Success)?.data?.transactions?.firstOrNull { it.id == txId }
             val result = ledger.deleteTransaction(txId)
             result.onSuccess {
-                _toastMessage.tryEmit("Transaction deleted")
+                if (removed != null) _deletedEntry.tryEmit(removed) else _toastMessage.tryEmit("Entry deleted")
                 onComplete(true)
             }.onFailure { err ->
                 _toastMessage.tryEmit(err.localizedMessage ?: "Could not delete transaction")
                 onComplete(false)
             }
+        }
+    }
+
+    /** Puts a deleted entry back exactly as it was: same id, date, time and details. */
+    fun restoreTransaction(tx: LedgerTransaction) {
+        viewModelScope.launch {
+            repository.saveTransaction(currentUserId, tx.id, tx)
+                .onSuccess { _toastMessage.tryEmit("Entry restored") }
+                .onFailure { err -> _toastMessage.tryEmit(err.localizedMessage ?: "Could not restore the entry") }
         }
     }
 

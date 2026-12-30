@@ -81,7 +81,8 @@ class ScreenshotTour {
 
         step("dark_01_transactions") {}
         step("dark_01b_empty_month") { clickText("Mar") }
-        runCatching { clickText("Dec") }
+        // Not clickText("Dec"): scrolling to a pill the strip has already moved past never returns.
+        clickTag("month_strip_today")
         settle()
         step("dark_02_add_entry") { clickText("New entry") }
         step("dark_03_add_entry_transfer") { clickTag("tx_type_transfer") }

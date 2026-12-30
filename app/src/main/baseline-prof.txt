@@ -1,0 +1,13 @@
+# Compiled ahead of time when the app is installed, so the first launch and the first scroll of the
+# lists run at full speed instead of warming up. (Compose ships its own list of the same kind.)
+HSPLcom/example/MainActivity;->**(**)**
+HSPLcom/example/ui/**;->**(**)**
+HSPLcom/example/viewmodel/**;->**(**)**
+HSPLcom/example/data/**;->**(**)**
+HSPLcom/example/util/LedgerFormatters;->**(**)**
+HSPLcom/example/util/LedgerViewPrefs;->**(**)**
+HSPLcom/example/util/AppearanceManager;->**(**)**
+Lcom/example/MainActivity;
+Lcom/example/ui/**;
+Lcom/example/viewmodel/**;
+Lcom/example/data/**;
