@@ -452,9 +452,9 @@ fun TransactionGroupingHeaderRow(
         else -> 6.dp
     }
 
-    val hasIncome = node.totalIncome.roundToLong() > 0L
-    val hasExpense = node.totalExpense.roundToLong() > 0L
-    val hasTransfer = node.totalTransfer.roundToLong() > 0L
+    val hasIncome = node.totalIncome.roundToLong() != 0L
+    val hasExpense = node.totalExpense.roundToLong() != 0L
+    val hasTransfer = node.totalTransfer.roundToLong() != 0L
     val entryWord = if (node.entryCount == 1) "entry" else "entries"
 
     Column(modifier = modifier.background(rowBg)) {
@@ -575,7 +575,7 @@ fun TransactionGroupingHeaderRow(
                 ) {
                     if (hasIncome) {
                         com.example.ui.components.FitText(
-                            text = LedgerFormatters.formatWholeAmount(node.totalIncome, symbol),
+                            text = LedgerFormatters.entryWhole(node.totalIncome, symbol),
                             style = TabularAmountStyle.copy(fontSize = amountSize, fontWeight = FontWeight.Medium),
                             color = LedgerBlue,
                             textAlign = androidx.compose.ui.text.style.TextAlign.Start
@@ -583,7 +583,7 @@ fun TransactionGroupingHeaderRow(
                     }
                     if (hasExpense) {
                         com.example.ui.components.FitText(
-                            text = LedgerFormatters.formatWholeAmount(node.totalExpense, symbol),
+                            text = LedgerFormatters.entryWhole(node.totalExpense, symbol),
                             style = TabularAmountStyle.copy(fontSize = amountSize, fontWeight = FontWeight.Medium),
                             color = LedgerCoral,
                             textAlign = androidx.compose.ui.text.style.TextAlign.Start
@@ -592,7 +592,7 @@ fun TransactionGroupingHeaderRow(
                 }
             } else if (hasTransfer) {
                 com.example.ui.components.FitText(
-                    text = LedgerFormatters.formatWholeAmount(node.totalTransfer, symbol),
+                    text = LedgerFormatters.entryWhole(node.totalTransfer, symbol),
                     style = TabularAmountStyle.copy(
                         fontSize = if (node.depth == 0) 12.sp else 11.5.sp,
                         fontWeight = FontWeight.Normal

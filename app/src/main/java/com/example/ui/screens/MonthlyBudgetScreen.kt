@@ -1022,7 +1022,7 @@ private fun TotalExpensesBudgetRow(
                     text = if (totalBudget == null) {
                         "Set overall limit"
                     } else {
-                        "${LedgerFormatters.formatLakhs(spent, symbol)} / ${LedgerFormatters.formatLakhs(limit, symbol)}"
+                        "${LedgerFormatters.entryLakhs(spent, symbol)} / ${LedgerFormatters.formatLakhs(limit, symbol)}"
                     },
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
@@ -1096,8 +1096,8 @@ private fun EmptyBudgetHeroCard(
                         color = LedgerTextPrimary
                     )
                     Text(
-                        text = if (totalMonthExpense > 0.0) {
-                            "Spent ${LedgerFormatters.formatLakhs(totalMonthExpense, symbol)} in $monthLabel"
+                        text = if (totalMonthExpense != 0.0) {
+                            "Spent ${LedgerFormatters.entryLakhs(totalMonthExpense, symbol)} in $monthLabel"
                         } else {
                             "No spending limits configured yet"
                         },
@@ -1202,7 +1202,7 @@ private fun OverallBudgetHeroCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 com.example.ui.components.FitText(
-                    text = LedgerFormatters.formatLakhs(summary.totalSpentInBudgeted, symbol),
+                    text = LedgerFormatters.entryLakhs(summary.totalSpentInBudgeted, symbol),
                     style = TabularAmountStyle.copy(fontSize = 24.sp, fontWeight = FontWeight.SemiBold),
                     color = LedgerTextPrimary,
                     modifier = Modifier.testTag("budget_overall_spent")
@@ -1407,7 +1407,7 @@ private fun CategoryBudgetProgressCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     com.example.ui.components.FitText(
-                        text = "${LedgerFormatters.formatLakhs(item.spent, symbol)} / ${LedgerFormatters.formatLakhs(item.budget.monthlyLimit, symbol)}",
+                        text = "${LedgerFormatters.entryLakhs(item.spent, symbol)} / ${LedgerFormatters.formatLakhs(item.budget.monthlyLimit, symbol)}",
                         style = TabularAmountStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.Normal),
                         color = LedgerTextPrimary,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Start
@@ -1527,7 +1527,7 @@ private fun CategoryBudgetProgressCard(
                                 )
                             }
                             com.example.ui.components.FitText(
-                                text = LedgerFormatters.formatLakhs(tx.amount, symbol),
+                                text = LedgerFormatters.entryLakhs(tx.amount, symbol),
                                 style = TabularAmountStyle.copy(fontSize = 13.5.sp, fontWeight = FontWeight.Normal),
                                 color = LedgerCoral,
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Start
@@ -1588,8 +1588,8 @@ private fun UnbudgetedCategoryRow(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = if (item.spent > 0.0) {
-                        "Spent ${LedgerFormatters.formatLakhs(item.spent, symbol)} in $monthLabel"
+                    text = if (item.spent != 0.0) {
+                        "Spent ${LedgerFormatters.entryLakhs(item.spent, symbol)} in $monthLabel"
                     } else {
                         "No expenses in $monthLabel"
                     },
@@ -1665,9 +1665,9 @@ private fun UnbudgetedCategoryRow(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            if (ledger.spent > 0.0) {
+                            if (ledger.spent != 0.0) {
                                 com.example.ui.components.FitText(
-                                    text = LedgerFormatters.formatLakhs(ledger.spent, symbol),
+                                    text = LedgerFormatters.entryLakhs(ledger.spent, symbol),
                                     style = TabularAmountStyle.copy(fontSize = 11.sp),
                                     color = LedgerTextMuted,
                                     textAlign = androidx.compose.ui.text.style.TextAlign.Start
@@ -1752,7 +1752,7 @@ private fun SetBudgetLimitDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Spent in $monthLabel: ${LedgerFormatters.formatWholeAmount(spentThisMonth, symbol)}",
+                    text = "Spent in $monthLabel: ${LedgerFormatters.entryWhole(spentThisMonth, symbol)}",
                     style = MaterialTheme.typography.bodySmall,
                     color = LedgerTextSecondary
                 )
@@ -2095,8 +2095,8 @@ private fun BudgetTargetPickerDialog(
                                         Text(
                                             text = buildString {
                                                 append(if (opt.target.isLedgerLevel) "Ledger • ${opt.target.category.name}" else "Expense Group")
-                                                if (opt.spentThisMonth > 0.0) {
-                                                    append(" • Spent ${LedgerFormatters.formatWholeAmount(opt.spentThisMonth, symbol)}")
+                                                if (opt.spentThisMonth != 0.0) {
+                                                    append(" • Spent ${LedgerFormatters.entryWhole(opt.spentThisMonth, symbol)}")
                                                 }
                                             },
                                             style = MaterialTheme.typography.labelSmall,
@@ -2212,7 +2212,7 @@ private fun BudgetPdfExportDialog(
                         )
                         PdfPreviewRow(
                             "Spent (Budgeted)",
-                            "${LedgerFormatters.formatLakhs(summary.totalSpentInBudgeted, symbol)} (${summary.overallPercentInt}%)",
+                            "${LedgerFormatters.entryLakhs(summary.totalSpentInBudgeted, symbol)} (${summary.overallPercentInt}%)",
                             budgetStatusColor(summary.overallRatio, summary.isOverBudget)
                         )
                         PdfPreviewRow(

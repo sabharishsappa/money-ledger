@@ -6,6 +6,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.platform.LocalHapticFeedback
 import com.example.ui.components.LedgerHaptics
 import com.example.util.LedgerWorkbookUtil
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import android.content.Context
 import android.content.Intent
@@ -46,6 +47,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -84,7 +86,23 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.lerp
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
+import com.example.LaunchGate
+import com.example.ui.theme.LedgerAccentDeep
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -118,6 +136,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.backup.AutoJobKind
+import com.example.backup.BackupNotices
+import com.example.backup.SavedFileWriter
 import com.example.data.AccountNature
 import com.example.data.CategoryType
 import com.example.data.LedgerTransaction
@@ -144,6 +165,7 @@ import com.example.ui.theme.pressScale
 import com.example.util.AppLockManager
 import com.example.util.IncomeExpenseExcelUtil
 import com.example.util.IncomeExpenseUploadPreview
+import com.example.util.LedgerBackupManager
 import com.example.util.LedgerExcelExporter
 import com.example.util.LedgerExcelImporter
 import com.example.util.LedgerImportPreview
@@ -271,28 +293,23 @@ private fun LocalLedgerShell(
     var createCategoryLedgerDialogState by remember { mutableStateOf<Pair<CategoryType, String?>?>(null) }
 
     // ----- Mass export / import (Entries Data, Accounts Master, Income & Expenses Master) -----
-    var pendingMassExportBundle by remember { mutableStateOf<LedgerDataBundle?>(null) }
     var massImportPlan by remember { mutableStateOf<MassImportPlan?>(null) }
     var isMassImporting by remember { mutableStateOf(false) }
 
+    // The save launchers live here, above every screen, so a picked file is still written after the
+    // app was locked or rebuilt behind the system file picker.
     val massExportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument(LedgerExcelExporter.XLSX_MIME_TYPE)
-    ) { uri ->
-        val targetBundle = pendingMassExportBundle
-        pendingMassExportBundle = null
-        if (uri != null && targetBundle != null) {
-            scope.launch {
-                val ok = withContext(Dispatchers.IO) {
-                    runCatching {
-                        context.contentResolver.openOutputStream(uri)?.use { out ->
-                            LedgerWorkbookUtil.writeWorkbook(targetBundle, out)
-                        } ?: error("Unable to open output stream")
-                    }.isSuccess
-                }
-                snackbarHostState.showSnackbar(
-                    if (ok) "Mass Export saved (Entries Data, Accounts Master, Income & Expenses Master)" else "Failed to save the export file"
-                )
-            }
+    ) { uri -> if (uri != null) SavedFileWriter.save(context, uri, AutoJobKind.EXCEL) }
+
+    val backupSaveLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument(LedgerBackupManager.BACKUP_MIME_TYPE)
+    ) { uri -> if (uri != null) SavedFileWriter.save(context, uri, AutoJobKind.BACKUP) }
+
+    LaunchedEffect(Unit) {
+        BackupNotices.messages.collect { msg ->
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(msg, duration = SnackbarDuration.Long)
         }
     }
 
@@ -327,6 +344,24 @@ private fun LocalLedgerShell(
             snackbarHostState.currentSnackbarData?.dismiss()
             snackbarHostState.showSnackbar(msg, duration = SnackbarDuration.Short)
         }
+    }
+
+    // Deleting shows Undo for a few seconds; a newer delete replaces the older offer.
+    LaunchedEffect(Unit) {
+        viewModel.deletedEntry.collectLatest { entry ->
+            snackbarHostState.currentSnackbarData?.dismiss()
+            val result = snackbarHostState.showSnackbar(
+                message = "Entry deleted",
+                actionLabel = "Undo",
+                duration = SnackbarDuration.Long
+            )
+            if (result == SnackbarResult.ActionPerformed) viewModel.restoreTransaction(entry)
+        }
+    }
+
+    // Lets the first frame draw as soon as there is something real to show.
+    SideEffect {
+        if (uiState !is UiState.Loading || (appLockEnabled && isAppLocked)) LaunchGate.markReady()
     }
 
     if (appLockEnabled && isAppLocked) {
@@ -371,13 +406,13 @@ private fun LocalLedgerShell(
 
         is UiState.Success -> {
             val bundle = state.data
-            val massTransfer = remember(bundle) {
+            val massTransfer = remember {
                 MassTransferActions(
                     export = {
-                        pendingMassExportBundle = bundle
                         massExportLauncher.launch(LedgerWorkbookUtil.defaultFileName())
                     },
-                    import = { massImportOpenLauncher.launch(arrayOf("*/*")) }
+                    import = { massImportOpenLauncher.launch(arrayOf("*/*")) },
+                    saveBackup = { backupSaveLauncher.launch(LedgerBackupManager.defaultFileName()) }
                 )
             }
           androidx.compose.runtime.CompositionLocalProvider(LocalMassTransfer provides massTransfer) {
@@ -505,7 +540,6 @@ private fun LocalLedgerShell(
                             )
                         },
                         onExportExcel = {
-                            pendingMassExportBundle = bundle
                             massExportLauncher.launch(LedgerWorkbookUtil.defaultFileName())
                         },
                         onNotify = { msg ->
@@ -572,7 +606,6 @@ private fun LocalLedgerShell(
                                 }
                                 Scaffold(
                                     containerColor = LedgerBackground,
-                                    snackbarHost = { SnackbarHost(snackbarHostState) },
                                     contentWindowInsets = WindowInsets(0, 0, 0, 0),
                                     modifier = Modifier.weight(1f)
                                 ) { innerPadding ->
@@ -588,7 +621,6 @@ private fun LocalLedgerShell(
                                         onOpenConfig = { route -> pushOverlay(ActiveOverlay.Configuration(route)) },
                                         onCreateCategoryLedger = { createCategoryLedgerDialogState = CategoryType.EXPENSE to null },
                                         onMassExport = {
-                                            pendingMassExportBundle = bundle
                                             massExportLauncher.launch(LedgerWorkbookUtil.defaultFileName())
                                         },
                                         onMassImport = {
@@ -601,7 +633,6 @@ private fun LocalLedgerShell(
                         } else {
                             Scaffold(
                                 containerColor = LedgerBackground,
-                                snackbarHost = { SnackbarHost(snackbarHostState) },
                                 contentWindowInsets = WindowInsets.statusBars,
                                 bottomBar = {
                                     LedgerBottomBar(
@@ -622,7 +653,6 @@ private fun LocalLedgerShell(
                                     onOpenConfig = { route -> pushOverlay(ActiveOverlay.Configuration(route)) },
                                     onCreateCategoryLedger = { createCategoryLedgerDialogState = CategoryType.EXPENSE to null },
                                     onMassExport = {
-                                        pendingMassExportBundle = bundle
                                         massExportLauncher.launch(LedgerWorkbookUtil.defaultFileName())
                                     },
                                     onMassImport = {
@@ -637,6 +667,12 @@ private fun LocalLedgerShell(
             }
               }
             }
+
+            LedgerSnackbarOverlay(
+                state = snackbarHostState,
+                onMainTabs = overlayStack.isEmpty(),
+                aboveNewEntry = overlayStack.isEmpty() && activeTab == MainTab.TRANSACTIONS
+            )
 
             massImportPlan?.let { plan ->
                 MassImportPreviewDialog(
@@ -746,6 +782,7 @@ private fun MainTabContent(
                 onOpenBackupRestore = { onOpenConfig(ConfigRoute.BACKUP_RESTORE) },
                 onOpenWifiAccess = { onOpenConfig(ConfigRoute.WIFI_ACCESS) },
                 onOpenBudgets = { onOpenConfig(ConfigRoute.BUDGET_SETTING) },
+                onOpenPage = onOpenConfig,
                 onMassExport = onMassExport,
                 onMassImport = onMassImport,
                 modifier = Modifier.fillMaxSize()
@@ -781,10 +818,38 @@ private fun LedgerBottomBar(
                 .widthIn(max = 560.dp)
                 .fillMaxWidth()
         ) {
+            // One pill that glides between tabs. Its position is read while drawing only, so the
+            // bar does not recompose during the animation.
+            val iconBoxes = remember { mutableStateMapOf<Int, Offset>() }
+            val barCoordinates = remember { arrayOfNulls<LayoutCoordinates>(1) }
+            val pillPosition = animateFloatAsState(
+                targetValue = activeTab.ordinal.toFloat(),
+                animationSpec = spring(dampingRatio = 0.82f, stiffness = 480f),
+                label = "bottom_bar_pill"
+            )
+            val pillColors = listOf(LedgerAccent.copy(alpha = 0.32f), LedgerAccentDeep.copy(alpha = 0.14f))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(64.dp)
+                    .onPlaced { barCoordinates[0] = it }
+                    .drawBehind {
+                        val at = pillPosition.value.coerceIn(0f, MainTab.entries.lastIndex.toFloat())
+                        val from = iconBoxes[at.toInt()] ?: return@drawBehind
+                        val to = iconBoxes[(at.toInt() + 1).coerceAtMost(MainTab.entries.lastIndex)] ?: from
+                        val topLeft = lerp(from, to, at - at.toInt())
+                        val pill = Size(54.dp.toPx(), 28.dp.toPx())
+                        drawRoundRect(
+                            brush = Brush.linearGradient(
+                                pillColors,
+                                start = topLeft,
+                                end = topLeft + Offset(pill.width, pill.height)
+                            ),
+                            topLeft = topLeft,
+                            size = pill,
+                            cornerRadius = CornerRadius(14.dp.toPx())
+                        )
+                    }
                     .padding(horizontal = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -795,11 +860,6 @@ private fun LedgerBottomBar(
                         targetValue = if (selected) LedgerAccent else LedgerTextMuted,
                         animationSpec = LedgerMotion.microTween(140),
                         label = "bottom_bar_tint_${tab.name}"
-                    )
-                    val pillAlpha by animateFloatAsState(
-                        targetValue = if (selected) 1f else 0f,
-                        animationSpec = LedgerMotion.microTween(160),
-                        label = "bottom_bar_pill_${tab.name}"
                     )
                     val iconScale by animateFloatAsState(
                         targetValue = if (selected) 1.08f else 1.0f,
@@ -829,23 +889,14 @@ private fun LedgerBottomBar(
                         Box(
                             modifier = Modifier
                                 .width(54.dp)
-                                .height(28.dp),
+                                .height(28.dp)
+                                .onPlaced { box ->
+                                    barCoordinates[0]?.takeIf { it.isAttached }?.let { bar ->
+                                        iconBoxes[tab.ordinal] = bar.localPositionOf(box, Offset.Zero)
+                                    }
+                                },
                             contentAlignment = Alignment.Center
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .matchParentSize()
-                                    .graphicsLayer { alpha = pillAlpha }
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(
-                                        androidx.compose.ui.graphics.Brush.linearGradient(
-                                            listOf(
-                                                LedgerAccent.copy(alpha = 0.32f),
-                                                com.example.ui.theme.LedgerAccentDeep.copy(alpha = 0.14f)
-                                            )
-                                        )
-                                    )
-                            )
                             Icon(
                                 imageVector = tabIcon(tab, selected),
                                 contentDescription = tab.label,
@@ -875,6 +926,35 @@ private fun LedgerBottomBar(
     }
 }
 
+/**
+ * Messages (saved, deleted with Undo, export finished...) in the app's own colours. One overlay for
+ * the whole app, so a message is seen on every screen: above the tab bar on the main tabs, and at
+ * the bottom edge (or above the keyboard) everywhere else.
+ */
+@Composable
+private fun LedgerSnackbarOverlay(state: SnackbarHostState, onMainTabs: Boolean, aboveNewEntry: Boolean) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+        val aboveTabBar = onMainTabs && maxWidth < 680.dp
+        SnackbarHost(
+            hostState = state,
+            modifier = Modifier
+                .navigationBarsPadding()
+                .imePadding()
+                // Clear of the tab bar, and of the "New entry" button on Transactions.
+                .padding(bottom = (if (aboveTabBar) 78.dp else 8.dp) + (if (aboveNewEntry) 66.dp else 0.dp))
+                .widthIn(max = 560.dp)
+        ) { data ->
+            Snackbar(
+                snackbarData = data,
+                shape = RoundedCornerShape(18.dp),
+                containerColor = com.example.ui.theme.LedgerSurfaceHighlight,
+                contentColor = LedgerTextPrimary,
+                actionColor = LedgerAccent
+            )
+        }
+    }
+}
+
 private fun tabIcon(tab: MainTab, selected: Boolean) = when (tab) {
     MainTab.TRANSACTIONS -> if (selected) Icons.Filled.Book else Icons.Outlined.Book
     MainTab.ACCOUNTS -> if (selected) Icons.Filled.AccountBalanceWallet else Icons.Outlined.AccountBalanceWallet
@@ -883,7 +963,7 @@ private fun tabIcon(tab: MainTab, selected: Boolean) = when (tab) {
 }
 
 
-/** Mass Excel export / import actions, reachable from Backup & Restore. */
-class MassTransferActions(val export: () -> Unit, val import: () -> Unit)
+/** Mass Excel export / import and full backup actions, reachable from Backup & Restore. */
+class MassTransferActions(val export: () -> Unit, val import: () -> Unit, val saveBackup: () -> Unit)
 
 val LocalMassTransfer = androidx.compose.runtime.staticCompositionLocalOf<MassTransferActions?> { null }

@@ -186,6 +186,13 @@ fun AccountsScreen(
     var showAddGroupDialog by remember { mutableStateOf(false) }
     var showOverflowMenu by remember { mutableStateOf(false) }
     var showSummaryBreakdown by remember { mutableStateOf(false) }
+    var searchOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var searchQuery by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    val closeSearch = {
+        searchOpen = false
+        searchQuery = ""
+    }
+    androidx.activity.compose.BackHandler(enabled = searchOpen) { closeSearch() }
 
     // Level 1 (Main Groups) are expanded by default; Level 2 (Sub Groups) are collapsed by default
     // so individual ledgers are hidden until the user taps a group or its expand button.
@@ -278,12 +285,37 @@ fun AccountsScreen(
             .fillMaxSize()
             .background(LedgerBackground)
     ) {
+        if (searchOpen) {
+            val hits = remember(bundle.accountHierarchy, searchQuery) { searchAccounts(bundle, searchQuery) }
+            InlineSearchHeader(
+                query = searchQuery,
+                onQueryChange = { searchQuery = it.take(60) },
+                onClose = closeSearch,
+                resultCount = hits.size,
+                placeholder = "Search account name"
+            )
+            AccountSearchResults(
+                query = searchQuery,
+                hits = hits,
+                symbol = symbol,
+                onSelectAccount = onSelectAccount,
+                modifier = Modifier.weight(1f)
+            )
+            return@Column
+        }
+
         // Large-title header with round actions.
         val ledgerCount = remember(bundle.accounts) { bundle.accounts.size }
         LargeTitleHeader(
             title = "Accounts",
             subtitle = "$ledgerCount ${if (ledgerCount == 1) "ledger" else "ledgers"}"
         ) {
+            HeaderActionButton(
+                icon = Icons.Filled.Search,
+                contentDescription = "Search accounts",
+                onClick = { searchOpen = true },
+                modifier = Modifier.testTag("accounts_search_button")
+            )
             HeaderActionButton(
                 icon = Icons.Filled.ShowChart,
                 contentDescription = "Net worth ratio",

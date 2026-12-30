@@ -4,7 +4,9 @@ import android.Manifest
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
 import android.provider.DocumentsContract
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -26,6 +28,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.BatterySaver
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Schedule
@@ -57,11 +60,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.backup.AutoBackupPrefs
+import com.example.backup.AutoBackupSchedule
 import com.example.backup.AutoBackupScheduler
+import com.example.backup.AutoBackupSettings
 import com.example.backup.AutoFrequency
 import com.example.backup.AutoJobKind
+import com.example.backup.AutoJobStatus
 import com.example.ui.theme.LedgerAmber
 import com.example.ui.theme.LedgerBlue
 import com.example.ui.theme.LedgerBorder
@@ -88,18 +95,31 @@ internal fun AutoBackupSection(onNotify: (String) -> Unit, modifier: Modifier = 
     LaunchedEffect(Unit) { AutoBackupPrefs.load(context) }
     val settings by AutoBackupPrefs.state.collectAsStateWithLifecycle()
 
-    fun update(transform: (com.example.backup.AutoBackupSettings) -> com.example.backup.AutoBackupSettings) {
+    // Checked again on return, so the row goes away once the user has allowed it.
+    var isBatteryLimited by remember { mutableStateOf(false) }
+    LifecycleResumeEffect(Unit) {
+        val power = context.getSystemService(PowerManager::class.java)
+        isBatteryLimited = power != null && !power.isIgnoringBatteryOptimizations(context.packageName)
+        onPauseOrDispose { }
+    }
+
+    fun update(transform: (AutoBackupSettings) -> AutoBackupSettings) {
         val next = AutoBackupPrefs.update(context, transform)
         AutoBackupScheduler.apply(context, next)
     }
 
     val folderLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
         if (uri != null) {
-            runCatching {
+            // Without lasting access every later automatic run would fail, so say so now instead.
+            val lasting = runCatching {
                 context.contentResolver.takePersistableUriPermission(
                     uri,
                     Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
                 )
+            }.isSuccess
+            if (!lasting) {
+                onNotify("This folder can't be used for automatic files. Please choose another one")
+                return@rememberLauncherForActivityResult
             }
             val label = runCatching {
                 DocumentsContract.getTreeDocumentId(uri).substringAfter(':').ifBlank { "Selected folder" }
@@ -139,7 +159,9 @@ internal fun AutoBackupSection(onNotify: (String) -> Unit, modifier: Modifier = 
                     title = "Full backup (.json)",
                     subtitle = "Restorable copy of everything",
                     selected = settings.backupFrequency,
-                    onSelect = { f -> update { it.copy(backupFrequency = f) } },
+                    onSelect = { f -> update { it.withFrequency(AutoJobKind.BACKUP, f, System.currentTimeMillis()) } },
+                    status = settings.backupStatus,
+                    nextRunMillis = nextRun(settings, AutoJobKind.BACKUP),
                     onRunNow = {
                         AutoBackupScheduler.runNow(context, AutoJobKind.BACKUP)
                         onNotify("Backup started")
@@ -153,7 +175,9 @@ internal fun AutoBackupSection(onNotify: (String) -> Unit, modifier: Modifier = 
                     title = "Excel export (.xlsx)",
                     subtitle = "Entries, Accounts & Income/Expense masters",
                     selected = settings.excelFrequency,
-                    onSelect = { f -> update { it.copy(excelFrequency = f) } },
+                    onSelect = { f -> update { it.withFrequency(AutoJobKind.EXCEL, f, System.currentTimeMillis()) } },
+                    status = settings.excelStatus,
+                    nextRunMillis = nextRun(settings, AutoJobKind.EXCEL),
                     onRunNow = {
                         AutoBackupScheduler.runNow(context, AutoJobKind.EXCEL)
                         onNotify("Excel export started")
@@ -249,21 +273,42 @@ internal fun AutoBackupSection(onNotify: (String) -> Unit, modifier: Modifier = 
                     )
                 }
 
-                val lastText = if (settings.lastRunMillis > 0L) {
-                    "Last automatic run: ${LedgerBackupManager.formatTimestamp(settings.lastRunMillis)}" +
-                        (settings.lastRunMessage?.let { " · $it" } ?: "")
-                } else {
-                    "Keeps the newest ${settings.keepCount} automatic files of each kind; older ones are removed."
+                val anyOn = settings.backupFrequency != AutoFrequency.OFF || settings.excelFrequency != AutoFrequency.OFF
+                if (anyOn && isBatteryLimited) {
+                    HorizontalDivider(color = LedgerDivider, modifier = Modifier.padding(start = 62.dp))
+                    SettingLine(
+                        icon = Icons.Filled.BatterySaver,
+                        accent = LedgerAmber,
+                        title = "Run on time",
+                        subtitle = "Battery saving can delay backups. Find Money Ledger in the list and allow it"
+                    ) {
+                        TextButton(
+                            onClick = {
+                                runCatching {
+                                    context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                                }.onFailure { onNotify("Open your phone's battery settings to allow Money Ledger") }
+                            },
+                            modifier = Modifier.testTag("auto_backup_battery")
+                        ) {
+                            Text("Allow", color = LedgerAmber, fontWeight = FontWeight.Medium)
+                        }
+                    }
                 }
                 Text(
-                    text = lastText,
+                    text = "Keeps the newest ${settings.keepCount} automatic files of each kind. A missed run is done the next time you open the app.",
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (settings.lastRunMessage?.contains("failed") == true) LedgerCoral else LedgerTextMuted,
+                    color = LedgerTextMuted,
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 6.dp)
                 )
             }
         }
     }
+}
+
+private fun nextRun(settings: AutoBackupSettings, kind: AutoJobKind): Long? {
+    val now = System.currentTimeMillis()
+    val due = AutoBackupSchedule.dueAt(settings.frequencyOf(kind), settings.hourOfDay, settings.statusOf(kind), now)
+    return due?.let { AutoBackupSchedule.nextRunAt(it, settings.hourOfDay, now) }
 }
 
 private fun formatHour(h: Int): String {
@@ -280,6 +325,8 @@ private fun ScheduleRow(
     subtitle: String,
     selected: AutoFrequency,
     onSelect: (AutoFrequency) -> Unit,
+    status: AutoJobStatus,
+    nextRunMillis: Long?,
     onRunNow: () -> Unit,
     testTagPrefix: String
 ) {
@@ -318,6 +365,23 @@ private fun ScheduleRow(
                     )
                 }
             }
+        }
+        val statusModifier = Modifier.padding(start = 48.dp, top = 6.dp)
+        if (nextRunMillis != null) {
+            Text(
+                text = "Next: ${LedgerBackupManager.formatTimestamp(nextRunMillis)}",
+                style = MaterialTheme.typography.labelSmall,
+                color = LedgerTextSecondary,
+                modifier = statusModifier.testTag("${testTagPrefix}_next")
+            )
+        }
+        status.lastMessage?.let { message ->
+            Text(
+                text = "Last: ${LedgerBackupManager.formatTimestamp(status.lastAttemptMillis)} · $message",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (status.needsAttention) LedgerCoral else LedgerTextMuted,
+                modifier = statusModifier.testTag("${testTagPrefix}_last")
+            )
         }
     }
 }

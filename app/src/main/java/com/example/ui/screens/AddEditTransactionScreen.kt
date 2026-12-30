@@ -555,8 +555,8 @@ fun AddEditTransactionScreen(
         clearId: Boolean = false
     ): LedgerTransaction? {
         val amount = amountText.replace(",", "").trim().toDoubleOrNull()
-        if (amount == null || amount <= 0.0) {
-            validationError = "Please enter a valid amount greater than 0"
+        if (amount == null || kotlin.math.abs(amount) < LedgerFormatters.MIN_ENTRY_AMOUNT) {
+            validationError = "Please enter an amount other than 0"
             return null
         }
 
@@ -1676,8 +1676,29 @@ fun AddEditTransactionScreen(
                 isActive = false,
                 activeAccent = accentColor,
                 onClick = { activePicker = ActivePicker.NONE },
-                trailing = if (txType == TransactionType.TRANSFER) {
-                    {
+                trailing = {
+                    // Number keypads on many phones have no minus key, so the sign has its own button.
+                    val isNegative = amountText.startsWith("-")
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = if (isNegative) accentColor.copy(alpha = 0.18f) else LedgerSurfaceElevated,
+                        border = BorderStroke(1.dp, if (isNegative) accentColor.copy(alpha = 0.7f) else LedgerBorder),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .clickable(
+                                onClickLabel = if (isNegative) "Make amount positive" else "Make amount negative"
+                            ) { amountText = LedgerFormatters.toggleAmountSign(amountText) }
+                            .testTag("tx_amount_sign")
+                    ) {
+                        Text(
+                            text = "+/\u2212",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (isNegative) accentColor else LedgerTextSecondary,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                        )
+                    }
+                    if (txType == TransactionType.TRANSFER) {
+                        Spacer(modifier = Modifier.width(6.dp))
                         Surface(
                             shape = RoundedCornerShape(50),
                             color = if (showFeeField) LedgerCoral.copy(alpha = 0.18f) else LedgerSurfaceElevated,
@@ -1695,13 +1716,12 @@ fun AddEditTransactionScreen(
                             )
                         }
                     }
-                } else null
+                }
             ) {
                 BasicTextField(
                     value = amountText,
                     onValueChange = { raw ->
-                        val filtered = raw.filter { it.isDigit() || it == '.' }
-                        if (filtered.count { it == '.' } <= 1) amountText = filtered.take(14)
+                        LedgerFormatters.cleanAmountInput(raw)?.let { amountText = it }
                     },
                     textStyle = MaterialTheme.typography.titleLarge.copy(
                         color = LedgerTextPrimary,
@@ -2893,7 +2913,7 @@ fun AddEditTransactionScreen(
             text = {
                 Text(
                     text = when {
-                        existing != null -> "This transaction will be permanently deleted."
+                        existing != null -> "You can undo this right after deleting."
                         isDraftCopy -> "Discard this draft copy? The original entry will remain unchanged."
                         else -> "Discard this unsaved entry and close?"
                     },

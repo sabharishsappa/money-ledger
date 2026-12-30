@@ -676,11 +676,14 @@ object LedgerExcelImporter {
                 }
             }
 
-            // Standard rule: From Account = Credit, To Account = Debit (negative amount reverses direction)
-            val reversed = parsedAmt < 0.0
+            // Standard rule: From Account = Credit, To Account = Debit. With a Type column (our own export)
+            // a negative amount is a negative entry and is kept as it is. Without one, the minus can only
+            // mean direction, so From and To are swapped.
+            val explicitType = parseExplicitType(raw.typeRaw)
+            val reversed = parsedAmt < 0.0 && explicitType == null
             val creditName = if (!reversed) raw.fromAccountRaw.trim() else raw.toAccountRaw.trim()
             val debitName = if (!reversed) raw.toAccountRaw.trim() else raw.fromAccountRaw.trim()
-            val txAmount = abs(parsedAmt)
+            val txAmount = if (reversed) abs(parsedAmt) else parsedAmt
             val parsedFee = parseAmount(raw.feeRaw)?.let { abs(it) } ?: 0.0
             val txNote = raw.note.trim()
             val txNote2 = raw.note2.trim()
@@ -691,7 +694,6 @@ object LedgerExcelImporter {
             val txDesc = raw.description.trim().takeIf { it.isNotBlank() }
             val txRepeat = parseRepeatFrequency(raw.repeatRaw)
             val txFavorite = parseBooleanFlag(raw.favoriteRaw)
-            val explicitType = parseExplicitType(raw.typeRaw)
 
             // Backward compatibility: fold legacy separate Transfer Fee row exported immediately after its parent Transfer
             val lastTx = parsedTransactions.lastOrNull()
@@ -703,7 +705,7 @@ object LedgerExcelImporter {
                 creditName.equals(lastTx.accountName, ignoreCase = true) &&
                 (txNote == "${lastTx.note} (Fee)" || (lastTx.note.isBlank() && txNote.equals("Transfer Fee", ignoreCase = true)))
             ) {
-                parsedTransactions[parsedTransactions.lastIndex] = lastTx.copy(feeAmount = txAmount)
+                parsedTransactions[parsedTransactions.lastIndex] = lastTx.copy(feeAmount = abs(txAmount))
                 return@forEach
             }
 

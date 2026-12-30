@@ -347,6 +347,8 @@ class LedgerWebApi(private val service: LedgerService) {
         }
         put("today", LedgerFormatters.todayEpochDay())
         put("transactionCount", bundle.transactions.size)
+        // Changes whenever anything in the ledger changes, so an open page can skip redrawing.
+        put("revision", bundle.hashCode())
         putJsonObject("accounts") {
             put("totalAssets", bundle.totalAssets.money())
             put("totalLiabilities", bundle.totalLiabilities.money())
@@ -447,6 +449,16 @@ class LedgerWebApi(private val service: LedgerService) {
     }
 
     private fun categoryTree(bundle: LedgerDataBundle): JsonObject = buildJsonObject {
+        // Count once for all categories instead of scanning every entry for each of them.
+        val entryCounts = HashMap<String, Int>()
+        val ledgerCounts = HashMap<String, HashMap<String, Int>>()
+        bundle.transactions.forEach { tx ->
+            val catId = tx.categoryId ?: return@forEach
+            entryCounts.merge(catId, 1, Int::plus)
+            tx.subcategory?.trim()?.lowercase()?.let { ledger ->
+                ledgerCounts.getOrPut(catId) { HashMap() }.merge(ledger, 1, Int::plus)
+            }
+        }
         CategoryType.entries.forEach { type ->
             putJsonArray(type.name.lowercase()) {
                 bundle.categories
@@ -463,13 +475,10 @@ class LedgerWebApi(private val service: LedgerService) {
                                         put("name", cat.name)
                                         put("color", cat.colorHex)
                                         put("mainGroup", cat.mainGroupName())
-                                        put("entryCount", bundle.transactions.count { it.categoryId == cat.id })
+                                        put("entryCount", entryCounts[cat.id] ?: 0)
                                         putJsonArray("ledgers") { cat.subcategories.forEach { add(it) } }
                                         putJsonObject("ledgerCounts") {
-                                            val counts = bundle.transactions.asSequence()
-                                                .filter { it.categoryId == cat.id }
-                                                .mapNotNull { it.subcategory?.trim()?.lowercase() }
-                                                .groupingBy { it }.eachCount()
+                                            val counts = ledgerCounts[cat.id].orEmpty()
                                             cat.subcategories.forEach { put(it, counts[it.trim().lowercase()] ?: 0) }
                                         }
                                     }
@@ -491,7 +500,7 @@ class LedgerWebApi(private val service: LedgerService) {
                 needle.isEmpty() || listOfNotNull(
                     tx.note, tx.note2, tx.description, tx.subcategory, tx.effectiveTagging(), tx.effectiveToTagging(),
                     accounts[tx.accountId]?.name, accounts[tx.toAccountId]?.name, categories[tx.categoryId]?.name,
-                    LedgerFormatters.formatAmount(tx.amount, includeSymbol = false)
+                    (if (tx.amount < 0) "-" else "") + LedgerFormatters.formatAmount(tx.amount, includeSymbol = false)
                 ).any { it.lowercase().contains(needle) }
             }
             .sortedWith(compareByDescending<LedgerTransaction> { it.epochDay }.thenByDescending { it.timestampMillis }.thenBy { it.id })
@@ -550,6 +559,7 @@ class LedgerWebApi(private val service: LedgerService) {
             .map { (categoryId, txs) -> Triple(categoryId, txs, txs.sumOf { it.amount }) }
             .sortedByDescending { it.third }
         val total = rows.sumOf { it.third }
+        val shareBase = rows.sumOf { it.third.coerceAtLeast(0.0) }
         return buildJsonObject {
             put("type", type.name)
             put("from", from)
@@ -564,7 +574,7 @@ class LedgerWebApi(private val service: LedgerService) {
                         put("mainGroup", category?.mainGroupName())
                         put("color", category?.colorHex ?: "#8C7BFF")
                         put("amount", amount.money())
-                        put("share", if (total > 0) (amount / total * 1000).let { kotlin.math.round(it) / 10.0 } else 0.0)
+                        put("share", if (amount > 0) (amount / shareBase * 1000).let { kotlin.math.round(it) / 10.0 } else 0.0)
                         put("count", txs.size)
                         putJsonArray("ledgers") {
                             txs.groupBy { it.subcategory?.trim()?.takeIf { s -> s.isNotEmpty() } ?: "(no ledger)" }

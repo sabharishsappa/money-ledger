@@ -54,8 +54,8 @@ class LedgerService(
         bundle: LedgerDataBundle? = null,
         existing: LedgerTransaction? = null
     ): String? {
-        if (!tx.amount.isFinite() || tx.amount <= 0.0) return "Amount must be greater than zero"
-        if (tx.amount > MAX_AMOUNT) return "Amount is too large"
+        if (!tx.amount.isFinite() || kotlin.math.abs(tx.amount) < com.example.util.LedgerFormatters.MIN_ENTRY_AMOUNT) return "Amount can't be zero"
+        if (kotlin.math.abs(tx.amount) > MAX_AMOUNT) return "Amount is too large"
         if (!tx.feeAmount.isFinite() || tx.feeAmount < 0.0) return "Fee can't be negative"
         if (tx.epochDay !in MIN_EPOCH_DAY..MAX_EPOCH_DAY) return "Pick a date between 1970 and 2199"
         if (tx.accountId.isBlank()) return "Please select an account"

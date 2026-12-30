@@ -295,12 +295,31 @@ test("Categories, Transactions, Budgets & FinanceNotes: full Kotlin payload pari
     })
   );
 
-  // Negative amount rejected
-  await assertFails(
+  // Negative amount (refund, reversal) accepted
+  await assertSucceeds(
     aliceDb.collection("users").doc(ALICE_UID).collection("transactions").doc("tx_neg").set({
       userId: ALICE_UID,
       type: "EXPENSE",
       amount: -50,
+      feeAmount: 0,
+      epochDay: 20769,
+      timestampMillis: Date.now() - 5000,
+      accountId: "acc_hdfc",
+      note: "Refund",
+      tags: [],
+      favorite: false,
+      repeatFrequency: "NONE",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Zero amount rejected
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("transactions").doc("tx_zero").set({
+      userId: ALICE_UID,
+      type: "EXPENSE",
+      amount: 0,
       feeAmount: 0,
       epochDay: 20769,
       timestampMillis: Date.now() - 5000,

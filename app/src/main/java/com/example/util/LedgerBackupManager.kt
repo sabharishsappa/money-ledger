@@ -381,7 +381,7 @@ object LedgerBackupManager {
                 val id = obj.optString("id").trim()
                 val accountId = obj.optString("accountId").trim()
                 val amount = obj.optDouble("amount", 0.0).takeIf { it.isFinite() } ?: 0.0
-                if (id.isEmpty() || accountId.isEmpty() || amount <= 0.0) continue
+                if (id.isEmpty() || accountId.isEmpty() || amount == 0.0) continue
                 val txType = TransactionType.safeValueOf(obj.optString("type"))
                 val toAccountId = obj.optNullableString("toAccountId")
                 if (txType == TransactionType.TRANSFER && toAccountId.isNullOrBlank()) continue

@@ -79,7 +79,7 @@ data class MonthlyInsights(
             expense
         }
 
-    val hasData: Boolean get() = income > 0.0 || expense > 0.0
+    val hasData: Boolean get() = income != 0.0 || expense != 0.0
 }
 
 /** Pure calculator for the Monthly Insights report. Safe to run on a background thread. */

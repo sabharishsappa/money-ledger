@@ -285,9 +285,9 @@ fun IncomeExpenseAnalyticsContent(
             selectedMonthKey = null
         } else if (selectedMonthKey == null || selectedMonthKey !in activeMonthKeySet) {
             val latestNonZero = if (latestFirstCols) {
-                monthlyBuckets.firstOrNull { it.totalAmount > 0.0 } ?: monthlyBuckets.first()
+                monthlyBuckets.firstOrNull { it.totalAmount != 0.0 } ?: monthlyBuckets.first()
             } else {
-                monthlyBuckets.lastOrNull { it.totalAmount > 0.0 } ?: monthlyBuckets.last()
+                monthlyBuckets.lastOrNull { it.totalAmount != 0.0 } ?: monthlyBuckets.last()
             }
             selectedMonthKey = latestNonZero.key
         }
@@ -770,7 +770,7 @@ private fun AnalyticsHeroCard(
             Spacer(modifier = Modifier.height(4.dp))
 
             com.example.ui.components.FitText(
-                text = LedgerFormatters.formatLakhs(grandTotal, symbol),
+                text = LedgerFormatters.entryLakhs(grandTotal, symbol),
                 style = TabularAmountStyle.copy(fontSize = 25.sp, fontWeight = FontWeight.SemiBold),
                 color = accentColor,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Start
@@ -792,7 +792,7 @@ private fun AnalyticsHeroCard(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     com.example.ui.components.FitText(
-                        text = LedgerFormatters.formatLakhs(monthlyAvg, symbol),
+                        text = LedgerFormatters.entryLakhs(monthlyAvg, symbol),
                         style = TabularAmountStyle.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium),
                         color = LedgerTextPrimary,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Start
@@ -810,7 +810,7 @@ private fun AnalyticsHeroCard(
                     Spacer(modifier = Modifier.height(2.dp))
                     com.example.ui.components.FitText(
                         text = if (peakBucket != null) {
-                            LedgerFormatters.formatLakhs(peakBucket.totalAmount, symbol)
+                            LedgerFormatters.entryLakhs(peakBucket.totalAmount, symbol)
                         } else "—",
                         style = TabularAmountStyle.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium),
                         color = LedgerAmber,
@@ -893,7 +893,7 @@ private fun MonthlyColumnsChartCard(
                             border = BorderStroke(0.75.dp, accentColor.copy(alpha = 0.45f))
                         ) {
                             Text(
-                                text = "${selectedBucket.shortLabel}: ${LedgerFormatters.formatLakhs(selectedBucket.totalAmount, symbol)} ($sharePct%)",
+                                text = "${selectedBucket.shortLabel}: ${LedgerFormatters.entryLakhs(selectedBucket.totalAmount, symbol)} ($sharePct%)",
                                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
                                 fontWeight = FontWeight.Medium,
                                 color = accentColor,
@@ -1175,7 +1175,7 @@ private fun CategoryMonthlyMatrixCard(
                 // Grand Total Summary Row across all Monthly Columns
                 MatrixDataRow(
                     label = "Total $metricNoun",
-                    subtitle = "${categoryRows.size} sub-groups",
+                    subtitle = com.example.ui.components.countLabel(categoryRows.size, "sub-group"),
                     dotColor = accentColor,
                     hasSubcategories = categoryRows.isNotEmpty(),
                     isExpanded = !mainCollapsed,
@@ -1208,7 +1208,7 @@ private fun CategoryMonthlyMatrixCard(
 
                     MatrixDataRow(
                         label = cat.name,
-                        subtitle = if (hasSubs) "${cat.subcategories.size} ledgers" else "${cat.txCount} ${if (cat.txCount == 1) "entry" else "entries"}",
+                        subtitle = if (hasSubs) com.example.ui.components.countLabel(cat.subcategories.size, "ledger") else "${cat.txCount} ${if (cat.txCount == 1) "entry" else "entries"}",
                         dotColor = catColor,
                         hasSubcategories = hasSubs,
                         isExpanded = isExpanded,
@@ -1483,7 +1483,7 @@ private fun MatrixDataRow(
             buckets.forEach { bucket ->
                 val amount = monthValues[bucket.key] ?: 0.0
                 val isSel = bucket.key == selectedMonthKey
-                val isZero = amount < 0.5
+                val isZero = kotlin.math.abs(amount) < 0.5
                 val cellBg = if (isSel) accentColor.copy(alpha = 0.09f) else Color.Transparent
 
                 Box(
@@ -1494,7 +1494,7 @@ private fun MatrixDataRow(
                     contentAlignment = Alignment.CenterEnd
                 ) {
                     com.example.ui.components.FitText(
-                        text = if (isZero && !isHeaderRow) "—" else LedgerFormatters.formatLakhs(amount, symbol, includeSymbol = false),
+                        text = if (isZero && !isHeaderRow) "—" else LedgerFormatters.entryLakhs(amount, symbol, includeSymbol = false),
                         style = TabularAmountStyle.copy(
                             fontSize = if (isSubRow) 11.sp else 11.5.sp,
                             fontWeight = when {
@@ -1522,7 +1522,7 @@ private fun MatrixDataRow(
                 contentAlignment = Alignment.CenterEnd
             ) {
                 com.example.ui.components.FitText(
-                    text = if (avgValue < 0.5 && !isHeaderRow) "—" else LedgerFormatters.formatLakhs(avgValue, symbol, includeSymbol = false),
+                    text = if (kotlin.math.abs(avgValue) < 0.5 && !isHeaderRow) "—" else LedgerFormatters.entryLakhs(avgValue, symbol, includeSymbol = false),
                     style = TabularAmountStyle.copy(
                         fontSize = if (isSubRow) 11.sp else 11.5.sp,
                         fontWeight = if (isHeaderRow) FontWeight.Medium else FontWeight.Normal
@@ -1549,7 +1549,7 @@ private fun MatrixDataRow(
                 contentAlignment = Alignment.CenterEnd
             ) {
                 com.example.ui.components.FitText(
-                    text = LedgerFormatters.formatLakhs(rowTotal, symbol),
+                    text = LedgerFormatters.entryLakhs(rowTotal, symbol),
                     style = TabularAmountStyle.copy(
                         fontSize = if (isSubRow) 11.sp else 12.sp,
                         fontWeight = when {
@@ -1593,7 +1593,7 @@ private fun SelectedMonthTransactionsHeaderCard(
                 color = LedgerTextPrimary
             )
             com.example.ui.components.FitText(
-                text = LedgerFormatters.formatLakhs(bucket.totalAmount, symbol),
+                text = LedgerFormatters.entryLakhs(bucket.totalAmount, symbol),
                 style = TabularAmountStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium),
                 color = accentColor,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Start
@@ -1651,7 +1651,7 @@ private fun SelectedMonthTransactionItemRow(
             )
         }
         com.example.ui.components.FitText(
-            text = LedgerFormatters.formatLakhs(tx.amount, symbol),
+            text = LedgerFormatters.entryLakhs(tx.amount, symbol),
             style = TabularAmountStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.Normal),
             color = accentColor,
             textAlign = androidx.compose.ui.text.style.TextAlign.Start
