@@ -121,7 +121,16 @@ import com.example.viewmodel.FilterState
 import com.example.viewmodel.LedgerDataBundle
 import com.example.viewmodel.LedgerViewModel
 import java.util.Calendar
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
@@ -163,6 +172,15 @@ fun TransactionsScreen(
         lastQueryRef[0] = filter.searchQuery
         if (queryChanged && filter.searchQuery.isNotBlank()) delay(110L)
         listModel = withContext(Dispatchers.Default) { buildTxListModel(viewModel, bundle, filter) }
+    }
+    // A new month (or date range) starts at the top instead of wherever the last one was scrolled to.
+    val listState = rememberLazyListState()
+    val shownPeriod = remember { arrayOf(listModel.periodKey) }
+    LaunchedEffect(listModel.periodKey) {
+        if (shownPeriod[0] != listModel.periodKey) {
+            shownPeriod[0] = listModel.periodKey
+            listState.scrollToItem(0)
+        }
     }
     val monthTransactions = listModel.transactions
     val dayGroups = listModel.dayGroups
@@ -385,18 +403,10 @@ fun TransactionsScreen(
                     .background(LedgerBackground),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                val rollingIncome by rememberRollingAmount(monthIncome)
-                val rollingExpense by rememberRollingAmount(monthExpense)
-                val rollingTotal by rememberRollingAmount(monthTotal)
                 TransactionsHeroCard(
-                    title = when {
-                        filter.searchQuery.isNotBlank() && !filter.txDateRangeActive -> "Search results · all months"
-                        filter.txDateRangeActive -> "Net for $activeDateRangeLabel"
-                        else -> "Net for " + LedgerFormatters.formatMonthYear(filter.selectedYear, filter.selectedMonth)
-                    },
-                    income = rollingIncome,
-                    expense = rollingExpense,
-                    total = rollingTotal,
+                    income = monthIncome,
+                    expense = monthExpense,
+                    total = monthTotal,
                     totalRounded = monthTotal.roundToLong(),
                     modifier = Modifier
                         .widthIn(max = 760.dp)
@@ -417,6 +427,7 @@ fun TransactionsScreen(
                     )
             ) {
                 DailyTransactionsList(
+                    listState = listState,
                     bundle = bundle,
                     dayGroups = dayGroups,
                     symbol = symbol,
@@ -430,7 +441,9 @@ fun TransactionsScreen(
             }
         }
 
-        // Extended "New entry" button on the brand gradient.
+        // Extended "New entry" button on the brand gradient. While scrolling down the list it
+        // shrinks to its icon so it doesn't cover amounts; scrolling up brings the label back.
+        val fabExpanded = listState.isScrollingUp()
         val fabInteraction = remember { MutableInteractionSource() }
         Surface(
             onClick = {
@@ -450,7 +463,7 @@ fun TransactionsScreen(
             Row(
                 modifier = Modifier
                     .background(Brush.linearGradient(listOf(LedgerAccentDeep, LedgerAccent)))
-                    .padding(start = 16.dp, end = 20.dp, top = 14.dp, bottom = 14.dp),
+                    .padding(horizontal = 15.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
@@ -459,13 +472,21 @@ fun TransactionsScreen(
                     tint = Color.White,
                     modifier = Modifier.size(22.dp)
                 )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "New entry",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color.White
-                )
+                AnimatedVisibility(
+                    visible = fabExpanded,
+                    enter = expandHorizontally(LedgerMotion.snappyTween()) + fadeIn(LedgerMotion.snappyTween()),
+                    exit = shrinkHorizontally(LedgerMotion.snappyTween()) + fadeOut(LedgerMotion.microTween())
+                ) {
+                    Text(
+                        text = "New entry",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(start = 8.dp, end = 5.dp)
+                    )
+                }
             }
         }
     }
@@ -547,6 +568,7 @@ fun SummaryMetricColumn(
 
 @Composable
 private fun DailyTransactionsList(
+    listState: LazyListState,
     bundle: LedgerDataBundle,
     dayGroups: List<DayTransactionGroup>,
     symbol: String,
@@ -585,6 +607,7 @@ private fun DailyTransactionsList(
     val cardBorder = LedgerDivider
     val cardBg = LedgerSurface
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(top = 8.dp, bottom = 96.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -1108,7 +1131,27 @@ fun TransactionRowItem(
     }
 }
 
+/** True at rest and while scrolling up; false once the list is scrolled down. */
+@Composable
+private fun LazyListState.isScrollingUp(): Boolean {
+    var lastIndex by remember(this) { mutableIntStateOf(firstVisibleItemIndex) }
+    var lastOffset by remember(this) { mutableIntStateOf(firstVisibleItemScrollOffset) }
+    var up by remember(this) { mutableStateOf(true) }
+    LaunchedEffect(this) {
+        snapshotFlow { firstVisibleItemIndex to firstVisibleItemScrollOffset }.collect { (index, offset) ->
+            if (index != lastIndex || offset != lastOffset) {
+                up = index < lastIndex || (index == lastIndex && offset < lastOffset) || (index == 0 && offset == 0)
+                lastIndex = index
+                lastOffset = offset
+            }
+        }
+    }
+    return up
+}
+
 private class TxListModel(
+    /** The month or date range this list was built for. */
+    val periodKey: String,
     val transactions: List<LedgerTransaction>,
     val dayGroups: List<DayTransactionGroup>,
     val income: Double,
@@ -1130,7 +1173,12 @@ private fun buildTxListModel(
             TransactionType.TRANSFER -> Unit
         }
     }
-    return TxListModel(txs, viewModel.groupByDay(txs), inc, exp)
+    val periodKey = if (filter.txDateRangeActive) {
+        "${filter.txDateRangeStartEpochDay}..${filter.txDateRangeEndEpochDay}"
+    } else {
+        "${filter.selectedYear}-${filter.selectedMonth}"
+    }
+    return TxListModel(periodKey, txs, viewModel.groupByDay(txs), inc, exp)
 }
 
 /**
@@ -1246,7 +1294,6 @@ internal fun InlineSearchHeader(
  */
 @Composable
 private fun TransactionsHeroCard(
-    title: String,
     income: Double,
     expense: Double,
     total: Double,
@@ -1307,6 +1354,8 @@ private fun HeroDivider() {
 
 @Composable
 private fun HeroStat(label: String, value: Double, color: Color, modifier: Modifier = Modifier) {
+    // Read here, not in the screen, so only this figure redraws while it counts to its new value.
+    val rolling by rememberRollingAmount(value)
     Column(modifier = modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
@@ -1324,7 +1373,7 @@ private fun HeroStat(label: String, value: Double, color: Color, modifier: Modif
             )
         }
         com.example.ui.components.FitText(
-            text = LedgerFormatters.formatAmount(value),
+            text = LedgerFormatters.formatAmount(rolling),
             style = TabularAmountStyle.copy(fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold),
             color = color,
             textAlign = androidx.compose.ui.text.style.TextAlign.Start

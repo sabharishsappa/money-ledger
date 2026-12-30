@@ -158,18 +158,19 @@ fun ReportsScreen(
     }
 
     val needNetWorthSeries = openedReport == null || openedReport == AvailableReport.NET_WORTH
-    val series = remember(
-        needNetWorthSeries,
+    // Each figure is worked out the first time it is shown and then kept, so coming back from a
+    // report to the list is instant.
+    val seriesLazy = remember(
         bundle.accounts,
         bundle.accountGroups,
         bundle.mainGroups,
         bundle.transactionsSortedChronological,
         periodMode
     ) {
-        if (needNetWorthSeries) viewModel.computeNetWorthSeries(bundle, periodMode) else emptyList()
+        lazy { viewModel.computeNetWorthSeries(bundle, periodMode) }
     }
-    val statsPreview = remember(
-        openedReport,
+    val series = if (needNetWorthSeries) seriesLazy.value else emptyList()
+    val statsPreviewLazy = remember(
         bundle.transactions,
         bundle.categories,
         bundle.settings.weeklyStartDay,
@@ -181,13 +182,12 @@ fun ReportsScreen(
         filter.customStartEpochDay,
         filter.customEndEpochDay
     ) {
-        if (openedReport == null) viewModel.computeStats(bundle, filter) else Triple(0.0, 0.0, emptyList())
+        lazy { viewModel.computeStats(bundle, filter) }
     }
+    val statsPreview = if (openedReport == null) statsPreviewLazy.value else Triple(0.0, 0.0, emptyList())
     // Credit Cards and Monthly Budget are no longer listed in Reports (budgets stay under More).
-    val (incomeAnalyticsPreview, expenseAnalyticsPreview) = remember(openedReport, bundle.transactions) {
-        if (openedReport != null) {
-            0.0 to 0.0
-        } else {
+    val (incomeAnalyticsPreview, expenseAnalyticsPreview) = remember(bundle.transactions) {
+        run {
             var inc = 0.0
             var exp = 0.0
             bundle.transactions.forEach { tx ->
@@ -213,12 +213,12 @@ fun ReportsScreen(
         (series.size - 1).coerceAtLeast(0)
     }
     val selectedPoint = series.getOrNull(safeSelectedIdx)
-    val creditCardReport = remember(bundle, periodMode, series) {
+    val creditCardReport = if (openedReport != AvailableReport.CREDIT_CARDS) null else remember(bundle, periodMode, series) {
         CreditCardReportCalculator.computeSeries(bundle, periodMode, series)
     }
     val creditCardSummaries = remember(bundle, creditCardReport, safeSelectedIdx) {
-        val period = creditCardReport.periods.getOrNull(safeSelectedIdx)
-        if (period == null) emptyList() else CreditCardReportCalculator.summarize(
+        val period = creditCardReport?.periods?.getOrNull(safeSelectedIdx)
+        if (creditCardReport == null || period == null) emptyList() else CreditCardReportCalculator.summarize(
             bundle, creditCardReport.cards, period.startEpochDay, period.endEpochDay
         )
     }
@@ -540,8 +540,8 @@ fun ReportsScreen(
 
                 AvailableReport.CREDIT_CARDS -> {
                     CreditCardReportContent(
-                        hasCards = creditCardReport.cards.isNotEmpty(),
-                        periods = creditCardReport.periods,
+                        hasCards = creditCardReport?.cards.orEmpty().isNotEmpty(),
+                        periods = creditCardReport?.periods.orEmpty(),
                         selectedIndex = safeSelectedIdx,
                         summaries = creditCardSummaries,
                         symbol = symbol,

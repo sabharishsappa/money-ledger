@@ -1175,7 +1175,7 @@ private fun CategoryMonthlyMatrixCard(
                 // Grand Total Summary Row across all Monthly Columns
                 MatrixDataRow(
                     label = "Total $metricNoun",
-                    subtitle = "${categoryRows.size} sub-groups",
+                    subtitle = com.example.ui.components.countLabel(categoryRows.size, "sub-group"),
                     dotColor = accentColor,
                     hasSubcategories = categoryRows.isNotEmpty(),
                     isExpanded = !mainCollapsed,
@@ -1208,7 +1208,7 @@ private fun CategoryMonthlyMatrixCard(
 
                     MatrixDataRow(
                         label = cat.name,
-                        subtitle = if (hasSubs) "${cat.subcategories.size} ledgers" else "${cat.txCount} ${if (cat.txCount == 1) "entry" else "entries"}",
+                        subtitle = if (hasSubs) com.example.ui.components.countLabel(cat.subcategories.size, "ledger") else "${cat.txCount} ${if (cat.txCount == 1) "entry" else "entries"}",
                         dotColor = catColor,
                         hasSubcategories = hasSubs,
                         isExpanded = isExpanded,

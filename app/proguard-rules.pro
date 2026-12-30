@@ -1,21 +1,16 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# Rules for the published (R8-optimised) build.
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# Keep real class and method names: crash reports stay readable, and anything stored by name (saved
+# filters, the backup job registered with WorkManager) keeps matching after an update.
+-dontobfuscate
+-keepattributes SourceFile,LineNumberTable,Signature,InnerClasses,EnclosingMethod,*Annotation*
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
+# Ktor (Wi-Fi web access) refers to desktop-Java classes that do not exist on Android.
+-dontwarn java.lang.management.**
+-dontwarn org.slf4j.**
+-dontwarn io.ktor.**
+-keep class io.ktor.server.cio.** { *; }
+-keep class kotlinx.io.** { *; }
 
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# The scheduled backup is created by class name.
+-keep class com.example.backup.** extends androidx.work.ListenableWorker { <init>(...); }

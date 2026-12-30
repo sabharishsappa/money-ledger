@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- The window colour matches the app's background, so opening the app never flashes. -->
+    <style name="Theme.MyApplication" parent="android:Theme.DeviceDefault.Light.NoActionBar">
+        <item name="android:windowBackground">@color/ledger_window</item>
+        <item name="android:windowSplashScreenBackground">@color/ledger_window</item>
+    </style>
+</resources>

@@ -179,7 +179,7 @@ fun MoreScreen(
     ) {
         com.example.ui.components.LargeTitleHeader(
             title = "Settings",
-            subtitle = "Local mode · v1.0"
+            subtitle = "Private on this phone · v${com.example.BuildConfig.VERSION_NAME.substringBefore('-')}"
         ) {
             com.example.ui.components.HeaderActionButton(
                 icon = Icons.AutoMirrored.Filled.HelpOutline,
@@ -276,7 +276,7 @@ fun MoreScreen(
                         icon = Icons.Filled.Settings,
                         iconTint = LedgerAccent,
                         title = "Configuration",
-                        subtitle = "Accounts, categories, budgets, currency & repeat rules",
+                        subtitle = "Accounts, categories, budgets & repeats",
                         onClick = onOpenConfiguration,
                         modifier = Modifier.testTag("more_configuration_tile")
                     )
@@ -304,7 +304,7 @@ fun MoreScreen(
                         subtitle = if (lastBackupMillis > 0L) {
                             "Last backup: ${LedgerBackupManager.formatTimestamp(lastBackupMillis)}"
                         } else {
-                            "Full backup, restore, mass Excel export & import"
+                            "Backup, restore, Excel export & import"
                         },
                         onClick = onOpenBackupRestore,
                         modifier = Modifier.testTag("more_backup_restore_tile")
@@ -317,7 +317,7 @@ fun MoreScreen(
                         subtitle = if (com.example.web.LedgerWebAccess.isRunning) {
                             "On · open the address shown on a computer"
                         } else {
-                            "View and edit your ledger from a computer's browser"
+                            "Use your ledger from a computer"
                         },
                         onClick = onOpenWifiAccess,
                         modifier = Modifier.testTag("more_wifi_access_tile")
@@ -354,7 +354,7 @@ fun MoreScreen(
                 }
 
                 Text(
-                    text = "Local Testing Mode • All data is saved locally on this device.",
+                    text = "MoneyLedger ${com.example.BuildConfig.VERSION_NAME} • Your data stays on this phone.",
                     style = MaterialTheme.typography.bodySmall,
                     color = LedgerTextMuted,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
@@ -369,13 +369,13 @@ fun MoreScreen(
             containerColor = LedgerSurface,
             title = {
                 Text(
-                    text = "Local Storage Active",
+                    text = "Your data stays on this phone",
                     color = LedgerTextPrimary
                 )
             },
             text = {
                 Text(
-                    text = "Sign-in is disabled so you can build and test freely without authentication. All accounts, categories, budgets, notes, and entries are persisted locally on this device. Cloud Sync and Google Sign-In can be re-enabled whenever you're ready.",
+                    text = "MoneyLedger has no account to sign in to and no server. Your accounts, categories, budgets, notes and entries are stored on this phone.\n\nTo keep a safe copy, or to move to a new phone, use Backup & Restore.",
                     color = LedgerTextSecondary
                 )
             },
@@ -392,9 +392,9 @@ fun MoreScreen(
             title = { Text("Quick Guide", color = LedgerTextPrimary) },
             text = {
                 Text(
-                    "• Transactions: Browse Daily, Calendar, Monthly, Total, and Notes views. Tap + to add Income, Expense, or Transfer entries.\n\n" +
-                        "• Accounts: Track Assets, Liabilities, and Net Total across custom account groups. Tap any account for its full statement.\n\n" +
-                        "• Reports: Open Stats, Net Worth, Monthly Budget, Income Analytics, Expense Analytics, and Transactions Details from one unified list.",
+                    "• Transactions: tap a month or swipe the list to change month, and tap Today to come back. New entry adds income, an expense or a transfer. If you delete an entry, tap Undo to bring it back.\n\n" +
+                        "• Accounts: see assets, liabilities and net worth by group. Tap an account for its full statement.\n\n" +
+                        "• Reports: open Monthly Insights, Stats, Net Worth, Income and Expense Analytics, or Transactions Details.",
                     color = LedgerTextSecondary
                 )
             },
@@ -636,7 +636,7 @@ private fun ConfigurationMenuScreen(
             item {
                 ConfigRow(
                     title = "Classification Configuration",
-                    value = "${bundle.activeAccounts.size + bundle.categories.sumOf { it.subcategories.size }} ledgers",
+                    value = com.example.ui.components.countLabel(bundle.activeAccounts.size + bundle.categories.sumOf { it.subcategories.size }, "ledger"),
                     valueColor = LedgerBlue,
                     onClick = { onNavigate(ConfigRoute.CLASSIFICATION) }
                 )
@@ -647,7 +647,7 @@ private fun ConfigurationMenuScreen(
                 val archivedTotal = bundle.archivedAccounts.size + bundle.archivedGroups.size + bundle.archivedMainGroups.size
                 ConfigRow(
                     title = "Account Settings",
-                    value = "${bundle.activeAccounts.size} ledgers",
+                    value = com.example.ui.components.countLabel(bundle.activeAccounts.size, "ledger"),
                     valueColor = LedgerBlue,
                     onClick = { onNavigate(ConfigRoute.ACCOUNTS_SETTING) }
                 )
