@@ -90,7 +90,7 @@ service cloud.firestore {
     function isValidTransaction(data, userId) {
       return data.userId == userId &&
              data.type in ['INCOME', 'EXPENSE', 'TRANSFER'] &&
-             isNumber(data.amount) && data.amount > 0 && data.amount <= 1000000000000 &&
+             isNumber(data.amount) && data.amount != 0 && data.amount >= -1000000000000 && data.amount <= 1000000000000 &&
              isNumber(data.feeAmount) && data.feeAmount >= 0 && data.feeAmount <= 1000000000000 &&
              data.epochDay is int && data.epochDay >= -50000 && data.epochDay <= 100000 &&
              data.timestampMillis is int && data.timestampMillis >= 0 &&

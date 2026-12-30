@@ -434,9 +434,9 @@ internal fun DetailGroupHeaderRow(
                         color = LedgerTextMuted,
                         maxLines = 1
                     )
-                    val showXfer = netRounded == 0L && node.transferVolume.roundToLong() > 0L
+                    val showXfer = netRounded == 0L && node.transferVolume.roundToLong() != 0L
                     FitText(
-                        text = LedgerFormatters.formatAmount(if (showXfer) node.transferVolume else node.net),
+                        text = if (showXfer) LedgerFormatters.entryAmount(node.transferVolume) else LedgerFormatters.formatAmount(node.net),
                         style = TabularAmountStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
                         color = if (showXfer) LedgerTextSecondary else netColor
                     )

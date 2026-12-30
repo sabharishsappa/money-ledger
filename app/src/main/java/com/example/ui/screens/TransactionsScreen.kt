@@ -837,7 +837,7 @@ fun TransactionRowItem(
             else -> "+$body"
         }
     } else {
-        LedgerFormatters.formatAmount(tx.amount, symbol)
+        LedgerFormatters.entryAmount(tx.amount, symbol)
     }
 
     Row(
@@ -1277,9 +1277,9 @@ private fun TransactionsHeroCard(
             .testTag("tx_hero_card"),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        HeroStat(label = "Income", value = income, color = LedgerBlue, modifier = Modifier.weight(1f))
+        HeroStat(label = "Income", value = income, showMinus = true, color = LedgerBlue, modifier = Modifier.weight(1f))
         HeroDivider()
-        HeroStat(label = "Expenses", value = expense, color = LedgerCoral, modifier = Modifier.weight(1f))
+        HeroStat(label = "Expenses", value = expense, showMinus = true, color = LedgerCoral, modifier = Modifier.weight(1f))
         HeroDivider()
         HeroStat(
             label = "Net",
@@ -1306,7 +1306,13 @@ private fun HeroDivider() {
 }
 
 @Composable
-private fun HeroStat(label: String, value: Double, color: Color, modifier: Modifier = Modifier) {
+private fun HeroStat(
+    label: String,
+    value: Double,
+    color: Color,
+    modifier: Modifier = Modifier,
+    showMinus: Boolean = false
+) {
     Column(modifier = modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
@@ -1324,7 +1330,7 @@ private fun HeroStat(label: String, value: Double, color: Color, modifier: Modif
             )
         }
         com.example.ui.components.FitText(
-            text = LedgerFormatters.formatAmount(value),
+            text = if (showMinus) LedgerFormatters.entryAmount(value) else LedgerFormatters.formatAmount(value),
             style = TabularAmountStyle.copy(fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold),
             color = color,
             textAlign = androidx.compose.ui.text.style.TextAlign.Start

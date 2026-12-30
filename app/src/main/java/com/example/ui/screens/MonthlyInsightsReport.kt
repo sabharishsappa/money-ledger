@@ -430,7 +430,7 @@ private fun HeroStat(
             }
             Spacer(modifier = Modifier.height(3.dp))
             com.example.ui.components.FitText(
-                text = LedgerFormatters.formatLakhs(rolling, symbol),
+                text = LedgerFormatters.entryLakhs(rolling, symbol),
                 style = TabularAmountStyle.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium),
                 color = color,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Start
@@ -539,7 +539,7 @@ private fun SpendingPaceCard(data: MonthlyInsights, symbol: String, modifier: Mo
     ) {
         val maxDaily = data.dailyExpense.maxOrNull() ?: 0.0
         val maxY = max(
-            max(cumThis.lastOrNull() ?: 0.0, cumPrev.lastOrNull() ?: 0.0),
+            max(cumThis.maxOrNull() ?: 0.0, cumPrev.maxOrNull() ?: 0.0),
             if (data.isCurrentMonth) data.projectedExpense else 0.0
         ).coerceAtLeast(1.0)
         Canvas(modifier = Modifier.fillMaxWidth().height(170.dp)) {
@@ -622,10 +622,10 @@ private fun SpendingPaceCard(data: MonthlyInsights, symbol: String, modifier: Mo
         }
         Spacer(modifier = Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            MiniStat("Avg / day", LedgerFormatters.formatLakhs(data.averageDailyExpense, symbol), Modifier.weight(1f))
+            MiniStat("Avg / day", LedgerFormatters.entryLakhs(data.averageDailyExpense, symbol), Modifier.weight(1f))
             MiniStat(
                 if (data.isCurrentMonth && data.daysElapsed < data.daysInMonth) "Month-end" else "Total",
-                LedgerFormatters.formatLakhs(data.projectedExpense, symbol),
+                LedgerFormatters.entryLakhs(data.projectedExpense, symbol),
                 Modifier.weight(1f)
             )
             MiniStat("No-spend days", data.noSpendDays.toString(), Modifier.weight(1f))
@@ -701,7 +701,7 @@ private fun MoverRow(d: InsightCategoryDelta, maxAmount: Double, prevLabel: Stri
                 modifier = Modifier.weight(1f)
             )
             com.example.ui.components.FitText(
-                text = LedgerFormatters.formatLakhs(d.current, symbol),
+                text = LedgerFormatters.entryLakhs(d.current, symbol),
                 style = TabularAmountStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium),
                 color = LedgerTextPrimary,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Start
@@ -723,7 +723,7 @@ private fun MoverRow(d: InsightCategoryDelta, maxAmount: Double, prevLabel: Stri
         val change = d.change
         val (text, tint) = when {
             d.previous <= 0.0 && d.current > 0.0 -> "New this month" to LedgerTextMuted
-            d.current <= 0.0 -> "Nothing this month (${LedgerFormatters.formatLakhs(d.previous, symbol)} in $prevLabel)" to LedgerBlue
+            d.current == 0.0 -> "Nothing this month (${LedgerFormatters.formatLakhs(d.previous, symbol)} in $prevLabel)" to LedgerBlue
             abs(change) < 0.5 -> "Same as $prevLabel" to LedgerTextMuted
             change > 0 -> "Up ${LedgerFormatters.formatLakhs(change, symbol)} vs $prevLabel" to LedgerCoral
             else -> "Down ${LedgerFormatters.formatLakhs(change, symbol)} vs $prevLabel" to LedgerBlue
@@ -738,7 +738,7 @@ private fun WeekdayCard(data: MonthlyInsights, symbol: String, modifier: Modifie
     val maxIdx = data.weekdayExpense.indexOf(data.weekdayExpense.maxOrNull() ?: 0.0)
     InsightCard(
         title = "Spending by weekday",
-        subtitle = "Busiest day: ${MonthlyInsightsCalculator.WEEKDAYS[maxIdx]} • ${LedgerFormatters.formatLakhs(data.weekdayExpense[maxIdx], symbol)}",
+        subtitle = "Busiest day: ${MonthlyInsightsCalculator.WEEKDAYS[maxIdx]} • ${LedgerFormatters.entryLakhs(data.weekdayExpense[maxIdx], symbol)}",
         modifier = modifier
     ) {
         Row(
@@ -837,7 +837,7 @@ private fun TopExpensesCard(
                 }
                 Spacer(modifier = Modifier.width(8.dp))
                 com.example.ui.components.FitText(
-                    text = LedgerFormatters.formatLakhs(tx.amount, symbol),
+                    text = LedgerFormatters.entryLakhs(tx.amount, symbol),
                     style = TabularAmountStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium),
                     color = LedgerCoral,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Start

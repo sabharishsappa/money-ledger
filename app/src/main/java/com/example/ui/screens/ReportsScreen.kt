@@ -426,7 +426,7 @@ fun ReportsScreen(
                                     ReportTileSpec(
                                         icon = Icons.Filled.PieChart, tint = LedgerAmber, title = "Stats",
                                         subtitle = "Pie chart by category",
-                                        preview = if (statsPreviewAmount > 0.0) LedgerFormatters.formatLakhs(statsPreviewAmount, symbol) else null,
+                                        preview = if (statsPreviewAmount != 0.0) LedgerFormatters.entryLakhs(statsPreviewAmount, symbol) else null,
                                         previewColor = if (filter.statsIsExpenseTab) LedgerCoral else LedgerBlue,
                                         tag = "reports_list_item_stats", onClick = { openedReport = AvailableReport.STATS }
                                     ),
@@ -442,14 +442,14 @@ fun ReportsScreen(
                                     ReportTileSpec(
                                         icon = Icons.AutoMirrored.Filled.TrendingUp, tint = LedgerBlue, title = "Income Analytics",
                                         subtitle = "Monthly columns & trends",
-                                        preview = if (incomeAnalyticsPreview > 0.0) LedgerFormatters.formatLakhs(incomeAnalyticsPreview, symbol) else null,
+                                        preview = if (incomeAnalyticsPreview != 0.0) LedgerFormatters.entryLakhs(incomeAnalyticsPreview, symbol) else null,
                                         previewColor = LedgerBlue,
                                         tag = "reports_list_item_income_analytics", onClick = { openedReport = AvailableReport.INCOME_ANALYTICS }
                                     ),
                                     ReportTileSpec(
                                         icon = Icons.AutoMirrored.Filled.TrendingDown, tint = LedgerCoral, title = "Expense Analytics",
                                         subtitle = "Monthly columns & trends",
-                                        preview = if (expenseAnalyticsPreview > 0.0) LedgerFormatters.formatLakhs(expenseAnalyticsPreview, symbol) else null,
+                                        preview = if (expenseAnalyticsPreview != 0.0) LedgerFormatters.entryLakhs(expenseAnalyticsPreview, symbol) else null,
                                         previewColor = LedgerCoral,
                                         tag = "reports_list_item_expense_analytics", onClick = { openedReport = AvailableReport.EXPENSE_ANALYTICS }
                                     ),

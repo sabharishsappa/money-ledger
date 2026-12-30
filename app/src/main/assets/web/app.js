@@ -1922,9 +1922,11 @@ function donut(items, total) {
   if (!items.length || total <= 0) {
     return `<svg class="donut" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}"><circle cx="${c}" cy="${c}" r="${(r + inner) / 2}" fill="none" stroke="var(--surface-3)" stroke-width="${r - inner}"/></svg>`;
   }
+  const base = items.reduce((s, it) => s + Math.max(it.amount, 0), 0);
   let angle = -Math.PI / 2;
   const paths = items.map((it, i) => {
-    const sweep = Math.max((it.amount / total) * Math.PI * 2, 0.0001);
+    if (!(it.amount > 0)) return ''; // a refund-only group has no slice
+    const sweep = Math.max((it.amount / base) * Math.PI * 2, 0.0001);
     const a0 = angle; const a1 = angle + Math.min(sweep, Math.PI * 2 - 0.0001);
     angle += sweep;
     const large = a1 - a0 > Math.PI ? 1 : 0;
@@ -2310,9 +2312,9 @@ async function saveEntry() {
   if (!drawerState) return;
   captureForm();
   const v = drawerState.values;
-  const amount = parseFloat(String(v.amount).replace(/,/g, ''));
+  const amount = parseFloat(String(v.amount).replace(/,/g, '').replace('\u2212', '-'));
   const err = $('#form-error');
-  if (!(amount > 0)) { err.textContent = 'Enter an amount greater than zero.'; $('#f-amount').focus(); return; }
+  if (!(Math.abs(amount) >= 0.005)) { err.textContent = 'Enter an amount other than zero.'; $('#f-amount').focus(); return; }
   if (!v.accountId) { err.textContent = 'Pick an account.'; return; }
   const body = {
     type: drawerState.type,

@@ -262,7 +262,7 @@ private fun CreditCardSummaryCard(
                             modifier = Modifier.weight(1f)
                         )
                         Text(
-                            text = LedgerFormatters.formatWholeAmount(cat.amount, symbol),
+                            text = LedgerFormatters.entryWhole(cat.amount, symbol),
                             style = TabularAmountStyle.copy(fontSize = 12.sp),
                             color = LedgerTextSecondary
                         )
@@ -338,7 +338,7 @@ private fun StatColumn(label: String, amount: Double, symbol: String, color: Col
     Column(modifier = modifier) {
         Text(text = label, style = MaterialTheme.typography.labelSmall, color = LedgerTextMuted)
         Text(
-            text = LedgerFormatters.formatWholeAmount(amount, symbol),
+            text = LedgerFormatters.entryWhole(amount, symbol),
             style = TabularAmountStyle.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium),
             color = if (amount.roundToLong() > 0L) color else LedgerTextSecondary
         )

@@ -690,7 +690,7 @@ class LedgerRepository(
         existingId: String?,
         tx: LedgerTransaction
     ): Result<Unit> {
-        if (tx.amount <= 0.0) return Result.failure(IllegalArgumentException("Amount must be greater than zero"))
+        if (tx.amount == 0.0) return Result.failure(IllegalArgumentException("Amount can't be zero"))
         if (tx.accountId.isBlank()) return Result.failure(IllegalArgumentException("Please select an account"))
         if (tx.txType() == TransactionType.TRANSFER && tx.toAccountId.isNullOrBlank()) {
             return Result.failure(IllegalArgumentException("Please select a destination account"))

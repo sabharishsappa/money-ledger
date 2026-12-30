@@ -1073,7 +1073,6 @@ class LedgerViewModel(
         val targetType = if (filter.statsIsExpenseTab) TransactionType.EXPENSE else TransactionType.INCOME
         var totalIncome = 0.0
         var totalExpense = 0.0
-        var grandTotal = 0.0
         val grouped = LinkedHashMap<String, MutableList<LedgerTransaction>>()
 
         bundle.transactions.forEach { tx ->
@@ -1085,18 +1084,20 @@ class LedgerViewModel(
                     TransactionType.TRANSFER -> Unit
                 }
                 if (t == targetType) {
-                    grandTotal += tx.amount
                     grouped.getOrPut(tx.categoryId ?: "uncategorized") { mutableListOf() }.add(tx)
                 }
             }
         }
 
         val palette = com.example.ui.theme.ChartColorHexes
+        val sums = grouped.mapValues { (_, list) -> list.sumOf { it.amount } }
+        // Shares are of the positive sub-groups, so one that nets negative can't push others past 100%.
+        val shareBase = sums.values.sumOf { it.coerceAtLeast(0.0) }
         val slices = grouped.entries
             .map { (catId, list) ->
                 val cat = bundle.categoryById(catId)
-                val sum = list.sumOf { it.amount }
-                val pct = if (grandTotal > 0.0) (sum / grandTotal) * 100.0 else 0.0
+                val sum = sums.getValue(catId)
+                val pct = if (sum > 0.0) (sum / shareBase) * 100.0 else 0.0
                 CategoryStatSlice(
                     categoryId = catId,
                     categoryName = cat?.name ?: "Uncategorized",

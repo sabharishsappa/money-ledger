@@ -746,6 +746,7 @@ private fun MainTabContent(
                 onOpenBackupRestore = { onOpenConfig(ConfigRoute.BACKUP_RESTORE) },
                 onOpenWifiAccess = { onOpenConfig(ConfigRoute.WIFI_ACCESS) },
                 onOpenBudgets = { onOpenConfig(ConfigRoute.BUDGET_SETTING) },
+                onOpenPage = onOpenConfig,
                 onMassExport = onMassExport,
                 onMassImport = onMassImport,
                 modifier = Modifier.fillMaxSize()

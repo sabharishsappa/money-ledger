@@ -121,6 +121,40 @@ object LedgerFormatters {
     fun formatAmount(amount: Double, symbol: String = "", includeSymbol: Boolean = true): String =
         formatIndianDecimal(abs(amount))
 
+    /**
+     * An entry can be negative (a refund, a reversal). Its row is coloured by type, not by sign, so
+     * the minus has to be written or it would read as a normal entry. The same goes for totals of
+     * one type. Balances and nets keep [formatAmount] and friends: there colour carries the sign.
+     */
+    private fun withMinus(amount: Double, text: String): String =
+        if (amount < 0.0 && text.any { it in '1'..'9' }) "\u2212$text" else text
+
+    fun entryAmount(amount: Double, symbol: String = ""): String = withMinus(amount, formatAmount(amount, symbol))
+
+    fun entryWhole(amount: Double, symbol: String = "", includeSymbol: Boolean = true): String =
+        withMinus(amount, formatWholeAmount(amount, symbol, includeSymbol))
+
+    fun entryLakhs(amount: Double, symbol: String = "", includeSymbol: Boolean = true): String =
+        withMinus(amount, formatLakhs(amount, symbol, includeSymbol))
+
+    /** Amounts closer to zero than this are not worth an entry. */
+    const val MIN_ENTRY_AMOUNT = 0.005
+
+    /**
+     * Cleans what is typed or pasted in an amount field: digits, one decimal point and an optional
+     * leading minus. Returns null when the text has two decimal points (the change is ignored).
+     */
+    fun cleanAmountInput(raw: String, maxLength: Int = 14): String? {
+        val first = raw.trimStart().firstOrNull()
+        val negative = first == '-' || first == '\u2212'
+        val number = raw.filter { it.isDigit() || it == '.' }
+        if (number.count { it == '.' } > 1) return null
+        return (if (negative) "-" else "") + number.take(maxLength)
+    }
+
+    /** Switches an amount field between positive and negative. */
+    fun toggleAmountSign(text: String): String = if (text.startsWith("-")) text.drop(1) else "-$text"
+
     fun formatSignedCompact(amount: Double, symbol: String = ""): String =
         formatIndianDecimal(abs(amount))
 

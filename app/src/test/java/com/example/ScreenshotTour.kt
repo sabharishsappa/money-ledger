@@ -23,6 +23,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.AccountNature
@@ -84,9 +85,19 @@ class ScreenshotTour {
         runCatching { clickText("Dec") }
         settle()
         step("dark_02_add_entry") { clickText("New entry") }
+        step("dark_02b_negative_amount") {
+            clickTag("tx_amount_sign")
+            typeInto("tx_amount_input", "-125000")
+        }
         step("dark_03_add_entry_transfer") { clickTag("tx_type_transfer") }
         back()
         step("dark_04_accounts") { clickTag("bottom_tab_accounts") }
+        step("dark_04a_account_search") {
+            clickTag("accounts_search_button")
+            settle()
+            typeInto("tx_search_input", "ca")
+        }
+        back()
         step("dark_04b_accounts_ledgers") { clickText("Bank Accounts") }
         step("dark_05_account_detail") { clickText("HDFC Bank") }
         back()
@@ -116,6 +127,8 @@ class ScreenshotTour {
             back()
         }
         step("dark_13_settings") { clickTag("bottom_tab_more") }
+        step("dark_13b_settings_search") { typeInto("settings_search_input", "backup") }
+        back()
         step("dark_14_classification") {
             clickText("Configuration")
             settle()
@@ -168,6 +181,10 @@ class ScreenshotTour {
         val node = rule.onAllNodesWithTag(tag)[0]
         runCatching { node.performScrollTo() }
         node.performSemanticsAction(SemanticsActions.OnClick)
+    }
+
+    private fun typeInto(tag: String, text: String) {
+        rule.onNodeWithTag(tag).performTextReplacement(text)
     }
 
     private fun clickText(text: String) {
@@ -246,6 +263,7 @@ class ScreenshotTour {
         }
         tx(0, TransactionType.EXPENSE, 248.0, "acc_cash", "cat_exp_food", "Coffee", "Blue Tokai")
         tx(0, TransactionType.EXPENSE, 1_299.0, "acc_card", "cat_exp_shopping", "Household", "Amazon order")
+        tx(1, TransactionType.EXPENSE, -499.0, "acc_card", "cat_exp_shopping", "Household", "Amazon refund")
         tx(1, TransactionType.EXPENSE, 2_150.75, "acc_hdfc", "cat_exp_vehicle", "Fuel / Petrol", "Shell")
         tx(1, TransactionType.TRANSFER, 5_000.0, "acc_hdfc", to = "acc_cash", note = "ATM withdrawal")
         tx(2, TransactionType.EXPENSE, 3_480.0, "acc_hdfc", "cat_exp_food", "Groceries", "Big Basket", tag = "Home")

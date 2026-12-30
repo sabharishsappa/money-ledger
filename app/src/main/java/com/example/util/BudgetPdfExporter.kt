@@ -338,7 +338,7 @@ object BudgetPdfExporter {
             c.drawText("Spent (Budgeted)", padX + colW, row1Y, labelPaint)
             kpiValuePaint.color = colorInkPrimary
             c.drawText(
-                LedgerFormatters.formatWholeAmount(summary.totalSpentInBudgeted, sym),
+                LedgerFormatters.entryWhole(summary.totalSpentInBudgeted, sym),
                 padX + colW,
                 row1Y + 15f,
                 kpiValuePaint
@@ -361,7 +361,7 @@ object BudgetPdfExporter {
             c.drawText("Month Total Spend", padX + colW * 3f, row1Y, labelPaint)
             kpiValuePaint.color = colorInkPrimary
             c.drawText(
-                LedgerFormatters.formatWholeAmount(summary.totalMonthExpense, sym),
+                LedgerFormatters.entryWhole(summary.totalMonthExpense, sym),
                 padX + colW * 3f,
                 row1Y + 15f,
                 kpiValuePaint
@@ -484,7 +484,7 @@ object BudgetPdfExporter {
         }
 
         // --- Unbudgeted Expense Categories (Reconciliation) ---
-        val unbudgetedWithSpend = summary.unbudgetedItems.filter { !it.isGroupBudgeted && it.spent > 0.0 }
+        val unbudgetedWithSpend = summary.unbudgetedItems.filter { !it.isGroupBudgeted && it.spent != 0.0 }
         if (unbudgetedWithSpend.isNotEmpty()) {
             y += 16f
             fun drawUnbudgetedHeader() {
@@ -537,7 +537,7 @@ object BudgetPdfExporter {
                     cellBodyPaint.color = colorCoral
                     drawRightText(
                         c,
-                        LedgerFormatters.formatWholeAmount(unb.spent, sym),
+                        LedgerFormatters.entryWhole(unb.spent, sym),
                         MARGIN_X + CONTENT_WIDTH - 8f,
                         baseY,
                         cellBodyPaint
@@ -609,7 +609,7 @@ object BudgetPdfExporter {
         cellBodyPaint.color = colorInkPrimary
         drawRightText(
             canvas,
-            LedgerFormatters.formatWholeAmount(item.spent, symbol),
+            LedgerFormatters.entryWhole(item.spent, symbol),
             colSpentRight,
             midY,
             cellBodyPaint

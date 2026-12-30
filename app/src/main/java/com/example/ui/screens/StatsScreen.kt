@@ -270,7 +270,7 @@ fun StatsScreen(
             Row(modifier = Modifier.fillMaxWidth().height(48.dp)) {
                 StatsTypeTab(
                     label = "Income",
-                    amount = LedgerFormatters.formatLakhs(totalIncome, symbol),
+                    amount = LedgerFormatters.entryLakhs(totalIncome, symbol),
                     color = LedgerBlue,
                     selected = !filter.statsIsExpenseTab,
                     onClick = { viewModel.setStatsIsExpenseTab(false) },
@@ -278,7 +278,7 @@ fun StatsScreen(
                 )
                 StatsTypeTab(
                     label = "Expenses",
-                    amount = LedgerFormatters.formatLakhs(totalExpense, symbol),
+                    amount = LedgerFormatters.entryLakhs(totalExpense, symbol),
                     color = LedgerCoral,
                     selected = filter.statsIsExpenseTab,
                     onClick = { viewModel.setStatsIsExpenseTab(true) },
@@ -332,7 +332,7 @@ fun StatsScreen(
                             AnimatedLedgerPieChart(
                                 slices = slices,
                                 animationKey = "${filter.selectedYear}_${filter.selectedMonth}_${filter.statsPeriodType}_${filter.statsIsExpenseTab}_${slices.size}",
-                                centerValue = LedgerFormatters.formatLakhs(slices.sumOf { it.amount }, symbol),
+                                centerValue = LedgerFormatters.entryLakhs(slices.sumOf { it.amount }, symbol),
                                 centerLabel = if (isExpense) "SPENT" else "EARNED",
                                 modifier = Modifier
                                     .widthIn(max = contentMaxWidth)
@@ -405,7 +405,7 @@ fun StatsScreen(
                                     )
                                 }
                                 com.example.ui.components.FitText(
-                                    text = LedgerFormatters.formatLakhs(mainTotal, symbol),
+                                    text = LedgerFormatters.entryLakhs(mainTotal, symbol),
                                     style = TabularAmountStyle.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium),
                                     color = if (isExpense) LedgerCoral else LedgerBlue,
                                     modifier = Modifier.padding(end = 8.dp)
@@ -492,7 +492,7 @@ fun StatsScreen(
                                         }
                                     }
                                     com.example.ui.components.FitText(
-                                        text = LedgerFormatters.formatLakhs(slice.amount, symbol),
+                                        text = LedgerFormatters.entryLakhs(slice.amount, symbol),
                                         style = TabularAmountStyle.copy(fontSize = 13.5.sp),
                                         color = LedgerTextPrimary,
                                         textAlign = androidx.compose.ui.text.style.TextAlign.Start
@@ -566,7 +566,7 @@ fun StatsScreen(
                                             )
                                         }
                                         com.example.ui.components.FitText(
-                                            text = LedgerFormatters.formatLakhs(ledgerAmount, symbol),
+                                            text = LedgerFormatters.entryLakhs(ledgerAmount, symbol),
                                             style = TabularAmountStyle.copy(fontSize = 12.5.sp),
                                             color = LedgerTextSecondary,
                                             textAlign = androidx.compose.ui.text.style.TextAlign.Start
@@ -607,7 +607,7 @@ fun StatsScreen(
                         color = LedgerTextPrimary
                     )
                     Text(
-                        text = LedgerFormatters.formatLakhs(slice.amount, symbol),
+                        text = LedgerFormatters.entryLakhs(slice.amount, symbol),
                         style = TabularAmountStyle.copy(fontSize = 16.sp),
                         color = LedgerCoral
                     )
@@ -707,10 +707,11 @@ private fun AnimatedLedgerPieChart(
     }
 
     val prepared = remember(slices) {
-        val total = slices.sumOf { it.amount }.takeIf { it > 0.0 } ?: return@remember emptyList()
+        // A ring can only show positive shares; a sub-group that nets negative stays in the list below.
+        val total = slices.sumOf { it.amount.coerceAtLeast(0.0) }.takeIf { it > 0.0 } ?: return@remember emptyList()
         var runningStart = -90f
         var shownLabels = 0
-        slices.map { slice ->
+        slices.filter { it.amount > 0.0 }.map { slice ->
             val rawSweep = ((slice.amount / total) * 360.0).toFloat()
             val startAngle = runningStart
             runningStart += rawSweep

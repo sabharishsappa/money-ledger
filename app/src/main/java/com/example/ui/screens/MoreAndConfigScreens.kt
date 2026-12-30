@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -160,6 +161,7 @@ fun MoreScreen(
     onOpenBackupRestore: () -> Unit = {},
     onOpenWifiAccess: () -> Unit = {},
     onOpenBudgets: () -> Unit,
+    onOpenPage: (ConfigRoute) -> Unit = {},
     onMassExport: () -> Unit = {},
     onMassImport: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -171,6 +173,8 @@ fun MoreScreen(
     val appearance = LocalAppearancePreferences.current
     var showLocalDataDialog by remember { mutableStateOf(false) }
     var showHelpDialog by remember { mutableStateOf(false) }
+    var searchQuery by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    BackHandler(enabled = searchQuery.isNotEmpty()) { searchQuery = "" }
 
     Column(
         modifier = modifier
@@ -189,6 +193,30 @@ fun MoreScreen(
             )
         }
 
+        com.example.ui.components.LedgerSearchField(
+            query = searchQuery,
+            onQueryChange = { searchQuery = it.take(60) },
+            placeholder = "Search settings",
+            testTag = "settings_search_input",
+            modifier = Modifier
+                .align(Alignment.CenterHorizontally)
+                .widthIn(max = 680.dp)
+                .padding(horizontal = 14.dp, vertical = 6.dp)
+        )
+
+        if (searchQuery.isNotBlank()) {
+            SettingsSearchResults(
+                query = searchQuery,
+                onOpen = { target ->
+                    when (target) {
+                        is SettingsTarget.Page -> onOpenPage(target.route)
+                        SettingsTarget.LocalData -> showLocalDataDialog = true
+                        SettingsTarget.QuickGuide -> showHelpDialog = true
+                    }
+                },
+                modifier = Modifier.weight(1f)
+            )
+        } else
         // Scrollable Settings Body (fits compact phones, landscape & tablets)
         Column(
             modifier = Modifier
@@ -402,6 +430,77 @@ fun MoreScreen(
                 TextButton(onClick = { showHelpDialog = false }) { Text("Close", color = LedgerAccent) }
             }
         )
+    }
+}
+
+@Composable
+private fun SettingsSearchResults(
+    query: String,
+    onOpen: (SettingsTarget) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val results = remember(query) { SettingsSearchIndex.search(query) }
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .imePadding()
+            .verticalScroll(rememberScrollState())
+            .padding(top = 6.dp, bottom = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        if (results.isEmpty()) {
+            Text(
+                text = "No setting matches \"${query.trim()}\"",
+                style = MaterialTheme.typography.bodyMedium,
+                color = LedgerTextSecondary,
+                modifier = Modifier.padding(32.dp)
+            )
+            return@Column
+        }
+        Column(modifier = Modifier.widthIn(max = 680.dp)) {
+            SettingsGroupCard {
+                results.forEachIndexed { index, item ->
+                    if (index > 0) HorizontalDivider(color = LedgerDivider.copy(alpha = 0.6f), thickness = 0.5.dp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 56.dp)
+                            .clickable {
+                                focusManager.clearFocus()
+                                onOpen(item.target)
+                            }
+                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                            .testTag("settings_search_row_$index"),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = item.title,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Medium,
+                                color = LedgerTextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = item.location,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = LedgerTextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = LedgerTextMuted,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1614,7 +1713,7 @@ private fun CategorySettingScreen(
                                         )
                                         if (entryCount > 0) {
                                             Text(
-                                                text = "$entryCount ${if (entryCount == 1) "entry" else "entries"} • ${LedgerFormatters.formatWholeAmount(totalAmt, symbol)}",
+                                                text = "$entryCount ${if (entryCount == 1) "entry" else "entries"} • ${LedgerFormatters.entryWhole(totalAmt, symbol)}",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = LedgerTextMuted,
                                                 maxLines = 1,

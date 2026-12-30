@@ -491,7 +491,7 @@ class LedgerWebApi(private val service: LedgerService) {
                 needle.isEmpty() || listOfNotNull(
                     tx.note, tx.note2, tx.description, tx.subcategory, tx.effectiveTagging(), tx.effectiveToTagging(),
                     accounts[tx.accountId]?.name, accounts[tx.toAccountId]?.name, categories[tx.categoryId]?.name,
-                    LedgerFormatters.formatAmount(tx.amount, includeSymbol = false)
+                    (if (tx.amount < 0) "-" else "") + LedgerFormatters.formatAmount(tx.amount, includeSymbol = false)
                 ).any { it.lowercase().contains(needle) }
             }
             .sortedWith(compareByDescending<LedgerTransaction> { it.epochDay }.thenByDescending { it.timestampMillis }.thenBy { it.id })
@@ -550,6 +550,7 @@ class LedgerWebApi(private val service: LedgerService) {
             .map { (categoryId, txs) -> Triple(categoryId, txs, txs.sumOf { it.amount }) }
             .sortedByDescending { it.third }
         val total = rows.sumOf { it.third }
+        val shareBase = rows.sumOf { it.third.coerceAtLeast(0.0) }
         return buildJsonObject {
             put("type", type.name)
             put("from", from)
@@ -564,7 +565,7 @@ class LedgerWebApi(private val service: LedgerService) {
                         put("mainGroup", category?.mainGroupName())
                         put("color", category?.colorHex ?: "#8C7BFF")
                         put("amount", amount.money())
-                        put("share", if (total > 0) (amount / total * 1000).let { kotlin.math.round(it) / 10.0 } else 0.0)
+                        put("share", if (amount > 0) (amount / shareBase * 1000).let { kotlin.math.round(it) / 10.0 } else 0.0)
                         put("count", txs.size)
                         putJsonArray("ledgers") {
                             txs.groupBy { it.subcategory?.trim()?.takeIf { s -> s.isNotEmpty() } ?: "(no ledger)" }
