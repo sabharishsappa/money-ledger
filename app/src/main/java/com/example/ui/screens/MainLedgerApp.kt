@@ -46,6 +46,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -118,6 +119,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.backup.AutoJobKind
+import com.example.backup.BackupNotices
+import com.example.backup.SavedFileWriter
 import com.example.data.AccountNature
 import com.example.data.CategoryType
 import com.example.data.LedgerTransaction
@@ -144,6 +148,7 @@ import com.example.ui.theme.pressScale
 import com.example.util.AppLockManager
 import com.example.util.IncomeExpenseExcelUtil
 import com.example.util.IncomeExpenseUploadPreview
+import com.example.util.LedgerBackupManager
 import com.example.util.LedgerExcelExporter
 import com.example.util.LedgerExcelImporter
 import com.example.util.LedgerImportPreview
@@ -271,28 +276,23 @@ private fun LocalLedgerShell(
     var createCategoryLedgerDialogState by remember { mutableStateOf<Pair<CategoryType, String?>?>(null) }
 
     // ----- Mass export / import (Entries Data, Accounts Master, Income & Expenses Master) -----
-    var pendingMassExportBundle by remember { mutableStateOf<LedgerDataBundle?>(null) }
     var massImportPlan by remember { mutableStateOf<MassImportPlan?>(null) }
     var isMassImporting by remember { mutableStateOf(false) }
 
+    // The save launchers live here, above every screen, so a picked file is still written after the
+    // app was locked or rebuilt behind the system file picker.
     val massExportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument(LedgerExcelExporter.XLSX_MIME_TYPE)
-    ) { uri ->
-        val targetBundle = pendingMassExportBundle
-        pendingMassExportBundle = null
-        if (uri != null && targetBundle != null) {
-            scope.launch {
-                val ok = withContext(Dispatchers.IO) {
-                    runCatching {
-                        context.contentResolver.openOutputStream(uri)?.use { out ->
-                            LedgerWorkbookUtil.writeWorkbook(targetBundle, out)
-                        } ?: error("Unable to open output stream")
-                    }.isSuccess
-                }
-                snackbarHostState.showSnackbar(
-                    if (ok) "Mass Export saved (Entries Data, Accounts Master, Income & Expenses Master)" else "Failed to save the export file"
-                )
-            }
+    ) { uri -> if (uri != null) SavedFileWriter.save(context, uri, AutoJobKind.EXCEL) }
+
+    val backupSaveLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument(LedgerBackupManager.BACKUP_MIME_TYPE)
+    ) { uri -> if (uri != null) SavedFileWriter.save(context, uri, AutoJobKind.BACKUP) }
+
+    LaunchedEffect(Unit) {
+        BackupNotices.messages.collect { msg ->
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(msg, duration = SnackbarDuration.Long)
         }
     }
 
@@ -371,13 +371,13 @@ private fun LocalLedgerShell(
 
         is UiState.Success -> {
             val bundle = state.data
-            val massTransfer = remember(bundle) {
+            val massTransfer = remember {
                 MassTransferActions(
                     export = {
-                        pendingMassExportBundle = bundle
                         massExportLauncher.launch(LedgerWorkbookUtil.defaultFileName())
                     },
-                    import = { massImportOpenLauncher.launch(arrayOf("*/*")) }
+                    import = { massImportOpenLauncher.launch(arrayOf("*/*")) },
+                    saveBackup = { backupSaveLauncher.launch(LedgerBackupManager.defaultFileName()) }
                 )
             }
           androidx.compose.runtime.CompositionLocalProvider(LocalMassTransfer provides massTransfer) {
@@ -505,7 +505,6 @@ private fun LocalLedgerShell(
                             )
                         },
                         onExportExcel = {
-                            pendingMassExportBundle = bundle
                             massExportLauncher.launch(LedgerWorkbookUtil.defaultFileName())
                         },
                         onNotify = { msg ->
@@ -588,7 +587,6 @@ private fun LocalLedgerShell(
                                         onOpenConfig = { route -> pushOverlay(ActiveOverlay.Configuration(route)) },
                                         onCreateCategoryLedger = { createCategoryLedgerDialogState = CategoryType.EXPENSE to null },
                                         onMassExport = {
-                                            pendingMassExportBundle = bundle
                                             massExportLauncher.launch(LedgerWorkbookUtil.defaultFileName())
                                         },
                                         onMassImport = {
@@ -622,7 +620,6 @@ private fun LocalLedgerShell(
                                     onOpenConfig = { route -> pushOverlay(ActiveOverlay.Configuration(route)) },
                                     onCreateCategoryLedger = { createCategoryLedgerDialogState = CategoryType.EXPENSE to null },
                                     onMassExport = {
-                                        pendingMassExportBundle = bundle
                                         massExportLauncher.launch(LedgerWorkbookUtil.defaultFileName())
                                     },
                                     onMassImport = {
@@ -636,6 +633,17 @@ private fun LocalLedgerShell(
                 }
             }
               }
+            }
+
+            // The tabs show messages in their own Scaffold. Screens opened on top of them (Settings,
+            // Backup & Restore, an entry...) need this one, or their messages would never appear.
+            if (overlayStack.isNotEmpty()) {
+                Box(
+                    modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars).imePadding(),
+                    contentAlignment = Alignment.BottomCenter
+                ) {
+                    SnackbarHost(snackbarHostState)
+                }
             }
 
             massImportPlan?.let { plan ->
@@ -883,7 +891,7 @@ private fun tabIcon(tab: MainTab, selected: Boolean) = when (tab) {
 }
 
 
-/** Mass Excel export / import actions, reachable from Backup & Restore. */
-class MassTransferActions(val export: () -> Unit, val import: () -> Unit)
+/** Mass Excel export / import and full backup actions, reachable from Backup & Restore. */
+class MassTransferActions(val export: () -> Unit, val import: () -> Unit, val saveBackup: () -> Unit)
 
 val LocalMassTransfer = androidx.compose.runtime.staticCompositionLocalOf<MassTransferActions?> { null }
