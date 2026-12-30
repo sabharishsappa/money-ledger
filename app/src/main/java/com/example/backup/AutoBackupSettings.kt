@@ -1,6 +1,7 @@
 package com.example.backup
 
 import android.content.Context
+import android.content.SharedPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -12,6 +13,17 @@ enum class AutoFrequency(val label: String, val intervalDays: Long) {
     WEEKLY("Weekly", 7),
     MONTHLY("Monthly", 30)
 }
+
+/** What happened to one automatic job so far. */
+data class AutoJobStatus(
+    val lastSuccessMillis: Long = 0L,
+    /** When the job was switched on or its frequency changed. */
+    val enabledAtMillis: Long = 0L,
+    val lastAttemptMillis: Long = 0L,
+    val lastMessage: String? = null,
+    /** The last run failed, or saved the file somewhere other than the chosen place. */
+    val needsAttention: Boolean = false
+)
 
 data class AutoBackupSettings(
     /** Full restorable backup (.json). */
@@ -27,9 +39,25 @@ data class AutoBackupSettings(
     val keepCount: Int = 10,
     /** After each automatic run, show a notification with a one-tap "Upload to Drive". */
     val driveUploadPrompt: Boolean = false,
-    val lastRunMillis: Long = 0L,
-    val lastRunMessage: String? = null
-)
+    val backupStatus: AutoJobStatus = AutoJobStatus(),
+    val excelStatus: AutoJobStatus = AutoJobStatus()
+) {
+    fun frequencyOf(kind: AutoJobKind): AutoFrequency =
+        if (kind == AutoJobKind.BACKUP) backupFrequency else excelFrequency
+
+    fun statusOf(kind: AutoJobKind): AutoJobStatus =
+        if (kind == AutoJobKind.BACKUP) backupStatus else excelStatus
+
+    fun withStatus(kind: AutoJobKind, status: AutoJobStatus): AutoBackupSettings =
+        if (kind == AutoJobKind.BACKUP) copy(backupStatus = status) else copy(excelStatus = status)
+
+    /** Changes how often [kind] runs. The first run is then at the next chosen hour. */
+    fun withFrequency(kind: AutoJobKind, frequency: AutoFrequency, now: Long): AutoBackupSettings {
+        if (frequency == frequencyOf(kind)) return this
+        val changed = if (kind == AutoJobKind.BACKUP) copy(backupFrequency = frequency) else copy(excelFrequency = frequency)
+        return changed.withStatus(kind, statusOf(kind).copy(enabledAtMillis = now))
+    }
+}
 
 /** Stores the automatic backup / export choices. Survives restarts. */
 object AutoBackupPrefs {
@@ -62,15 +90,28 @@ object AutoBackupPrefs {
             folderLabel = p.getString("folder_label", null),
             keepCount = p.getInt("keep_count", 10).coerceIn(1, 60),
             driveUploadPrompt = p.getBoolean("drive_prompt", false),
-            lastRunMillis = p.getLong("last_run", 0L),
-            lastRunMessage = p.getString("last_message", null)
+            backupStatus = readStatus(p, AutoJobKind.BACKUP),
+            excelStatus = readStatus(p, AutoJobKind.EXCEL)
         )
     }
 
+    private fun readStatus(p: SharedPreferences, kind: AutoJobKind): AutoJobStatus {
+        val k = kind.name.lowercase()
+        return AutoJobStatus(
+            lastSuccessMillis = p.getLong("${k}_last_success", 0L),
+            enabledAtMillis = p.getLong("${k}_enabled_at", 0L),
+            lastAttemptMillis = p.getLong("${k}_last_attempt", 0L),
+            lastMessage = p.getString("${k}_last_message", null),
+            needsAttention = p.getBoolean("${k}_needs_attention", false)
+        )
+    }
+
+    // The settings screen and the two background jobs can all write, so updates take turns.
+    @Synchronized
     fun update(context: Context, transform: (AutoBackupSettings) -> AutoBackupSettings): AutoBackupSettings {
         val next = transform(load(context))
         _state.value = next
-        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+        val editor = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString("backup_frequency", next.backupFrequency.name)
             .putString("excel_frequency", next.excelFrequency.name)
             .putInt("hour", next.hourOfDay)
@@ -78,13 +119,32 @@ object AutoBackupPrefs {
             .putString("folder_label", next.folderLabel)
             .putInt("keep_count", next.keepCount)
             .putBoolean("drive_prompt", next.driveUploadPrompt)
-            .putLong("last_run", next.lastRunMillis)
-            .putString("last_message", next.lastRunMessage)
-            .apply()
+        AutoJobKind.entries.forEach { kind ->
+            val k = kind.name.lowercase()
+            val status = next.statusOf(kind)
+            editor.putLong("${k}_last_success", status.lastSuccessMillis)
+                .putLong("${k}_enabled_at", status.enabledAtMillis)
+                .putLong("${k}_last_attempt", status.lastAttemptMillis)
+                .putString("${k}_last_message", status.lastMessage)
+                .putBoolean("${k}_needs_attention", status.needsAttention)
+        }
+        editor.apply()
         return next
     }
 
-    fun recordRun(context: Context, message: String) {
-        update(context) { it.copy(lastRunMillis = System.currentTimeMillis(), lastRunMessage = message) }
-    }
+    fun recordSuccess(context: Context, kind: AutoJobKind, message: String, needsAttention: Boolean, now: Long) =
+        update(context) {
+            it.withStatus(
+                kind,
+                it.statusOf(kind).copy(
+                    lastSuccessMillis = now, lastAttemptMillis = now, lastMessage = message, needsAttention = needsAttention
+                )
+            )
+        }
+
+    /** Leaves the last success alone, so the job stays due and is tried again. */
+    fun recordFailure(context: Context, kind: AutoJobKind, message: String, now: Long) =
+        update(context) {
+            it.withStatus(kind, it.statusOf(kind).copy(lastAttemptMillis = now, lastMessage = message, needsAttention = true))
+        }
 }
