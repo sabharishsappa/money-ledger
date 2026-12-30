@@ -347,6 +347,8 @@ class LedgerWebApi(private val service: LedgerService) {
         }
         put("today", LedgerFormatters.todayEpochDay())
         put("transactionCount", bundle.transactions.size)
+        // Changes whenever anything in the ledger changes, so an open page can skip redrawing.
+        put("revision", bundle.hashCode())
         putJsonObject("accounts") {
             put("totalAssets", bundle.totalAssets.money())
             put("totalLiabilities", bundle.totalLiabilities.money())
@@ -447,6 +449,16 @@ class LedgerWebApi(private val service: LedgerService) {
     }
 
     private fun categoryTree(bundle: LedgerDataBundle): JsonObject = buildJsonObject {
+        // Count once for all categories instead of scanning every entry for each of them.
+        val entryCounts = HashMap<String, Int>()
+        val ledgerCounts = HashMap<String, HashMap<String, Int>>()
+        bundle.transactions.forEach { tx ->
+            val catId = tx.categoryId ?: return@forEach
+            entryCounts.merge(catId, 1, Int::plus)
+            tx.subcategory?.trim()?.lowercase()?.let { ledger ->
+                ledgerCounts.getOrPut(catId) { HashMap() }.merge(ledger, 1, Int::plus)
+            }
+        }
         CategoryType.entries.forEach { type ->
             putJsonArray(type.name.lowercase()) {
                 bundle.categories
@@ -463,13 +475,10 @@ class LedgerWebApi(private val service: LedgerService) {
                                         put("name", cat.name)
                                         put("color", cat.colorHex)
                                         put("mainGroup", cat.mainGroupName())
-                                        put("entryCount", bundle.transactions.count { it.categoryId == cat.id })
+                                        put("entryCount", entryCounts[cat.id] ?: 0)
                                         putJsonArray("ledgers") { cat.subcategories.forEach { add(it) } }
                                         putJsonObject("ledgerCounts") {
-                                            val counts = bundle.transactions.asSequence()
-                                                .filter { it.categoryId == cat.id }
-                                                .mapNotNull { it.subcategory?.trim()?.lowercase() }
-                                                .groupingBy { it }.eachCount()
+                                            val counts = ledgerCounts[cat.id].orEmpty()
                                             cat.subcategories.forEach { put(it, counts[it.trim().lowercase()] ?: 0) }
                                         }
                                     }

@@ -6,6 +6,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.platform.LocalHapticFeedback
 import com.example.ui.components.LedgerHaptics
 import com.example.util.LedgerWorkbookUtil
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import android.content.Context
 import android.content.Intent
@@ -85,7 +86,23 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.lerp
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
+import com.example.LaunchGate
+import com.example.ui.theme.LedgerAccentDeep
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -327,6 +344,24 @@ private fun LocalLedgerShell(
             snackbarHostState.currentSnackbarData?.dismiss()
             snackbarHostState.showSnackbar(msg, duration = SnackbarDuration.Short)
         }
+    }
+
+    // Deleting shows Undo for a few seconds; a newer delete replaces the older offer.
+    LaunchedEffect(Unit) {
+        viewModel.deletedEntry.collectLatest { entry ->
+            snackbarHostState.currentSnackbarData?.dismiss()
+            val result = snackbarHostState.showSnackbar(
+                message = "Entry deleted",
+                actionLabel = "Undo",
+                duration = SnackbarDuration.Long
+            )
+            if (result == SnackbarResult.ActionPerformed) viewModel.restoreTransaction(entry)
+        }
+    }
+
+    // Lets the first frame draw as soon as there is something real to show.
+    SideEffect {
+        if (uiState !is UiState.Loading || (appLockEnabled && isAppLocked)) LaunchGate.markReady()
     }
 
     if (appLockEnabled && isAppLocked) {
@@ -571,7 +606,6 @@ private fun LocalLedgerShell(
                                 }
                                 Scaffold(
                                     containerColor = LedgerBackground,
-                                    snackbarHost = { SnackbarHost(snackbarHostState) },
                                     contentWindowInsets = WindowInsets(0, 0, 0, 0),
                                     modifier = Modifier.weight(1f)
                                 ) { innerPadding ->
@@ -599,7 +633,6 @@ private fun LocalLedgerShell(
                         } else {
                             Scaffold(
                                 containerColor = LedgerBackground,
-                                snackbarHost = { SnackbarHost(snackbarHostState) },
                                 contentWindowInsets = WindowInsets.statusBars,
                                 bottomBar = {
                                     LedgerBottomBar(
@@ -635,16 +668,11 @@ private fun LocalLedgerShell(
               }
             }
 
-            // The tabs show messages in their own Scaffold. Screens opened on top of them (Settings,
-            // Backup & Restore, an entry...) need this one, or their messages would never appear.
-            if (overlayStack.isNotEmpty()) {
-                Box(
-                    modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars).imePadding(),
-                    contentAlignment = Alignment.BottomCenter
-                ) {
-                    SnackbarHost(snackbarHostState)
-                }
-            }
+            LedgerSnackbarOverlay(
+                state = snackbarHostState,
+                onMainTabs = overlayStack.isEmpty(),
+                aboveNewEntry = overlayStack.isEmpty() && activeTab == MainTab.TRANSACTIONS
+            )
 
             massImportPlan?.let { plan ->
                 MassImportPreviewDialog(
@@ -790,10 +818,38 @@ private fun LedgerBottomBar(
                 .widthIn(max = 560.dp)
                 .fillMaxWidth()
         ) {
+            // One pill that glides between tabs. Its position is read while drawing only, so the
+            // bar does not recompose during the animation.
+            val iconBoxes = remember { mutableStateMapOf<Int, Offset>() }
+            val barCoordinates = remember { arrayOfNulls<LayoutCoordinates>(1) }
+            val pillPosition = animateFloatAsState(
+                targetValue = activeTab.ordinal.toFloat(),
+                animationSpec = spring(dampingRatio = 0.82f, stiffness = 480f),
+                label = "bottom_bar_pill"
+            )
+            val pillColors = listOf(LedgerAccent.copy(alpha = 0.32f), LedgerAccentDeep.copy(alpha = 0.14f))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(64.dp)
+                    .onPlaced { barCoordinates[0] = it }
+                    .drawBehind {
+                        val at = pillPosition.value.coerceIn(0f, MainTab.entries.lastIndex.toFloat())
+                        val from = iconBoxes[at.toInt()] ?: return@drawBehind
+                        val to = iconBoxes[(at.toInt() + 1).coerceAtMost(MainTab.entries.lastIndex)] ?: from
+                        val topLeft = lerp(from, to, at - at.toInt())
+                        val pill = Size(54.dp.toPx(), 28.dp.toPx())
+                        drawRoundRect(
+                            brush = Brush.linearGradient(
+                                pillColors,
+                                start = topLeft,
+                                end = topLeft + Offset(pill.width, pill.height)
+                            ),
+                            topLeft = topLeft,
+                            size = pill,
+                            cornerRadius = CornerRadius(14.dp.toPx())
+                        )
+                    }
                     .padding(horizontal = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -804,11 +860,6 @@ private fun LedgerBottomBar(
                         targetValue = if (selected) LedgerAccent else LedgerTextMuted,
                         animationSpec = LedgerMotion.microTween(140),
                         label = "bottom_bar_tint_${tab.name}"
-                    )
-                    val pillAlpha by animateFloatAsState(
-                        targetValue = if (selected) 1f else 0f,
-                        animationSpec = LedgerMotion.microTween(160),
-                        label = "bottom_bar_pill_${tab.name}"
                     )
                     val iconScale by animateFloatAsState(
                         targetValue = if (selected) 1.08f else 1.0f,
@@ -838,23 +889,14 @@ private fun LedgerBottomBar(
                         Box(
                             modifier = Modifier
                                 .width(54.dp)
-                                .height(28.dp),
+                                .height(28.dp)
+                                .onPlaced { box ->
+                                    barCoordinates[0]?.takeIf { it.isAttached }?.let { bar ->
+                                        iconBoxes[tab.ordinal] = bar.localPositionOf(box, Offset.Zero)
+                                    }
+                                },
                             contentAlignment = Alignment.Center
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .matchParentSize()
-                                    .graphicsLayer { alpha = pillAlpha }
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(
-                                        androidx.compose.ui.graphics.Brush.linearGradient(
-                                            listOf(
-                                                LedgerAccent.copy(alpha = 0.32f),
-                                                com.example.ui.theme.LedgerAccentDeep.copy(alpha = 0.14f)
-                                            )
-                                        )
-                                    )
-                            )
                             Icon(
                                 imageVector = tabIcon(tab, selected),
                                 contentDescription = tab.label,
@@ -880,6 +922,35 @@ private fun LedgerBottomBar(
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * Messages (saved, deleted with Undo, export finished...) in the app's own colours. One overlay for
+ * the whole app, so a message is seen on every screen: above the tab bar on the main tabs, and at
+ * the bottom edge (or above the keyboard) everywhere else.
+ */
+@Composable
+private fun LedgerSnackbarOverlay(state: SnackbarHostState, onMainTabs: Boolean, aboveNewEntry: Boolean) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+        val aboveTabBar = onMainTabs && maxWidth < 680.dp
+        SnackbarHost(
+            hostState = state,
+            modifier = Modifier
+                .navigationBarsPadding()
+                .imePadding()
+                // Clear of the tab bar, and of the "New entry" button on Transactions.
+                .padding(bottom = (if (aboveTabBar) 78.dp else 8.dp) + (if (aboveNewEntry) 66.dp else 0.dp))
+                .widthIn(max = 560.dp)
+        ) { data ->
+            Snackbar(
+                snackbarData = data,
+                shape = RoundedCornerShape(18.dp),
+                containerColor = com.example.ui.theme.LedgerSurfaceHighlight,
+                contentColor = LedgerTextPrimary,
+                actionColor = LedgerAccent
+            )
         }
     }
 }

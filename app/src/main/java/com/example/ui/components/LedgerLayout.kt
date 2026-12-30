@@ -1,5 +1,10 @@
 package com.example.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -141,14 +146,41 @@ fun MonthStrip(
     val shortMonths = remember { DateFormatSymbols(Locale.US).shortMonths }
     val selectedKey = selectedYear * 12 + selectedMonth
     val keys = remember(selectedKey) { ((selectedKey - 24)..(selectedKey + 12)).toList() }
-    val listState = rememberLazyListState()
+    // Starts already at the selected month, so opening the app never shows the strip rushing past.
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = 22)
     LaunchedEffect(selectedKey) {
         val idx = keys.indexOf(selectedKey)
         if (idx >= 0) listState.animateScrollToItem((idx - 2).coerceAtLeast(0))
     }
+    val (thisYear, thisMonth) = com.example.util.LedgerFormatters.todayYearMonth()
+    Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    // One tap back to the current month after browsing other months.
+    AnimatedVisibility(
+        visible = selectedKey != thisYear * 12 + thisMonth,
+        enter = expandHorizontally() + fadeIn(),
+        exit = shrinkHorizontally() + fadeOut()
+    ) {
+        Surface(
+            onClick = { onSelect(thisYear, thisMonth) },
+            shape = RoundedCornerShape(50),
+            color = LedgerAccent.copy(alpha = 0.16f),
+            border = BorderStroke(1.dp, LedgerAccent.copy(alpha = 0.5f)),
+            modifier = Modifier.padding(start = 16.dp).testTag("month_strip_today")
+        ) {
+            Text(
+                text = "Today",
+                style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
+                fontWeight = FontWeight.SemiBold,
+                color = LedgerAccent,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+            )
+        }
+    }
     LazyRow(
         state = listState,
-        modifier = modifier.fillMaxWidth().testTag("month_strip"),
+        modifier = Modifier.weight(1f).testTag("month_strip"),
         contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -190,7 +222,12 @@ fun MonthStrip(
             }
         }
     }
+    }
 }
+
+/** "1 ledger", "2 ledgers". */
+fun countLabel(count: Int, singular: String, plural: String = singular + "s"): String =
+    "$count ${if (count == 1) singular else plural}"
 
 /** Letter (or icon) avatar circle used at the start of list rows. */
 @Composable

@@ -2913,7 +2913,7 @@ fun AddEditTransactionScreen(
             text = {
                 Text(
                     text = when {
-                        existing != null -> "This transaction will be permanently deleted."
+                        existing != null -> "You can undo this right after deleting."
                         isDraftCopy -> "Discard this draft copy? The original entry will remain unchanged."
                         else -> "Discard this unsaved entry and close?"
                     },

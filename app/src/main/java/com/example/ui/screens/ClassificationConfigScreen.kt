@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.components.countLabel
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -155,7 +156,7 @@ fun ClassificationConfigScreen(
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            listOf("Accounts Master", "Income & Expenses Master").forEachIndexed { i, label ->
+            listOf("Accounts", "Income & Expenses").forEachIndexed { i, label ->
                 val selected = tab == i
                 Surface(
                     onClick = { tab = i },
@@ -229,7 +230,7 @@ fun ClassificationConfigScreen(
                         ClassRow(
                             level = 0,
                             title = mg.name,
-                            subtitle = "${if (mg.accountNature() == AccountNature.LIABILITY) "Liability" else "Asset"} type • ${groups.size} sub-groups",
+                            subtitle = "${if (mg.accountNature() == AccountNature.LIABILITY) "Liability" else "Asset"} type • ${countLabel(groups.size, "sub-group")}",
                             accent = if (mg.accountNature() == AccountNature.LIABILITY) LedgerCoral else LedgerBlue,
                             expanded = isOpen(mgKey),
                             onToggle = { toggle(mgKey) },
@@ -253,7 +254,7 @@ fun ClassificationConfigScreen(
                             ClassRow(
                                 level = 1,
                                 title = grp.name,
-                                subtitle = if (ledgers.isEmpty()) "No ledgers" else "${ledgers.size} ledgers",
+                                subtitle = if (ledgers.isEmpty()) "No ledgers" else countLabel(ledgers.size, "ledger"),
                                 accent = LedgerTextSecondary,
                                 expanded = isOpen(grpKey),
                                 onToggle = { toggle(grpKey) },
@@ -304,7 +305,7 @@ fun ClassificationConfigScreen(
                         ClassRow(
                             level = 0,
                             title = label,
-                            subtitle = "${cats.size} sub-groups",
+                            subtitle = countLabel(cats.size, "sub-group"),
                             accent = if (type == CategoryType.INCOME) LedgerBlue else LedgerCoral,
                             expanded = isOpen(typeKey),
                             onToggle = { toggle(typeKey) },
@@ -321,7 +322,7 @@ fun ClassificationConfigScreen(
                                 title = cat.name,
                                 subtitle = if (cat.subcategories.isEmpty()) {
                                     "Used as its own ledger • ${entriesLabel(categoryEntries[cat.id] ?: 0)}"
-                                } else "${cat.subcategories.size} ledgers",
+                                } else countLabel(cat.subcategories.size, "ledger"),
                                 accent = LedgerTextSecondary,
                                 expanded = isOpen(catKey),
                                 onToggle = { toggle(catKey) },

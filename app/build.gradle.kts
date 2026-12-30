@@ -63,6 +63,13 @@ android {
       // profiles. Scrolling and animations are noticeably smoother than a debuggable build.
       if (providers.gradleProperty("moneyledger.fastApk").orNull == "true") {
         isDebuggable = false
+        // R8 drops code the app never calls (unused icons, the leftover cloud sign-in libraries) and
+        // optimises the rest: a much smaller APK that starts and scrolls faster. Names are kept
+        // readable, see proguard-rules.pro.
+        isMinifyEnabled = true
+        isShrinkResources = true
+        proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        testProguardFiles("proguard-test-rules.pro")
       }
     }
   }
