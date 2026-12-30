@@ -52,9 +52,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -92,7 +89,9 @@ import com.example.ui.theme.LedgerTextMuted
 import com.example.ui.theme.LedgerTextPrimary
 import com.example.ui.theme.LedgerTextSecondary
 import com.example.util.LedgerBackupManager
-import com.example.util.LedgerBackupPreview
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.backup.AutoBackupPrefs
+import com.example.backup.SavedFileWriter
 import com.example.util.LocalBackupSnapshotInfo
 import com.example.viewmodel.LedgerDataBundle
 import com.example.viewmodel.LedgerViewModel
@@ -109,25 +108,25 @@ fun BackupRestoreScreen(
     onExportExcel: () -> Unit,
     onNotify: (String) -> Unit
 ) {
-    BackHandler { onBack() }
+    fun leave() {
+        SavedFileWriter.setRestorePreview(null)
+        onBack()
+    }
+    BackHandler { leave() }
     val massTransfer = LocalMassTransfer.current
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val localSnackbarHostState = remember { SnackbarHostState() }
 
-    fun showMessage(msg: String) {
-        onNotify(msg)
-        scope.launch {
-            localSnackbarHostState.currentSnackbarData?.dismiss()
-            localSnackbarHostState.showSnackbar(msg, duration = SnackbarDuration.Short)
-        }
-    }
+    fun showMessage(msg: String) = onNotify(msg)
 
     var lastBackupInfo by remember { mutableStateOf(LedgerBackupManager.getLastBackupInfo(context)) }
     var localSnapshots by remember { mutableStateOf<List<LocalBackupSnapshotInfo>>(emptyList()) }
-    var isWorking by remember { mutableStateOf(false) }
-    var pendingRestorePreview by remember { mutableStateOf<LedgerBackupPreview?>(null) }
+    var isBusyHere by remember { mutableStateOf(false) }
+    val isSavingFile by SavedFileWriter.isSaving.collectAsStateWithLifecycle()
+    val isWorking = isBusyHere || isSavingFile
+    val pendingRestorePreview by SavedFileWriter.restorePreview.collectAsStateWithLifecycle()
+    val autoSettings by AutoBackupPrefs.state.collectAsStateWithLifecycle()
     var pendingDeleteSnapshot by remember { mutableStateOf<LocalBackupSnapshotInfo?>(null) }
 
     suspend fun refreshLocalSnapshots() {
@@ -137,65 +136,21 @@ fun BackupRestoreScreen(
         lastBackupInfo = LedgerBackupManager.getLastBackupInfo(context)
     }
 
-    LaunchedEffect(Unit) {
-        refreshLocalSnapshots()
-    }
-
-    // SAF Launcher: Save full backup (.json) to user-selected folder / Google Drive / Downloads
-    val saveBackupLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument(LedgerBackupManager.BACKUP_MIME_TYPE)
-    ) { uri ->
-        if (uri != null) {
-            scope.launch {
-                isWorking = true
-                val now = System.currentTimeMillis()
-                val res = withContext(Dispatchers.IO) {
-                    runCatching {
-                        context.contentResolver.openOutputStream(uri)?.use { out ->
-                            LedgerBackupManager.writeBackup(bundle, out, now)
-                        } ?: error("Unable to open destination file.")
-                        LedgerBackupManager.recordBackupCompleted(context, "Saved to Device", now)
-                    }
-                }
-                isWorking = false
-                if (res.isSuccess) {
-                    lastBackupInfo = LedgerBackupManager.getLastBackupInfo(context)
-                    showMessage("Full backup file saved")
-                } else {
-                    showMessage(res.exceptionOrNull()?.localizedMessage ?: "Failed to save backup file")
-                }
-            }
-        }
+    // Also when a file was just saved or an automatic backup finished while this screen is open.
+    LaunchedEffect(isSavingFile, autoSettings.backupStatus.lastSuccessMillis) {
+        if (!isSavingFile) refreshLocalSnapshots()
     }
 
     // SAF Launcher: Pick a backup file (.json) from device storage / Google Drive to restore
     val openBackupLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
-        if (uri != null) {
-            scope.launch {
-                isWorking = true
-                val label = resolveBackupFileName(context, uri)
-                val res = withContext(Dispatchers.IO) {
-                    runCatching {
-                        context.contentResolver.openInputStream(uri)?.use { stream ->
-                            LedgerBackupManager.parseBackupStream(stream, label).getOrThrow()
-                        } ?: error("Unable to read the selected backup file.")
-                    }
-                }
-                isWorking = false
-                res.onSuccess { preview ->
-                    pendingRestorePreview = preview
-                }.onFailure { err ->
-                    showMessage(err.localizedMessage ?: "Invalid backup file")
-                }
-            }
-        }
+        if (uri != null) SavedFileWriter.readForRestore(context, uri, resolveBackupFileName(context, uri))
     }
 
     fun shareBackupFile(sourceFile: File? = null) {
         scope.launch {
-            isWorking = true
+            isBusyHere = true
             val now = System.currentTimeMillis()
             val shareUri = withContext(Dispatchers.IO) {
                 runCatching {
@@ -219,7 +174,7 @@ fun BackupRestoreScreen(
                     )
                 }.getOrNull()
             }
-            isWorking = false
+            isBusyHere = false
             lastBackupInfo = LedgerBackupManager.getLastBackupInfo(context)
             if (shareUri != null) {
                 val intent = Intent(Intent.ACTION_SEND).apply {
@@ -237,7 +192,7 @@ fun BackupRestoreScreen(
 
     fun uploadBackupToDrive() {
         scope.launch {
-            isWorking = true
+            isBusyHere = true
             val now = System.currentTimeMillis()
             val intent = withContext(Dispatchers.IO) {
                 runCatching {
@@ -248,7 +203,7 @@ fun BackupRestoreScreen(
                     com.example.backup.AutoBackupRunner.driveUploadIntent(context, file, com.example.backup.AutoJobKind.BACKUP)
                 }.getOrNull()
             }
-            isWorking = false
+            isBusyHere = false
             lastBackupInfo = LedgerBackupManager.getLastBackupInfo(context)
             if (intent != null) {
                 runCatching { context.startActivity(intent) }
@@ -261,12 +216,12 @@ fun BackupRestoreScreen(
 
     fun createQuickLocalSnapshot() {
         scope.launch {
-            isWorking = true
+            isBusyHere = true
             val res = withContext(Dispatchers.IO) {
                 LedgerBackupManager.createLocalSnapshot(context, bundle)
             }
             refreshLocalSnapshots()
-            isWorking = false
+            isBusyHere = false
             if (res.isSuccess) {
                 showMessage("Local backup snapshot saved")
             } else {
@@ -277,7 +232,6 @@ fun BackupRestoreScreen(
 
     Scaffold(
         containerColor = LedgerBackground,
-        snackbarHost = { SnackbarHost(localSnackbarHostState) },
         contentWindowInsets = WindowInsets(0, 0, 0, 0)
     ) { innerPadding ->
     Column(
@@ -297,7 +251,7 @@ fun BackupRestoreScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(
-                onClick = onBack,
+                onClick = { leave() },
                 modifier = Modifier.testTag("backup_screen_back_button")
             ) {
                 Icon(
@@ -439,7 +393,7 @@ fun BackupRestoreScreen(
                                 subtitle = "Export full .json backup to Downloads, SD card, or Drive",
                                 enabled = !isWorking,
                                 onClick = {
-                                    saveBackupLauncher.launch(LedgerBackupManager.defaultFileName())
+                                    massTransfer?.saveBackup?.invoke()
                                 },
                                 modifier = Modifier.testTag("backup_save_device_button")
                             )
@@ -570,13 +524,13 @@ fun BackupRestoreScreen(
                         enabled = !isWorking,
                         onRestore = {
                             scope.launch {
-                                isWorking = true
+                                isBusyHere = true
                                 val res = withContext(Dispatchers.IO) {
                                     LedgerBackupManager.readLocalSnapshot(snap.filePath)
                                 }
-                                isWorking = false
+                                isBusyHere = false
                                 res.onSuccess { preview ->
-                                    pendingRestorePreview = preview
+                                    SavedFileWriter.setRestorePreview(preview)
                                 }.onFailure { err ->
                                     showMessage(err.localizedMessage ?: "Unable to read snapshot")
                                 }
@@ -638,7 +592,7 @@ fun BackupRestoreScreen(
     pendingRestorePreview?.let { preview ->
         val snap = preview.snapshot
         AlertDialog(
-            onDismissRequest = { if (!isWorking) pendingRestorePreview = null },
+            onDismissRequest = { if (!isWorking) SavedFileWriter.setRestorePreview(null) },
             containerColor = LedgerSurface,
             title = {
                 Row(
@@ -703,17 +657,10 @@ fun BackupRestoreScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        isWorking = true
-                        viewModel.restoreBackup(snap) { ok ->
-                            isWorking = false
-                            pendingRestorePreview = null
-                            if (ok) {
-                                showMessage(
-                                    "Backup restored (${snap.accounts.size} accounts, ${snap.transactions.size} entries)"
-                                )
-                            } else {
-                                showMessage("Failed to restore backup")
-                            }
+                        isBusyHere = true
+                        viewModel.restoreBackup(snap) {
+                            isBusyHere = false
+                            SavedFileWriter.setRestorePreview(null)
                         }
                     },
                     enabled = !isWorking,
@@ -728,7 +675,7 @@ fun BackupRestoreScreen(
             },
             dismissButton = {
                 TextButton(
-                    onClick = { pendingRestorePreview = null },
+                    onClick = { SavedFileWriter.setRestorePreview(null) },
                     enabled = !isWorking
                 ) {
                     Text("Cancel", color = LedgerTextSecondary)

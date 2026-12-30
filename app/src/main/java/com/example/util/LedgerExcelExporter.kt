@@ -83,7 +83,7 @@ object LedgerExcelExporter {
             val accountTagStr = tx.effectiveTagging().orEmpty()
             val secondaryTagStr = tx.effectiveToTagging().orEmpty()
             val descStr = tx.description.orEmpty().trim()
-            val amt = abs(tx.amount)
+            val amt = tx.amount
             val fee = if (tx.txType() == TransactionType.TRANSFER) abs(tx.feeAmount) else 0.0
             val repeatStr = if (RepeatFrequency.safeValueOf(tx.repeatFrequency) == RepeatFrequency.NONE) "" else tx.repeatLabel()
             val fav = tx.favorite
@@ -385,7 +385,7 @@ object LedgerExcelExporter {
             Triple("Note 1", "Optional", "Primary short note shown in transaction lists and reports"),
             Triple("Note 2", "Optional", "Secondary note (e.g. vendor, merchant, invoice number)"),
             Triple("Description", "Optional", "Detailed remarks or memo"),
-            Triple("Amount", "Required", "Positive transaction amount (e.g. 2450)"),
+            Triple("Amount", "Required", "Transaction amount (e.g. 2450). A minus is allowed, for example -200 for a refund"),
             Triple("Fee", "Optional", "Transfer fee amount if applicable (e.g. 15)"),
             Triple("Repeat", "Optional", "Daily, Weekdays, Weekly, Every 2 Weeks, Monthly, End of Month, Specific Date: 5, Quarterly, Half-Yearly, Yearly, or Every 3 Months / 10 Days"),
             Triple("Favorite", "Optional", "Yes to mark as favorite/starred, or leave blank")
