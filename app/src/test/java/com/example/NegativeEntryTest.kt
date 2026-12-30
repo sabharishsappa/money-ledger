@@ -5,8 +5,10 @@ import com.example.data.Category
 import com.example.data.CategoryType
 import com.example.data.LedgerTransaction
 import com.example.data.TransactionType
+import com.example.util.LedgerBackupManager
 import com.example.util.LedgerExcelImporter
 import com.example.util.LedgerFormatters
+import com.example.util.LedgerWorkbookUtil
 import com.example.viewmodel.LedgerDataBundle
 import com.example.viewmodel.MonthlyInsightsCalculator
 import org.junit.Assert.assertEquals
@@ -72,6 +74,27 @@ class NegativeEntryTest {
         assertEquals("acc_bank", reversal.existingAccountId)
         assertEquals("acc_card", reversal.existingToAccountId)
         assertTrue(result.warnings.toString(), result.warnings.isEmpty())
+    }
+
+    @Test
+    fun `negative entries survive Excel export and import, and backup and restore`() {
+        val day = LedgerFormatters.calendarToEpochDay(2026, 11, 9)
+        val entries = listOf(
+            LedgerTransaction(id = "a", type = TransactionType.EXPENSE.name, amount = -499.5, epochDay = day, accountId = card.id, categoryId = shopping.id, subcategory = "Household"),
+            LedgerTransaction(id = "b", type = TransactionType.TRANSFER.name, amount = -1000.0, feeAmount = 5.0, epochDay = day, timestampMillis = 1, accountId = bank.id, toAccountId = card.id)
+        )
+        val full = bundle.copy(transactions = entries)
+
+        val workbook = java.io.ByteArrayOutputStream().also { LedgerWorkbookUtil.writeWorkbook(full, it) }.toByteArray()
+        val sheet = LedgerWorkbookUtil.splitWorkbook(workbook).entries!!
+        val imported = LedgerExcelImporter.parseStream(sheet.inputStream(), "x.xlsx", bundle).getOrThrow().transactions
+        assertEquals(entries.map { it.type to it.amount }, imported.map { it.type.name to it.amount })
+        assertEquals(listOf("acc_card", "acc_bank"), imported.map { it.existingAccountId })
+        assertEquals("acc_card", imported[1].existingToAccountId)
+        assertEquals(5.0, imported[1].feeAmount, 0.001)
+
+        val restored = LedgerBackupManager.parseBackupString(LedgerBackupManager.buildBackupJson(full), "test").getOrThrow()
+        assertEquals(entries.map { it.id to it.amount }, restored.snapshot.transactions.map { it.id to it.amount })
     }
 
     @Test

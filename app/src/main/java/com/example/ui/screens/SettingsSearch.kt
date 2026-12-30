@@ -55,6 +55,7 @@ internal object SettingsSearchIndex {
         page("Full backup (.json)", AUTO, ConfigRoute.BACKUP_RESTORE, "auto schedule"),
         page("Excel export (.xlsx)", AUTO, ConfigRoute.BACKUP_RESTORE, "auto schedule spreadsheet"),
         page("Run at", AUTO, ConfigRoute.BACKUP_RESTORE, "backup time schedule"),
+        page("Run on time", AUTO, ConfigRoute.BACKUP_RESTORE, "battery saving late backup"),
         page("Save to", AUTO, ConfigRoute.BACKUP_RESTORE, "backup folder location"),
         page("Upload to Google Drive", AUTO, ConfigRoute.BACKUP_RESTORE, "backup cloud"),
         page("Save Backup to Device", BACKUP, ConfigRoute.BACKUP_RESTORE, "export json download"),
